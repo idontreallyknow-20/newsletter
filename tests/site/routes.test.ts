@@ -92,6 +92,14 @@ describe('dashboard data', () => {
     const n = async (q: string) => (await (await GET(get(`/api/send?${q}`))).json()).readers
     expect([await n('languages=en&frequencies=daily'), await n('languages=en&frequencies=daily,weekly'), await n('languages=zh&frequencies=daily')]).toEqual([2, 3, 1])
   })
+  it('unsubscribing a reader keeps the record, and an import can’t put them back', async () => {
+    await w.addReader('ada@example.com'); const [{ id }] = await w.sql<{ id: number }>('SELECT id FROM subscribers')
+    const { PATCH } = await import('@/app/api/subscribers/[id]/route'), imp = await import('@/app/api/subscribers/import/route')
+    const set = async (status: string) => (await PATCH(w.post('/x', { status }), { params: Promise.resolve({ id: String(id) }) })).status
+    expect(await set('active')).toBe(400); expect(await set('unsubscribed')).toBe(200)
+    await imp.POST(w.post('/x', { rows: [{ email: 'ada@example.com' }] }))
+    expect(await w.reader('ada@example.com')).toMatchObject({ status: 'unsubscribed' })
+  })
   it('search finds a reader and treats % as a plain character', async () => {
     await w.sql("INSERT INTO subscribers (email, name) VALUES ('ada@example.com', 'Ada'), ('bo_b@example.com', '100% Bob')")
     const { GET } = await import('@/app/api/subscribers/route')

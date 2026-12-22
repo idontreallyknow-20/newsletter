@@ -34,7 +34,11 @@ export default function Readers() {
     catch (err) { say(why(err), true) } finally { setMore(false) }
   }
   async function remove(s: Subscriber) {
-    try { await ask(`/api/subscribers/${s.id}`, undefined, 'DELETE'); say(`${s.email} is off the list for good`); load() } catch (err) { say(why(err), true) }
+    try { await ask(`/api/subscribers/${s.id}`, undefined, 'DELETE'); say(`${s.email} is erased`); load() } catch (err) { say(why(err), true) }
+  }
+
+  async function unsubscribe(s: Subscriber) {
+    try { await ask(`/api/subscribers/${s.id}`, { status: 'unsubscribed' }, 'PATCH'); say(`${s.email} won’t get any more issues`); load() } catch (err) { say(why(err), true) }
   }
 
   const by = data?.byStatus ?? {}, active = by.active ?? 0
@@ -58,8 +62,13 @@ export default function Readers() {
                     <summary><b>{s.email}</b><span>{s.name}</span><span className="people-how">{s.language === 'zh' ? '中文' : 'English'}, {s.frequency === 'weekly' ? 'weekly' : 'daily'}</span><em data-status={s.status}>{STATUS[s.status] ?? s.status}</em></summary>
                     <div>
                       <p>Joined {stamp(s.createdAt)}{s.consentSource ? `, ${SOURCE[s.consentSource] ?? s.consentSource}` : ''}.{s.confirmedAt ? ` Confirmed ${stamp(s.confirmedAt)}.` : ''}</p>
-                      <p>Removing erases the record. If they asked to stop getting emails, leave it: the record is what keeps them off.</p>
-                      <Hold holding="Keep holding to erase" onConfirm={() => remove(s)}>Hold to erase</Hold>
+                      {s.status === 'active' || s.status === 'pending' ? <p>If they asked you to stop, unsubscribe them. The record stays, and it’s what keeps them off if they turn up in an import.</p>
+                        : <p>They don’t get anything. This record is what keeps them off the list.</p>}
+                      <p>Erasing removes the record too. Do it only when they ask you to delete their details.</p>
+                      <div className="row">
+                        {(s.status === 'active' || s.status === 'pending') && <Hold holding="Keep holding to unsubscribe" onConfirm={() => unsubscribe(s)}>Hold to unsubscribe</Hold>}
+                        <Hold className="btn--line" holding="Keep holding to erase" onConfirm={() => remove(s)}>Hold to erase</Hold>
+                      </div>
                     </div>
                   </details>
                 </li>

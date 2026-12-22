@@ -7,12 +7,18 @@ import Hold from '../kit/Hold'
 import Progress from '../kit/Progress'
 import Skeleton from '../kit/Skeleton'
 import type { PreviewItem } from '@/app/api/preview/route'
-import { sendWindow } from '@/lib/schedule'
+import { runsLeft } from '@/lib/schedule'
 import { ask, longDay, stamp, why } from './ask'
 import Mail from './Mail'
 import { say } from './Say'
 
 type Data = { today: string; items: PreviewItem[]; ownerEmail: string }
+
+/** What putting a day back on does, which depends on whether a run is still to come. */
+export const unskipped = (item: { issueDate: string; previewSentAt: string | null }, willSend: boolean | undefined, today: string) =>
+  !willSend ? 'Back on, but the last run of the morning is over. Press Send now to get it out.'
+    : !item.previewSentAt && item.issueDate === today ? 'Back on. It needs your preview first, so email yourself one.'
+      : item.issueDate === today ? 'Back on. It goes out this morning.' : `Back on. It goes out ${longDay(item.issueDate)} around 7:00 AM.`
 
 export default function Previews({ date }: { date?: string }) {
   const [data, setData] = useState<Data | null>(null), [error, setError] = useState('')
@@ -26,13 +32,13 @@ export default function Previews({ date }: { date?: string }) {
     if (!item) return
     setBusy(action)
     try {
-      const r = await ask<{ sentTo?: string }>('/api/preview', { date: item.issueDate, action })
+      const r = await ask<{ sentTo?: string; willSend?: boolean }>('/api/preview', { date: item.issueDate, action })
       if (action === 'email') { setMailed(item.issueDate); setTimeout(() => setMailed(''), 3000) }
-      say(r.sentTo ? `Sent to ${r.sentTo}` : action === 'skip' ? 'Stopped. Nobody gets this issue.' : 'Back on. It goes out at 7:00.')
+      say(r.sentTo ? `Sent to ${r.sentTo}` : action === 'skip' ? 'Stopped. Nobody gets this issue.' : unskipped(item, r.willSend, data!.today))
       await load()
     } catch (err) { say(why(err), true) } finally { setBusy('') }
   }
-  const held = !!item && !!data && !item.sent && item.issueDate === data.today && sendWindow() === 'too_late'
+  const held = !!item && !!data && !item.sent && item.issueDate === data.today && !runsLeft()
   const day = (d: string) => d === data?.today ? 'Today' : longDay(d).replace(/, .*/, '')
 
   return (
@@ -49,13 +55,14 @@ export default function Previews({ date }: { date?: string }) {
                   <p className="when">{longDay(item.issueDate)}</p>
                   <h2>{item.subject}</h2>
                   {item.previewText && <p>{item.previewText}</p>}
-                  <p className="now-line">{item.sent ? 'This went out to readers.' : held ? 'It’s past noon, so this one was held. Nobody got it, and it won’t go out late.' : item.blocker ?? `It goes out around 7:00 AM. Your copy was emailed ${item.previewSentAt ? stamp(item.previewSentAt) : ''}.`}</p>
-                  <p className="when">{item.writtenBy === 'owner' ? 'By you.' : 'Drafted with AI.'}{item.zhStale ? ' The Chinese edition was for the AI draft you replaced, so Chinese readers get this in English unless you write one.' : ''}</p>
+                  <p className="now-line">{item.sent ? 'This went out to readers.' : held ? 'The last run of the morning is over and this didn’t go out. It won’t leave on its own now. You can still send it from Write.' : item.blocker ?? `It goes out around 7:00 AM. Your copy was emailed ${item.previewSentAt ? stamp(item.previewSentAt) : ''}.`}</p>
+                  {item.changed && !item.sent && <p className="now-miss">You changed it after your copy was emailed. What’s on this page is what goes out.</p>}
+                  <p className="when">{!item.authorKnown ? 'From before the site kept track of who wrote what, so it goes out marked as AI. ' : item.writtenBy === 'owner' ? 'By you.' : 'Drafted with AI.'}{!item.authorKnown && item.draftId && <Link href={`/compose/en?draft=${item.draftId}`}>Say who wrote it</Link>}{item.zhStale ? ' The Chinese edition is for another story, so Chinese readers get this in English unless you write one.' : ''}</p>
                   {item.tooLongKb && <p className="now-miss">It’s {item.tooLongKb} KB. Gmail cuts emails off near 100 KB and hides the Unsubscribe link. Shorten it.</p>}
                   <div className="row">
                     {item.source === 'github' ? <button type="button" className="btn btn--sun" disabled={!!busy} onClick={() => act('import')}>{busy ? 'Picking it up' : 'Pick it up'}</button> : (
                       <>
-                        {!item.sent && item.draftId && <Link className="btn btn--sun" href={`/compose/en?draft=${item.draftId}`}>Fix something</Link>}
+                        {!item.sent && item.draftId && <Link className="btn btn--sun" href={`/compose/en?draft=${item.draftId}`}>{held ? 'Open it in Write' : 'Fix something'}</Link>}
                         {!item.sent && item.zhDraftId && <Link className="btn" href={`/compose/zh?draft=${item.zhDraftId}`}>Fix the Chinese</Link>}
                         {item.html && <Progress type="button" state={busy === 'email' ? 'busy' : mailed === item.issueDate ? 'done' : 'idle'} busy="Sending" done="Sent" onClick={() => act('email')}>Email me this</Progress>}
                         {!item.sent && !held && (item.skipped

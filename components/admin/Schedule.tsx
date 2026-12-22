@@ -6,6 +6,7 @@ import Skeleton from '../kit/Skeleton'
 import Switch from '../kit/Switch'
 import { clockText } from '@/lib/sun'
 import { previewAt } from '@/lib/morning'
+import { weeklyReadersDay } from '@/lib/schedule'
 import { ask, why } from './ask'
 import { say } from './Say'
 
@@ -47,13 +48,13 @@ export default function Schedule() {
                 <section>
                   <h2>{data.schedule_frequency === 'weekly' ? 'Which day' : 'Weekly readers’ day'}</h2>
                   <Glide label="Day of the week" value={data.schedule_day} onChange={v => save({ schedule_day: v })} className="k-glide--wrap" options={DAYS.map((d, i) => ({ value: String(i), label: <><span aria-hidden="true">{d.slice(0, 3)}</span><span className="sr">{d}</span></> }))} />
-                  <p>{data.schedule_frequency === 'weekly' ? 'Everyone who asked for the weekly gets this day’s issue.' : 'Daily readers get every issue. Weekly readers get only the one sent on this day.'}</p>
+                  <p>{data.schedule_frequency === 'weekly' ? `One issue a week, on ${DAYS[Number(data.schedule_day)]}. Every reader gets it, daily and weekly.` : weeklyReadersDay(data) !== Number(data.schedule_day) ? `Nothing goes out on a ${DAYS[Number(data.schedule_day)]}, so weekly readers get ${DAYS[weeklyReadersDay(data)]}’s issue. Daily readers get every issue.` : `Daily readers get every issue. Weekly readers get only ${DAYS[Number(data.schedule_day)]}’s.`}</p>
                 </section>
               )}
               <section>
                 <h2>If you don’t write one</h2>
                 <Switch label={data.ai_drafts === 'true' ? 'AI drafts it' : 'Nothing goes out'} checked={data.ai_drafts === 'true'} onChange={on => save({ ai_drafts: on ? 'true' : 'false' })} />
-                <p>{data.ai_drafts === 'true' ? 'Readers see “Drafted overnight with AI” on those. It never replaces something you wrote.' : 'The morning shows as a gap on the site’s calendar.'}</p>
+                <p>{data.ai_drafts === 'true' ? 'Readers see “Drafted overnight with AI” on those. It never replaces something you wrote.' : 'An AI draft that’s already there won’t go out either. The morning shows as a gap on the site’s calendar.'}</p>
               </section>
               <section>
                 <h2>How a morning works</h2>

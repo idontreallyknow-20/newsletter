@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as copies from '@/lib/copies'
+import type { Copy } from '@/lib/copies'
+import { issueSystemPrompt, issueUserPrompt, translationPrompt } from '@/lib/generation'
+import { returnTo } from '@/lib/return-to'
+import { settingsWarnings } from '@/lib/settings'
 import type { DailyIssue } from '@/lib/archive'
 import { describe as summary } from '@/lib/describe'
 import { frontPage, mainFigure, plain, sentences } from '@/lib/frontpage'
@@ -87,9 +92,15 @@ describe('is the next issue going out?', () => {
     ['switched off', ask(six, [item()], null, { ...on, autosend_enabled: 'false' }), 'off'],
     ['out', ask('2026-12-22T12:30:00Z', [item({ sent: true })], { issueDate: '2026-12-22', status: 'sent', sentAt: '2026-12-22T12:02:00Z' }), 'out'],
     ['some missed it', ask('2026-12-22T12:30:00Z', [item({ sent: true })], { issueDate: '2026-12-22', status: 'partial', sentAt: '2026-12-22T12:02:00Z' }), 'partial'],
+    ['no run left before noon', ask('2026-12-22T14:05:00Z', [item()]), 'late'],
+    ['no run left, and the preview never came', ask('2026-12-22T14:05:00Z', [item({ previewSentAt: null, blocker: 'held' })]), 'late'],
     ['a send that reached nobody is not out', ask('2026-12-22T12:30:00Z', [item()], { issueDate: '2026-12-22', status: 'failed', sentAt: '2026-12-22T12:02:00Z' }), 'due'],
   ])('%s', (_n, m, state) => { expect(m.state).toBe(state); expect(m.date).toBe('2026-12-22') })
 
+  it('never promises a send when no run is left', () => {
+    const soon = /goes out|going out|before \d|tries them again/i, after = '2026-12-22T14:05:00Z', partial = { issueDate: '2026-12-22', status: 'partial', sentAt: '2026-12-22T12:02:00Z' }
+    for (const m of [ask(after, [item()]), ask(after, [item({ source: 'github' })]), ask(after), ask(after, [item({ sent: true })], partial)]) expect(`${m.title}. ${m.line}`).not.toMatch(soon)
+  })
   it('talks about tomorrow after noon, and says today was missed', () => {
     const m = ask('2026-12-22T18:00:00Z', [item()])
     expect([m.date, m.tomorrow, m.missedToday, m.state]).toEqual(['2026-12-23', true, true, 'waiting'])
@@ -112,5 +123,66 @@ describe('importing a spreadsheet', () => {
       { email: '=d@example.com', name: '', status: 'archived', language: 'en', frequency: 'weekly' },
       { email: 'e@example.com', name: '', status: 'active', language: 'en', frequency: 'weekly' },
     ])
+  })
+  it('reads "left" out of whatever the other service called it', () => {
+    const status = (row: Record<string, string>) => importRows([{ email: 'a@example.com', ...row }])[0].status
+    for (const row of [{ unsubscribed_at: '2026-01-02' }, { 'unsub time': '1767312000' }, { 'opted out': 'yes' }, { optout: 'x' }, { 'opt-out date': '2025-05-01' }, { subscribed: 'false' }, { 'opt in': 'no' }]) expect([row, status(row as unknown as Record<string, string>)]).toEqual([row, 'unsubscribed'])
+    for (const row of [{ unsubscribed_at: '' }, { unsubscribed: 'false' }, { opted_out: 'No' }, { subscribed: 'true' }, { unsubscribe_link: 'https://x.test/u' }]) expect([row, status(row as unknown as Record<string, string>)]).toEqual([row, 'active'])
+  })
+})
+
+describe('coming back after signing in', () => {
+  it('keeps the page and its query', () => { expect(returnTo('/compose/en?date=2026-12-23&own=1')).toBe('/compose/en?date=2026-12-23&own=1') })
+  it('never leaves the site', () => {
+    for (const from of ['/\t/evil.com', '/\n/evil.com', '//evil.com', '/\\evil.com', '/\t\\evil.com', 'https://evil.com', 'javascript:alert(1)', '/..//evil.com', '/.//evil.com', '', null]) {
+      expect([from, new URL(returnTo(from), 'https://brief.test/login').origin]).toEqual([from, 'https://brief.test'])
+    }
+  })
+  it('the sign-in redirect carries the query', async () => {
+    vi.stubEnv('DASHBOARD_PASSWORD', 'x')
+    const { middleware } = await import('@/middleware'), { NextRequest } = await import('next/server')
+    const to = new URL((await middleware(new NextRequest('https://brief.test/compose/en?draft=7'))).headers.get('location')!)
+    vi.unstubAllEnvs()
+    expect([to.pathname, to.searchParams.get('from')]).toEqual(['/login', '/compose/en?draft=7'])
+  })
+})
+
+describe('words typed and not saved', () => {
+  const store = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) }, removeItem: (k: string) => { m.delete(k) }, key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size } } }
+  const copy = (o: Partial<Copy> = {}): Copy => ({ id: null, date: '2026-12-23', base: null, at: '2026-12-22T20:00:00.000Z', subject: 'S', previewText: '', body: 'words', writtenBy: 'owner', ...o })
+
+  it('each day and each draft keeps its own', () => {
+    const s = store(), thu = copy(), fri = copy({ date: '2026-12-24', body: 'other' }), loose = copy({ date: null, id: 4, body: 'loose' })
+    for (const c of [thu, fri, loose]) copies.keep(s, copies.keyFor('en', c), c)
+    expect([thu, fri, loose].map(c => copies.read(s, copies.keyFor('en', c))?.body)).toEqual(['words', 'other', 'loose'])
+    expect(copies.others(s, 'en', copies.keyFor('en', thu)).map(o => o.copy.body).sort()).toEqual(['loose', 'other'])
+    expect(copies.others(s, 'zh', '')).toEqual([])
+  })
+  it('moved aside, they come back one by one', () => {
+    const s = store(), key = copies.keyFor('en', copy())
+    copies.setAside(s, key, copy({ body: 'first' })); copies.setAside(s, key, copy({ body: 'second' })); copies.setAside(s, key, copy({ body: ' ', subject: '' }))
+    expect([copies.takeAside(s, key)?.body, copies.takeAside(s, key)?.body, copies.takeAside(s, key)]).toEqual(['second', 'first', null])
+    expect(s.length).toBe(0)
+  })
+  it('the one copy an older version kept is moved to its own day, not dropped', () => {
+    const s = store(); s.setItem('brief-write-en', JSON.stringify({ id: 3, subject: 'Old', previewText: '', body: 'kept', issueDate: '2026-12-23', writtenBy: 'owner' }))
+    copies.adopt(s, 'en')
+    expect(copies.read(s, 'brief-write-en-2026-12-23')).toMatchObject({ id: 3, body: 'kept' }); expect(s.getItem('brief-write-en')).toBeNull()
+  })
+})
+
+describe('what the AI writer is told', () => {
+  it('never speaks as Joseph, and never gives buy or sell advice', () => {
+    const all = issueSystemPrompt('Daily Brief') + issueUserPrompt({ dateLabel: 'x', topic: 'x', withSearch: true })
+    expect(all).toMatch(/never write in the first person/i); expect(all).toMatch(/never tell anyone to buy, sell/i)
+    expect(all).not.toMatch(/say what you think|what to do with this/i)
+    expect(translationPrompt('s', 'b')).not.toMatch(/first-person voice/)
+  })
+})
+
+describe('setup that cannot work', () => {
+  it('a from address on somebody else’s domain is called out', () => {
+    const says = (from_email: string) => settingsWarnings({ from_email }).some(w => /personal mailbox/.test(w.message))
+    expect([says('joe@gmail.com'), says('joe@yahoo.ca'), says('brief@example.com'), says('hi@notgmail.com')]).toEqual([true, true, false, false])
   })
 })

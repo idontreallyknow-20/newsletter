@@ -7,8 +7,16 @@ import { usable } from '@/lib/byline'
 import { errorMessage, loadSettings } from '@/lib/cron'
 import { draftFor, openDays, sentOn } from '@/lib/drafts'
 import { ensureSchema } from '@/lib/ensure-schema'
-import { getIssueDate, runsLeft } from '@/lib/schedule'
-import { drafts } from '@/lib/schema'
+import { getIssueDate, isSendDay, runsLeft, weeklyDay } from '@/lib/schedule'
+import { drafts, type Draft } from '@/lib/schema'
+
+export interface OpenedDraft {
+  date: string | null; draft: Draft | null; days: string[]; today: string; runsLeft: boolean
+  /** Will this day's issue go out without a press? */
+  auto: boolean
+  sent: { subject: string; sentAt: string; readers: number | null; status: string; writtenBy: string | null } | null
+  english: boolean; chinese: 'none' | 'ready' | 'stale'
+}
 
 /**
  * Everything the Write page needs to open. ?draft=<id> opens that one,
@@ -19,7 +27,7 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams, language = q.get('language') === 'zh' ? 'zh' : 'en'
   try {
     await ensureSchema()
-    const days = await openDays(await loadSettings())
+    const s = await loadSettings(), days = await openDays(s)
     const id = Number(q.get('draft')), asked = q.get('date') ?? 'next'
     const opened = Number.isInteger(id) && id > 0 ? (await db.select().from(drafts).where(eq(drafts.id, id)).limit(1))[0] : null
     if (opened === undefined) return NextResponse.json({ error: 'That draft was deleted.' }, { status: 404 })
@@ -29,7 +37,7 @@ export async function GET(req: Request) {
       date ? draftFor(date, 'en') : null, date ? draftFor(date, 'zh') : null, date ? sentOn(date) : null,
     ])
     return NextResponse.json({
-      date, draft, days, today: getIssueDate(), runsLeft: runsLeft(),
+      date, draft, days, today: getIssueDate(), runsLeft: runsLeft(), auto: s.autosend_enabled === 'true' && isSendDay(s.schedule_frequency, date ?? days[0] ?? getIssueDate(), weeklyDay(s)),
       sent: sent && { subject: sent.subject, sentAt: sent.sentAt, readers: sent.recipientCount, status: sent.status, writtenBy: sent.writtenBy },
       /** The other edition of the same day. */
       english: !!en?.bodyMarkdown,

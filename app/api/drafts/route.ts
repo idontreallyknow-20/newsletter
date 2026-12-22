@@ -30,6 +30,7 @@ const string = (v: unknown) => typeof v === 'string' ? v : null
  * `base` is the updatedAt of the version it was typed on. When something newer
  * or something else is there, nothing is saved and the answer (409) says what
  * is there; `replace: true` means the owner saw that and wants theirs anyway.
+ * `preview: false` is for a save that Send now follows straight away.
  */
 export async function POST(req: Request) {
   try {
@@ -46,7 +47,7 @@ export async function POST(req: Request) {
     })
     const s = await loadSettings()
     if (!saved.ok) return NextResponse.json(await refusal(saved, s, body.language === 'zh' ? 'zh' : 'en'), { status: saved.code === 'gone' ? 404 : 409 })
-    return NextResponse.json({ ...saved.row, unskipped: saved.unskipped, ...(await previewLate(s, saved.row)) }, { status: saved.created ? 201 : 200 })
+    return NextResponse.json({ ...saved.row, unskipped: saved.unskipped, ...(body.preview === false ? {} : await previewLate(s, saved.row)) }, { status: saved.created ? 201 : 200 })
   } catch (err) {
     console.error('[drafts] save failed:', errorMessage(err))
     return NextResponse.json({ error: 'Failed to save draft' }, { status: 500 })
