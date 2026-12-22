@@ -14,7 +14,7 @@ import { ARTICLES } from '@/lib/articles'
 import { PRINT } from '@/components/site/art/print'
 import { describe as summary } from '@/lib/describe'
 import { figureLabel, frontPage, issueNumber, mainFigure, plain, sentences, sourcesIn } from '@/lib/frontpage'
-import { importRows } from '@/lib/import-rows'
+import * as sheet from '@/lib/import-rows'
 import { morning } from '@/lib/morning'
 import { printed } from '@/lib/printed'
 import { blocks, minutes } from '@/lib/reading'
@@ -236,6 +236,33 @@ describe('the Chinese title face', () => {
 })
 
 describe('importing a spreadsheet', () => {
+  const { importRows } = sheet, status = (row: Record<string, string>) => importRows([{ email: 'a@example.com', ...row }])[0].status
+  const all = (rows: Record<string, string>[], is: string) => { for (const row of rows) expect([row, status(row)]).toEqual([row, is]) }
+  it('hears a no in every way a file can say it', () => {
+    all([{ email_disabled: 'true' }, { 'Accepts Email Marketing': 'no' }, { 'marketing consent': 'No' }, { newsletter: 'no' }, { 'Subscribed?': 'no' }, { 'Email opt-in': 'no' }, { 'do not email': 'yes' }, { is_active: 'false' }, { is_active: 'f' },
+      { suppressed: 'yes' }, { cancelled_at: '2026-03-02' }, { 状态: '已退订' }, { notes: 'Unsubscribed in March' }, { tags: 'vip, opted out' }, { comment: 'asked to be removed' }, { isSubscribed: 'FALSE' }, { consent: 'withdrawn' }, { 是否订阅: '否' }, { statut: 'Désabonné' }, { frequency: 'never' }, { 'Unsubscribed from all email': 'true' }, { 'Email Marketing Status': 'Never subscribed' }], 'unsubscribed')
+    all([{ notes: 'Bounced twice' }, { 'email bounced': 'yes' }], 'bounced'); all([{ notes: 'Marked us as spam' }], 'complained')
+  })
+  it('and does not make one up', () => {
+    all([{ email_disabled: 'false' }, { 'accepts email marketing': 'yes' }, { 'do not email': 'no' }, { is_active: 't' }, { cancelled_at: '' }, { 状态: '已订阅' }, { notes: 'Met at the fair, never unsubscribed' }, { 'accepts sms marketing': 'no' }, { 'sms status': 'unsubscribed' }, { 'order status': 'cancelled' }, { 'cancelled orders': '2' },
+      { 'mailing address': 'No. 5 Main Street' }, { 'consent source': 'none' }, { notes: 'https://x.test/unsubscribe?u=1' }, { 'newsletter name': 'None' }, { 'tax exempt': 'no' }, { 'soft bounce count': '1' }, { name: 'Spam Smith' }, { marketing: 'University fair' }, { unsubscribed_at: '0000-00-00 00:00:00' }], 'active')
+  })
+  const open = (text: string | Uint8Array) => sheet.openSheet(typeof text === 'string' ? new TextEncoder().encode(text) : text)
+  it('names the columns it made nothing of', async () => {
+    expect((await open('Email,First Name,Favourite Colour,Newsletter,Notes,Empty\na@example.com,A,blue,yes,likes tea,\n')).unused).toEqual(['Favourite Colour', 'Notes'])
+    expect((await open('Email,Notes\na@example.com,likes tea\nb@example.com,unsubscribed\n')).unused).toEqual([])
+  })
+  it('a quotation mark that never closes is reported, and so is a row that does not line up', async () => {
+    const s = await open('email,name\na@example.com,A\nb@example.com,"B\nc@example.com,C\nd@example.com,D\n')
+    expect(s.rows.map(r => r.email)).toEqual(['a@example.com', 'b@example.com']); expect(s.problems).toEqual([expect.stringMatching(/row 3.*never closed/)]); expect(s.broken).toBe(true) // what it swallowed may say somebody left
+    expect((await open('email,name,status\na@example.com,A\n,B,\n')).problems).toEqual([expect.stringMatching(/Row 2 .*fewer/), expect.stringMatching(/1 row has no email/)])
+    expect(await open('email\na@example.com\n')).toMatchObject({ problems: [], broken: false })
+  })
+  it('a file from an old Excel keeps its accents', async () => {
+    expect((await open(Uint8Array.from('email,name\na@example.com,Ren\xe9e C\xf4t\xe9\n', c => c.charCodeAt(0)))).rows[0].name).toBe('Renée Côté')
+    expect((await open('\ufeffemail,name\na@example.com,Renée 王\n')).rows[0]).toMatchObject({ email: 'a@example.com', name: 'Renée 王' })
+  })
+
   it('carries every column that decides who gets mail', () => {
     expect(importRows([
       { email: 'a@example.com', name: 'A', status: 'unsubscribed', language: 'zh', frequency: 'daily' },

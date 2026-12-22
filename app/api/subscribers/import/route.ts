@@ -11,7 +11,8 @@ import { oneLine } from '@/lib/settings'
  * Body: { rows: [{ email, name?, language?, frequency?, status? }] }.
  * Anyone already here is left exactly as they are, so an import can never put
  * back someone who left. Rows are marked consent_source 'import'. People marked
- * unsubscribed, bounced or complained in the file come in that way.
+ * unsubscribed, bounced or complained in the file come in that way. With
+ * check: true nothing is saved, and the answer says what would happen.
  */
 export async function POST(req: Request) {
   try {
@@ -36,14 +37,15 @@ export async function POST(req: Request) {
       })
     }
     let inserted = 0
-    const list = Array.from(byEmail.values())
+    const list = Array.from(byEmail.values()), would = { mail: 0, off: 0, here: 0, invalid: rows.length - list.length }
     for (let i = 0; i < list.length; i += 1000) {
       const part = list.slice(i, i + 1000)
       const here = new Set((await db.select({ email: plain(subscribers.email).mapWith(String) }).from(subscribers).where(inArray(plain(subscribers.email), part.map(r => r.email)))).map(r => r.email))
-      const fresh = part.filter(r => !here.has(r.email))
-      if (fresh.length) inserted += (await db.insert(subscribers).values(fresh).onConflictDoNothing().returning({ id: subscribers.id })).length
+      const fresh = part.filter(r => !here.has(r.email)), mail = fresh.filter(r => r.status === 'active').length
+      would.mail += mail; would.off += fresh.length - mail; would.here += here.size
+      if (fresh.length && body.check !== true) inserted += (await db.insert(subscribers).values(fresh).onConflictDoNothing().returning({ id: subscribers.id })).length
     }
-    return NextResponse.json({ inserted, skipped: rows.length - inserted, invalid: rows.length - list.length })
+    return NextResponse.json(body.check === true ? would : { inserted, skipped: rows.length - inserted, invalid: would.invalid })
   } catch {
     return NextResponse.json({ error: 'Import failed' }, { status: 500 })
   }

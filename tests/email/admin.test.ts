@@ -69,6 +69,11 @@ describe('subscriber list', () => {
       expect((await w.reader(`r${i}@example.com`)).status).toBe('unsubscribed')
     }
   })
+  it('says who will get mail before anything is saved', async () => {
+    await w.addReader('Here@Example.com'); const rows = [{ email: 'a@example.com' }, { email: 'b@example.com', status: 'unsubscribed' }, { email: 'here@example.com' }, { email: 'bad' }]
+    expect((await imp({ rows, check: true })).body).toEqual({ mail: 1, off: 1, here: 1, invalid: 1 }); expect(await w.sql(`SELECT 1 FROM subscribers`)).toHaveLength(1)
+    expect((await imp({ rows })).body).toEqual({ inserted: 2, skipped: 2, invalid: 1 }); expect((await imp({ rows, check: true })).body).toEqual({ mail: 0, off: 0, here: 3, invalid: 1 })
+  })
   it('import refuses nonsense', async () => { for (const b of [{}, { rows: 'x' }, { rows: [] }, '{']) expect((await imp(b)).status).toBe(400) })
   it('export has language, frequency and consent, and defuses formulas', async () => {
     await w.sql(`INSERT INTO subscribers (name, email, language, frequency) VALUES ('=HYPERLINK("x")', 'a@example.com', 'zh', 'daily')`)

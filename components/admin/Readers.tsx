@@ -7,7 +7,7 @@ import Progress from '../kit/Progress'
 import Search from '../kit/Search'
 import Skeleton from '../kit/Skeleton'
 import Switch from '../kit/Switch'
-import { importRows } from '@/lib/import-rows'
+import { openSheet, type Sheet } from '@/lib/import-rows'
 import type { Subscriber } from '@/lib/schema'
 import { ask, readers, stamp, why } from './ask'
 import { say } from './Say'
@@ -107,21 +107,46 @@ function Add({ onDone }: { onDone: () => void }) {
   )
 }
 
+const people = (n: number) => `${n.toLocaleString('en-CA')} ${n === 1 ? 'person' : 'people'}`
+interface Picked extends Sheet { name: string; mail: number; off: number; here: number; invalid: number }
+
+/** What a file would do, before it does anything. */
+function Check({ file: f, busy, onYes, onNo }: { file: Picked; busy: boolean; onYes: () => void; onNo: () => void }) {
+  const add = f.broken ? 0 : f.mail + f.off, box = useRef<HTMLDivElement>(null)
+  useEffect(() => box.current?.focus(), [])
+  return (
+    <div className="check" ref={box} tabIndex={-1} role="group" aria-labelledby="check-h">
+      <h3 id="check-h">{f.broken ? 'This file can’t be read to the end' : `${f.mail.toLocaleString('en-CA')} will get mail, ${f.off.toLocaleString('en-CA')} won’t`}</h3>
+      <p>{f.broken ? `Nothing was saved. Fix ${f.name} and pick it again.` : `From ${f.name}. Nothing is saved yet.`}{add > 0 && f.off > 0 && ' The ones who won’t get mail left, bounced or never confirmed, going by the file. They’re saved that way, which keeps them off.'}</p>
+      {!f.broken && f.here > 0 && <p>{people(f.here)} {f.here === 1 ? 'is' : 'are'} here already and {f.here === 1 ? 'stays' : 'stay'} as they are.</p>}
+      {!f.broken && f.invalid > 0 && <p>{f.invalid.toLocaleString('en-CA')} {f.invalid === 1 ? 'row is a repeat or has' : 'rows are repeats or have'} an address that doesn’t work.</p>}
+      {!f.broken && f.unused.length > 0 && <p>Columns not used: {f.unused.join(', ')}. If one of them says who left, name it “unsubscribed” in the file and pick it again.</p>}
+      {f.problems.length > 0 && <ul role="alert">{f.problems.slice(0, 5).map(p => <li key={p}>{p}</li>)}{f.problems.length > 5 && <li>And {f.problems.length - 5} more like these.</li>}</ul>}
+      <div className="row">
+        {add > 0 && <button type="button" className="btn btn--sun" disabled={busy} onClick={onYes}>{busy ? 'Importing' : `Import ${people(add)}`}</button>}
+        <button type="button" className="btn btn--line" disabled={busy} onClick={onNo}>{add > 0 ? 'Don’t import' : 'Close'}</button>
+      </div>
+    </div>
+  )
+}
+
 /** Things done to the whole list. Kept at the bottom, away from everyday taps. */
 function List({ active, onDone }: { active: number; onDone: () => void }) {
-  const [busy, setBusy] = useState('')
-  async function bring(e: React.ChangeEvent<HTMLInputElement>) {
+  const [busy, setBusy] = useState(''), [picked, setPicked] = useState<Picked | null>(null)
+  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
-    setBusy('import')
+    setBusy('read'); setPicked(null)
     try {
-      const Papa = (await import('papaparse')).default
-      const { data } = Papa.parse<Record<string, string>>(await file.text(), { header: true, skipEmptyLines: true, transformHeader: h => h.replace(/^\ufeff/, '').trim().toLowerCase() })
-      const rows = importRows(data)
-      if (!rows.length) throw new Error('No email column in that file. The first row has to name the columns, and one has to be "email".')
-      const r = await ask<{ inserted: number; skipped: number; invalid: number }>('/api/subscribers/import', { rows })
-      say(`Added ${r.inserted}. ${r.skipped > r.invalid ? ` Already here, left as they were: ${r.skipped - r.invalid}.` : ''}${r.invalid ? ` Repeats or bad addresses: ${r.invalid}.` : ''}`); onDone()
+      const sheet = await openSheet(new Uint8Array(await file.arrayBuffer()))
+      if (!sheet.rows.length) throw new Error('No email column in that file. The first row has to name the columns, and one has to be "email".')
+      setPicked({ ...sheet, name: file.name, ...await ask<Pick<Picked, 'mail' | 'off' | 'here' | 'invalid'>>('/api/subscribers/import', { rows: sheet.rows, check: true }) })
     } catch (err) { say(why(err), true) } finally { setBusy(''); e.target.value = '' }
+  }
+  async function bring() {
+    setBusy('import')
+    try { const r = await ask<{ inserted: number }>('/api/subscribers/import', { rows: picked!.rows }); setPicked(null); say(`Added ${people(r.inserted)}`); onDone() }
+    catch (err) { say(why(err), true) } finally { setBusy('') }
   }
   async function archive() {
     setBusy('archive')
@@ -132,8 +157,9 @@ function List({ active, onDone }: { active: number; onDone: () => void }) {
       <h2>The whole list</h2>
       <div className="row">
         <a className="btn" href="/api/subscribers/export" download="subscribers.csv">Download as a spreadsheet</a>
-        <label className="btn" aria-disabled={busy === 'import' || undefined}>{busy === 'import' ? 'Importing' : 'Import a spreadsheet'}<input className="sr" type="file" accept=".csv,text/csv" disabled={busy !== ''} onChange={bring} /></label>
+        <label className="btn" aria-disabled={busy !== '' || undefined}>{busy === 'read' ? 'Reading it' : 'Import a spreadsheet'}<input className="sr" type="file" accept=".csv,text/csv" disabled={busy !== ''} onChange={pick} /></label>
       </div>
+      {picked && <Check file={picked} busy={busy === 'import'} onYes={bring} onNo={() => setPicked(null)} />}
       <p>An import never changes anyone already here, so it can’t put back someone who left.</p>
       {active > 0 && (
         <details>

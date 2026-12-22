@@ -1,49 +1,101 @@
 // Turns a spreadsheet into rows for /api/subscribers/import. Every column that
 // decides whether and how someone is mailed goes along: an old version sent only
-// the name and address, which put people who had left back on the list.
+// the name and address, which put people who had left back on the list. The
+// columns nobody understood are named, so the owner can see what was missed.
 export interface ImportRow { email: string; name: string; language: string; frequency: string; status: string }
+export interface Sheet { rows: ImportRow[]; /** Columns with something in them that changed nothing. */ unused: string[]; problems: string[]; /** A stray quotation mark swallowed cells, maybe the one that says somebody left, so this can't be imported. */ broken: boolean }
+type Raw = Record<string, unknown>
 
 /** From the one nobody may undo to the one that gets mail. When a file says two things about someone, the first of these wins. */
 const STRICT = ['complained', 'bounced', 'unsubscribed', 'archived', 'pending', 'active']
 export const strictest = (statuses: string[]): string => STRICT.find(s => statuses.includes(s)) ?? 'active'
 
-const FINE = /^(active|subscribed|confirmed|enabled|opted in|valid|verified|yes|true|1)?$/
-const LEFT: [RegExp, string][] = [
+// ---- what a column is about ----
+
+/** "Subscribed?", is_subscribed and "Is Subscribed 2" are one name. */
+const key = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').replace(/\d+$/, '')
+const EMAIL = /^(primary|subscriber|contact|user|customer|member|your)?e?mail(address|value)?$|^(电子)?(邮箱|邮件)(地址)?$/
+/** About the person, a web address, an order or a phone: a "no" in there says nothing about this email. */
+const ELSE = /name|address$|姓名|link|url|token|order|purchase|refund|booking|event|trial|tax|链接/, PHONE = /sms|phone|mobile|whatsapp|wechat|postal|push|短信|电话|微信/
+const skip = (k: string) => EMAIL.test(k) || ELSE.test(k) || (PHONE.test(k) && !/mail/.test(k))
+
+/** Anything in one of these, a date above all, means they left. */
+const GONE = /unsub|opt(ed)?out|disabled|deactivat|do(nt|not)(e?mail|contact|send|market|disturb)|^dn[ce]$|suppress|cancel|blocked|blacklist|blocklist|inactive|deleted|d[ée]s(abonn|inscri)|^(removed|left)(at|on|date|time)?$|退订|取消订阅|拒收|停用|黑名单/
+const BOUNCED = /^(e?mail|is|has|hard)*bounced?(at|on|date|time)?$|^退信/, SPAM = /complain|spam|投诉/
+/** A "no" in one of these means they never said yes, or took it back. */
+const WANTS = /subscribed|subscri(ber|ption|bes?)$|opt(ed)?in|consent|permission|newsletter|marketing|mailinglist|mailable|(accept|allow|receive|want|send|get|can|may|ok|okto)s?(e?mail|contact)|mail(active|enabled|allowed|ok)$|^(is|account|member|user|contact|e?mail)?(active|enabled)$|^(e?mail)?frequency$|订阅|同意|接收/, NOT_WANTS = /source|channel|campaign|score|filter/
+/** Columns about being on a list. Others called "status" or "state" can be about a customer or a province. */
+const ABOUT = /^((subscri\w*|e?mail|contact|member\w*|list|marketing|mailing|newsletter|account)*status|(subscri\w*|e?mail|contact|member\w*|list|marketing|newsletter)+state|(订阅|邮件|邮箱|用户)?状态)$/
+
+const kind = (k: string) => skip(k) ? null : GONE.test(k) ? 'gone' : BOUNCED.test(k) ? 'bounced' : SPAM.test(k) && !NOT_WANTS.test(k) ? 'spam' : ABOUT.test(k) ? 'about' : WANTS.test(k) && !NOT_WANTS.test(k) ? 'wants' : 'other'
+
+// ---- what a cell says ----
+
+const FINE = /^(active|subscribed|confirmed|enabled|opted in|valid|verified|yes|true|t|y|1|已订阅|订阅|正常|有效|活跃|已确认|是)$/
+const WORDS: [RegExp, string][] = [
   [/^(complained|spam( complaint)?|complaint|marked as spam|abuse( complaint)?)$/, 'complained'], [/^((hard |soft )?bounced?|cleaned)$/, 'bounced'],
-  [/^(un ?subscribed?|opt(ed)? ?out)$/, 'unsubscribed'], [/^archived$/, 'archived'], [/^(pending|unconfirmed|not confirmed)$/, 'pending'],
+  [/^(un ?subscribed?|opt(ed)? ?out|suppressed|not subscribed)$/, 'unsubscribed'], [/^(archived|已归档)$/, 'archived'], [/^(pending|unconfirmed|not confirmed|未确认|待确认)$/, 'pending'],
 ]
-const word = (v: string) => v.trim().toLowerCase().replace(/[\s_-]+/g, ' ')
-const known = (v: string): string | null => LEFT.find(([is]) => is.test(word(v)))?.[1] ?? null
-/** Columns about being on a list. Others called "status" or "state" can be about an order or a province. */
-const ABOUT = /^(status|(subscri\w*|e-?mail|contact|member\w*|list|marketing|newsletter)[\s_-]*(status|state))$/, PERSON = /name|mail address|^e-?mail$|^email address$/
-const BOUNCED = /^(hard[\s_-]*)?bounced/, SPAM = /^complain|spam/
+// The same in a sentence: "Unsubscribed in March", "vip, opted out".
+const SENTENCES: [RegExp, string][] = [
+  [/\b(marked|reported)\b.*\b(spam|junk)\b|\bspam complaint|投诉|垃圾邮件/, 'complained'], [/\bbounced\b|退信/, 'bounced'],
+  [/\bun ?subscrib|\bopt(ed|s|ing)? ?out\b|\bdo(es)?(n.t| not) (e ?mail|contact|send|want)|\bremoved? (me|them|from)\b|\bbe (removed|taken off)\b|\bno longer (wants?|subscribed|interested)|\bstop (sending|e ?mailing)|\bcancell?ed (his |her |their |the )?(subscription|newsletter)|\bd[ée]s(abonn|inscri)|退订|取消订阅|不再(接收|订阅)|拒收/, 'unsubscribed'],
+]
+const STAYED = /\b(never|has(n.t| not)|did(n.t| not)|is(n.t| not)) (un ?subscribed?|opted ?out|bounced)\b|(未|没有?)(退订|取消订阅)/g
+function says(v: string): string | null {
+  const text = v.replace(/https?:\/\/\S+/gi, ' ').toLowerCase().replace(/[\s_-]+/g, ' ').trim()
+  return WORDS.find(([is]) => is.test(text))?.[1] ?? SENTENCES.find(([is]) => is.test(text.replace(STAYED, ' ')))?.[1] ?? null
+}
+const NO = /^(false|f|n|0|off|none|null|nil|n\/a|-+|0000-00-00.*|(no|not|never)\b.*|(否|无|未|没).*)$/i
+const REFUSED = /^(non\b|declin|den(y|ied)|refus|reject|withdr|revok|expired|disabled|inactive|拒|不)/i
 
-// Every export names it differently: unsubscribed, unsubscribed_at, UNSUB_TIME, opted out, opt-out date.
-const GONE = /unsub|opt(ed)?[\s_-]*out/, WANTS = /^(is[\s_-]*)?subscribed$|^opt(ed)?[\s_-]*in$/, NOT_ABOUT = /link|url|token/
-const NO = /^(false|no|n|0|never|none|null|n\/a|-+)$/i
-/** Every column has a say, and the strictest wins. Anything in an "unsubscribed" column, a date above all, means they left. */
-const statusOf = (row: Record<string, string | undefined>) => strictest(Object.entries(row).flatMap(([name, value]) => {
-  const v = typeof value === 'string' ? value.trim() : ''
-  if (!v || NOT_ABOUT.test(name) || PERSON.test(name)) return []
-  if (GONE.test(name)) return NO.test(v) ? [] : ['unsubscribed']
-  if (WANTS.test(name) && NO.test(v)) return ['unsubscribed']
-  if (BOUNCED.test(name) && !NO.test(v)) return ['bounced']
-  if (SPAM.test(name) && !/score/.test(name) && !NO.test(v)) return ['complained']
-  // A word nobody here knows means they stay off the list, not on it.
-  return known(v) ?? (ABOUT.test(name) && !FINE.test(word(v)) ? 'archived' : [])
-}))
+/** What one cell makes of someone, or null. A word nobody here knows in a status column keeps them off the list, not on it. */
+function verdict(name: string, value: unknown): string | null {
+  const v = (Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '').trim(), is = kind(key(name))
+  if (!v || !is) return null
+  if (is === 'gone' || is === 'bounced' || is === 'spam') return NO.test(v) ? null : is === 'gone' ? says(v) ?? 'unsubscribed' : is === 'spam' ? 'complained' : 'bounced'
+  if (is === 'wants' && (NO.test(v) || REFUSED.test(v))) return strictest([says(v) ?? 'unsubscribed', 'unsubscribed'])
+  const said = says(v)
+  return said ?? (is === 'about' && !FINE.test(v.toLowerCase().replace(/[\s_-]+/g, ' ')) ? /^never\b/i.test(v) ? 'unsubscribed' : 'archived' : null)
+}
 
-/** `data` is what Papa.parse returns with header: true and lower-case headers. */
-export function importRows(data: Record<string, string | undefined>[]): ImportRow[] {
-  const cell = (row: Record<string, string | undefined>, ...names: string[]) => { for (const n of names) { const v = row[n]?.trim(); if (v) return v.replace(/^'(?=[=+\-@])/, '') } return '' }
+const READ: Record<'email' | 'name' | 'first' | 'last' | 'language' | 'frequency', RegExp> = { email: EMAIL, name: /^(full)?name$|^姓名$|^名字$/, first: /^firstname$/, last: /^lastname$/, language: /^(language|lang|locale|语言)$/, frequency: /^frequency$/ }
+
+/** `data` is what Papa.parse returns with header: true. Every column has a say in the status, and the strictest wins. */
+export function importRows(data: Raw[]): ImportRow[] {
   return data.map(row => {
-    const language = cell(row, 'language', 'lang', 'locale').toLowerCase()
+    const cell = (what: keyof typeof READ) => { for (const [name, v] of Object.entries(row)) if (typeof v === 'string' && v.trim() && READ[what].test(key(name))) return v.trim().replace(/^'(?=[=+\-@])/, ''); return '' }
+    const frequency = cell('frequency').toLowerCase()
     return {
-      email: cell(row, 'email', 'email address', 'e-mail'),
-      name: cell(row, 'name', 'full name') || [cell(row, 'first name', 'first_name'), cell(row, 'last name', 'last_name')].filter(Boolean).join(' '),
-      language: /^(zh|chinese|中文)/.test(language) ? 'zh' : 'en',
-      frequency: /^(daily|both)$/.test(cell(row, 'frequency').toLowerCase()) ? cell(row, 'frequency').toLowerCase() : 'weekly',
-      status: statusOf(row),
+      email: cell('email'), name: cell('name') || [cell('first'), cell('last')].filter(Boolean).join(' '),
+      language: /^(zh|chinese|中文)/.test(cell('language').toLowerCase()) ? 'zh' : 'en', frequency: /^(daily|both)$/.test(frequency) ? frequency : 'weekly',
+      status: strictest(Object.entries(row).flatMap(([name, value]) => verdict(name, value) ?? [])),
     }
   }).filter(r => r.email)
+}
+
+const EXTRA = '__parsed_extra' // where Papa puts cells past the last heading
+function unusedColumns(data: Raw[]): string[] {
+  const names = Array.from(new Set(data.flatMap(row => Object.keys(row)))).filter(n => n !== EXTRA), reads = Object.values(READ)
+  return names.filter(n => !reads.some(r => r.test(key(n))) && [null, 'other'].includes(kind(key(n))) && data.some(row => String(row[n] ?? '').trim()) && !data.some(row => verdict(n, row[n])))
+    .map(n => n.trim() || 'one with no heading')
+}
+
+/** Papa counts the rows with the heading as row 0 for a quotation mark, and without it for everything else. */
+function problem(e: { type: string; code: string; row?: number }): string | null {
+  const row = e.row ?? 0
+  return e.code === 'MissingQuotes' ? `A quotation mark near row ${row + 1} is never closed, so everyone after it is missing.`
+    : e.type === 'Quotes' ? `A quotation mark near row ${row + 1} is in the wrong place, so people around it may be missing.`
+    : e.code === 'TooFewFields' ? `Row ${row + 2} has fewer cells than there are headings.`
+    : e.code === 'TooManyFields' ? `Row ${row + 2} has more cells than there are headings.` : null
+}
+
+/** A file from the owner's computer. Nothing it loses on the way is lost quietly. */
+export async function openSheet(bytes: Uint8Array): Promise<Sheet> {
+  let text = new TextDecoder().decode(bytes)
+  // Older Excel saves accents in Windows' own alphabet, which is not valid UTF-8.
+  if (text.includes('\ufffd')) text = new TextDecoder('windows-1252').decode(bytes)
+  const { data, errors } = (await import('papaparse')).default.parse<Raw>(text, { header: true, skipEmptyLines: true })
+  const rows = importRows(data), blank = data.length - rows.length
+  return { rows, unused: unusedColumns(data), broken: errors.some(e => e.type === 'Quotes'), problems: [...new Set(errors.flatMap(e => problem(e) ?? [])), ...(blank ? [`${blank} ${blank === 1 ? 'row has' : 'rows have'} no email address.`] : [])] }
 }
