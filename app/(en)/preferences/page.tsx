@@ -52,6 +52,7 @@ export default async function PreferencesPage(props: { searchParams: Promise<Par
               <form method="post" action="/api/preferences">
                 <input type="hidden" name="email" value={reader.email} />
                 <input type="hidden" name="token" value={reader.token} />
+                {q.page && <input type="hidden" name="read" value={zh ? 'zh' : 'en'} />}
                 <fieldset className="choices">
                   <legend>{zh ? '多久收一次' : 'How often'}</legend>
                   <Choice name="freq" value="daily" checked={!weekly} label={zh ? '每天' : 'Daily'} sub={zh ? '每一期都收' : 'Every issue'} />

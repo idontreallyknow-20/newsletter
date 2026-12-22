@@ -44,6 +44,7 @@ export default async function UnsubscribePage(props: { searchParams: Promise<Par
               <form method="post" action="/api/unsubscribe">
                 <input type="hidden" name="email" value={reader.email} />
                 <input type="hidden" name="token" value={reader.token} />
+                {q.page && <input type="hidden" name="read" value={zh ? 'zh' : 'en'} />}
                 <input type="hidden" name="page" value="1" />
                 <button className="btn btn--sun" type="submit">{zh ? '退订' : 'Unsubscribe'}</button>
               </form>

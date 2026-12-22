@@ -14,6 +14,12 @@ export async function readFields(req: Request): Promise<{ get(name: string): str
   return { get: name => body.get(name) ?? url.get(name) }
 }
 
+/** The language the page with the form was being read in, when the reader had chosen one. `page` means something else to /api/unsubscribe, so the forms send it as `read`. */
+export function readIn(fields: { get(name: string): string | null }) {
+  const read = fields.get('read')
+  return read === 'zh' || read === 'en' ? read : undefined
+}
+
 /** After a form: load a page, so refresh does not send the form again. */
 export function seeOther(req: Request, path: string, params: Record<string, string | undefined> = {}) {
   const url = new URL(path, req.url)
