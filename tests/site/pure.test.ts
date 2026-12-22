@@ -59,7 +59,7 @@ describe('the figure and the words beside it', () => {
   const pick = (subject: string, body: string) => { const n = issueNumber(issue({ subject, subjectZh: subject, body })); return n && [n.figure, n.label] }
   it.each([
     ['Inflation should drop today. Watch the core number', 'At 8:30 this morning Statistics Canada puts out the number, and it will very likely come in well under October\'s 3.1%. Almost all of it is gas.\n\nRBC Economics wrote on Friday that gasoline and furnace oil prices fell roughly 10 to 15% between October and November.', '10 to 15%', 'gasoline and furnace oil prices fell'],
-    ['The Fed is set to hike after a month of job losses', 'The US lost 6,000 jobs in November, and the Federal Reserve is still expected to raise rates tomorrow.\n\nThe odd part is that the unemployment rate dropped to 4.0%, the lowest since January 2025.', '6,000', 'The US lost jobs in November'],
+    ['The Fed is set to hike after a month of job losses', 'The US lost 6,000 jobs in November, and the Federal Reserve is still expected to raise rates tomorrow.\n\nThe odd part is that the unemployment rate dropped to 4.0%, the lowest since January 2025.', '6,000', 'jobs the US lost in November'],
     ['Productivity jumped 4.9%, and workers got less of it', 'One quarter is noisy, and over the full year it is up 2.4%.\n\nAmerican workers turned out 4.9% more per hour last quarter, the fastest pace in six years.', '4.9%', 'more per hour last quarter'],
     ['加拿大和美国同日加息，只有一方还想再加', '加拿大央行把政策利率从2.5%上调到2.75%，这是连续第二次加息。', '2.5%到2.75%', '政策利率'],
     ['加拿大就业回暖，周三加息几成定局', '加拿大11月新增24,000个就业岗位，失业率降到6.4%。', '2.4万', '加拿大11月新增就业岗位'],
