@@ -9,7 +9,6 @@ import { say } from './Say'
 
 const FIELDS: { key: string; label: string; help: string; type?: string; long?: boolean }[] = [
   { key: 'newsletter_name', label: 'Newsletter name', help: 'Shown at the top of every email.' },
-  { key: 'newsletter_description', label: 'Description', help: 'One line about the newsletter.' },
   { key: 'from_name', label: 'From name', help: 'The name readers see in their inbox.' },
   { key: 'from_email', label: 'From address', type: 'email', help: 'Has to be on the domain you verified in Resend.' },
   { key: 'owner_email', label: 'Your inbox', type: 'email', help: 'Previews, test sends and failure alerts go here. Readers never see it.' },

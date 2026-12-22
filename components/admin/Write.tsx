@@ -46,41 +46,46 @@ export default function Write({ language, draft, date: asked, own = false }: { l
   const [dirty, setDirty] = useState(false), [lost, setLost] = useState(false)
   /** 'back': unsaved words were put on screen. 'aside': they wait while you look at the saved ones. */
   const [bar, setBar] = useState<{ kind: 'back' | 'aside'; at: string } | null>(null)
-  const [other, setOther] = useState<Copy | null>(null), [clash, setClash] = useState<Clash | null>(null)
+  const [other, setOther] = useState<Copy | null>(null), [twin, setTwin] = useState(false), [clash, setClash] = useState<Clash | null>(null)
   const [view, setView] = useState<'write' | 'read'>('write'), [saving, setSaving] = useState<'idle' | 'busy' | 'done'>('idle'), [testing, setTesting] = useState<'idle' | 'busy' | 'done'>('idle')
   const [list, setList] = useState<Pick<Draft, 'id' | 'subject' | 'language' | 'issueDate' | 'updatedAt' | 'usedAt'>[]>([])
   const [daily, setDaily] = useState(true), [weekly, setWeekly] = useState(false), [count, setCount] = useState<number | null>(null), [sending, setSending] = useState(false)
-  const area = useRef<HTMLTextAreaElement>(null), dialog = useRef<HTMLDialogElement>(null), clashBox = useRef<HTMLDialogElement>(null), running = useRef(false)
+  const area = useRef<HTMLTextAreaElement>(null), tab = useRef(''), dialog = useRef<HTMLDialogElement>(null), clashBox = useRef<HTMLDialogElement>(null), running = useRef(false)
   const loaded = !!info
 
   /** Every change goes through here, so a save always takes the newest words, not the ones from the last paint. */
   const show = useCallback((next: Page) => { now.current = next; setT(next) }, [])
+  /** Where this tab keeps the words of a page. */
+  const keyOf = useCallback((p: Pick<Page, 'id' | 'date'>) => copies.keyFor(language, p, tab.current), [language])
   const copyOf = (p: Page): Copy => ({ ...p, at: new Date().toISOString() })
-  const change = (next: Partial<Page>) => {
+  /** False when the browser would not keep a copy. */
+  const change = (next: Partial<Page>): boolean => {
     const page = { ...now.current, ...next }
     show(page); setDirty(true)
-    try { copies.keep(localStorage, copies.keyFor(language, page), copyOf(page)); setLost(false) } catch { setLost(true) }
+    try { copies.keep(localStorage, keyOf(page), copyOf(page)); setLost(false); return true } catch { setLost(true); return false }
   }
 
   const open = useCallback(async (): Promise<OpenedDraft> => ask<OpenedDraft>(`/api/drafts/day?language=${language}${draft ? `&draft=${draft}` : asked ? `&date=${asked}` : ''}`), [language, draft, asked])
   const load = useCallback(async () => {
     try {
-      const o = await open(), d = o.draft
+      const [o, name, tabs] = await Promise.all([open(), copies.thisTab(), copies.openTabs()]), d = o.draft
+      tab.current = name
       let page: Page = { ...(own && d?.writtenBy === 'ai' ? EMPTY : textOf(d)), id: d?.id ?? null, date: o.date, base: iso(d?.updatedAt) }
-      const key = copies.keyFor(language, page)
+      const key = keyOf(page)
       try {
         copies.adopt(localStorage, language)
+        if (d) copies.saved(localStorage, key, textOf(d))
         // The copy keeps its own id and base: if another device saved since, the save asks instead of writing over it.
         // A phone that reloads the tab, or a sign-in that ran out, must not lose the text.
-        const copy = copies.read(localStorage, key)
-        if (copy && copies.sameWords(copy, textOf(d))) copies.drop(localStorage, key)
-        else if (copy) { page = { ...page, ...copy, date: page.date }; setDirty(true); setBar({ kind: 'back', at: copy.at }) }
+        const copy = copies.pickUp(localStorage, key, tabs)
+        setTwin(copies.elsewhere(localStorage, key).length > 0)
+        if (copy) { page = { ...page, ...copy, date: page.date }; setDirty(true); setBar({ kind: 'back', at: copy.at }) }
         if (!copy) { const [first] = copies.aside(localStorage, key); if (first) setBar({ kind: 'aside', at: first.at }) }
         setOther(copies.others(localStorage, language, key)[0]?.copy ?? null)
       } catch { /* private window: nothing was kept */ }
       show(page); setInfo(o); setFailed(null)
     } catch (err) { setFailed({ text: why(err), gone: err instanceof AskError && err.status === 404 }) }
-  }, [open, own, language, show])
+  }, [open, own, language, show, keyOf])
   useEffect(() => {
     load()
     ask<typeof list>('/api/drafts').then(rows => setList(rows.filter(r => r.language === language))).catch(() => {})
@@ -97,15 +102,18 @@ export default function Write({ language, draft, date: asked, own = false }: { l
   const save = useCallback(async (o: { replace?: boolean; quiet?: boolean; as?: Partial<Page> } = {}): Promise<{ id: number; base: string } | null> => {
     if (running.current) return null
     running.current = true; setSaving('busy')
-    const before = copies.keyFor(language, now.current)
+    const before = keyOf(now.current)
     if (o.as) show({ ...now.current, ...o.as })
     const sent = now.current
     try {
       const row = await ask<Saved>('/api/drafts', { id: sent.id, base: sent.base, subject: sent.subject, previewText: sent.previewText, bodyMarkdown: sent.body, language, issueDate: sent.date, writtenBy: sent.writtenBy ?? undefined, replace: o.replace, preview: o.quiet ? false : undefined })
-      const page = { ...now.current, id: row.id, date: row.issueDate, base: iso(row.updatedAt) }, same = copies.sameWords(sent, page), key = copies.keyFor(language, page)
+      const page = { ...now.current, id: row.id, date: row.issueDate, base: iso(row.updatedAt) }, same = copies.sameWords(sent, page), key = keyOf(page)
       show(page); setDirty(!same); setClash(null); clashBox.current?.close()
-      // Typed while it was saving: those words are not saved yet, so their copy stays.
-      try { if (before !== key || same) copies.drop(localStorage, before); if (same) copies.drop(localStorage, key); else copies.keep(localStorage, key, copyOf(page)) } catch { /* private window */ }
+      // Typed while it was saving, or in another tab: those words are not saved yet, so their copy stays.
+      try {
+        copies.saved(localStorage, before, sent); copies.saved(localStorage, key, sent)
+        if (!same) { copies.keep(localStorage, key, copyOf(page)); if (before !== key) copies.drop(localStorage, before) }
+      } catch { /* private window */ }
       if (same) setBar(b => b?.kind === 'back' ? null : b)
       window.history.replaceState(null, '', `/compose/${language}?${row.issueDate ? `date=${row.issueDate}` : `draft=${row.id}`}`)
       setSaving('done'); setTimeout(() => setSaving('idle'), 2200)
@@ -118,14 +126,15 @@ export default function Write({ language, draft, date: asked, own = false }: { l
       return { id: row.id, base: iso(row.updatedAt)! }
     } catch (err) {
       setSaving('idle')
-      if (o.as) { change({}); if (copies.keyFor(language, now.current) !== before) try { copies.drop(localStorage, before) } catch { /* private window */ } }
+      if (o.as && change({}) && keyOf(now.current) !== before) copies.drop(localStorage, before)
       const data = err instanceof AskError ? err.data as unknown as Clash : null
       if (data?.code === 'gone') { change({ id: null, base: null, date: now.current.date }); say('That draft was deleted somewhere else. Press Save again to keep this as a new one.', true) }
+      else if (data?.code === 'no_text') say(`Not saved. ${why(err)}`, true)
       else if (data?.code) { setClash(data); clashBox.current?.showModal() }
       else say(`Not saved. ${why(err)}`, true)
       return null
     } finally { running.current = false }
-  }, [language, show]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [language, show, keyOf]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); if (loaded && !copies.blank(now.current)) save() } }
@@ -135,19 +144,19 @@ export default function Write({ language, draft, date: asked, own = false }: { l
 
   /** Show the saved version. What is on screen waits, and can be brought back. */
   function lookAtSaved(d: Draft | null) {
-    const key = copies.keyFor(language, now.current), mine = copyOf(now.current)
+    const key = keyOf(now.current), mine = copyOf(now.current)
     try { copies.setAside(localStorage, key, mine); copies.drop(localStorage, key) } catch { say('This browser can’t keep your words while you look, so nothing was changed.', true); return }
     show({ ...textOf(d), id: d?.id ?? null, date: now.current.date, base: iso(d?.updatedAt) }); setDirty(false); setBar({ kind: 'aside', at: mine.at })
   }
   function bringBack() {
-    const key = copies.keyFor(language, now.current)
+    const key = keyOf(now.current)
     const mine = copies.takeAside(localStorage, key)
     if (!mine) { setBar(null); return }
     if (dirty) copies.setAside(localStorage, key, copyOf(now.current))
     change({ ...mine, date: now.current.date }); setBar(dirty ? { kind: 'aside', at: new Date().toISOString() } : { kind: 'back', at: mine.at })
   }
   function throwAway() {
-    const key = copies.keyFor(language, now.current)
+    const key = keyOf(now.current)
     copies.takeAside(localStorage, key)
     const [next] = copies.aside(localStorage, key)
     setBar(next ? { kind: 'aside', at: next.at } : null)
@@ -157,9 +166,9 @@ export default function Write({ language, draft, date: asked, own = false }: { l
     const date = value || null
     // Nothing typed yet: open that day, which may already have one.
     if (!dirty) { router.push(`/compose/${language}?date=${date ?? 'none'}`); return }
-    const from = copies.keyFor(language, now.current), to = copies.keyFor(language, { ...now.current, date })
-    try { const there = copies.read(localStorage, to); if (there) copies.setAside(localStorage, to, there); copies.drop(localStorage, from) } catch { /* private window */ }
-    change({ date })
+    const from = keyOf(now.current), to = keyOf({ ...now.current, date })
+    try { const there = copies.read(localStorage, to); if (there) copies.setAside(localStorage, to, there) } catch { /* private window */ }
+    if (change({ date }) && from !== to) copies.drop(localStorage, from)
   }
   const keepFor = (date: string | null) => save({ as: { id: null, base: null, date } })
   async function openTheirs() {
@@ -167,13 +176,15 @@ export default function Write({ language, draft, date: asked, own = false }: { l
     try { const o = await ask<OpenedDraft>(`/api/drafts/day?language=${language}&draft=${clash!.there!.id}`); lookAtSaved(o.draft); setInfo(o); setClash(null) } catch (err) { say(why(err), true) }
   }
 
-  const html = useMemo(() => t.body ? buildEmailHtml({ newsletterName: 'Daily Brief', subject: t.subject, issueDate: t.date ?? getIssueDate(), language, bodyHtml: markdownToHtml(t.body), previewText: t.previewText || undefined, writtenBy: t.writtenBy, writtenByZh: t.writtenBy, unsubscribeUrl: '#', preferencesUrl: '#' }) : '', [t, language])
+  // The Chinese edition's label names who wrote the English too.
+  const englishBy = zh && info?.english ? info.englishBy : t.writtenBy, mail = info?.mail
+  const html = useMemo(() => t.body.trim() ? buildEmailHtml({ newsletterName: 'Daily Brief', ...mail, subject: t.subject, issueDate: t.date ?? getIssueDate(), language, bodyHtml: markdownToHtml(t.body, mail?.siteUrl), previewText: t.previewText || undefined, writtenBy: englishBy, writtenByZh: t.writtenBy, unsubscribeUrl: '#', preferencesUrl: '#' }) : '', [t, language, englishBy, mail])
   const n = words(t.body, zh), ready = !!t.subject.trim() && !!t.body.trim()
 
   async function test() {
     setTesting('busy')
     try {
-      const r = await ask<{ sentTo: string; warning?: string }>('/api/send-test', { subject: t.subject, previewText: t.previewText, bodyMarkdown: t.body, language, writtenBy: t.writtenBy })
+      const r = await ask<{ sentTo: string; warning?: string }>('/api/send-test', { subject: t.subject, previewText: t.previewText, bodyMarkdown: t.body, language, writtenBy: t.writtenBy, englishBy })
       setTesting('done'); setTimeout(() => setTesting('idle'), 2200); say(r.warning ?? `Test sent to ${r.sentTo}`, !!r.warning)
     } catch (err) { setTesting('idle'); say(why(err), true) }
   }
@@ -210,7 +221,7 @@ export default function Write({ language, draft, date: asked, own = false }: { l
       dialog.current?.close()
       if (!saved) return
       const r = await ask<{ sent: number; alreadySent?: boolean; errors: number }>('/api/send', { draftId: saved.id, base: saved.base, ...(isToday ? {} : { frequencies, languages: [language] }) })
-      say(r.alreadySent ? 'This one already went out today. Nobody got it twice.' : r.errors ? `${readers(r.sent)} have it. ${r.errors} missed it, and Today can send to them.` : `Sent to ${readers(r.sent)}.`, r.errors > 0)
+      say(r.alreadySent ? 'This one was out already, so nobody was mailed again.' : r.errors ? `${readers(r.sent)} have it. ${r.errors} missed it, and Today can send to them.` : `Sent to ${readers(r.sent)}.`, r.errors > 0)
       setInfo(await ask<OpenedDraft>(`/api/drafts/day?language=${language}&draft=${saved.id}`))
     } catch (err) { say(why(err), true) } finally { setSending(false) }
   }
@@ -219,15 +230,23 @@ export default function Write({ language, draft, date: asked, own = false }: { l
 
   const row = info?.draft, savedDay = !!row?.issueDate && t.id === row.id, next = info?.days.find(d => d !== t.date)
   const choices = info ? Array.from(new Set([...(t.date ? [t.date] : []), ...info.days])).sort() : []
+  // "Write your own instead" opens empty. The draft it replaces is still the saved one.
+  const fresh = own && !dirty && copies.blank(t) && !!row?.bodyMarkdown
+  const at = !t.date ? '' : !isToday ? `around 7:00 AM on ${longDay(t.date)}, after your preview` : torontoHour() < 7 ? 'around 7:00 AM today' : 'with the next run this morning'
   const note = !info ? '' : sent
     ? `The issue for this day went out ${stamp(sent.sentAt)} to ${readers(sent.readers ?? 0)}. A change here won’t reach them.`
     : !t.date ? row?.usedAt && !dirty ? `This one went out ${stamp(row.usedAt)}.` : 'No date, so it only goes out when you press Send now.'
     : t.date < today ? 'That morning is over. Save this for another day to send it.'
-    : row?.skippedAt && savedDay ? t.writtenBy === 'owner' && !zh ? 'You stopped this day. Saving yours puts it back on.' : 'You stopped this day. Put it back on from Today.'
+    : fresh ? `This page is empty, and the AI draft for this day is still the saved one.${info.blocker || !info.auto ? '' : ` It goes out ${at} unless you save yours.`}`
+    : info.blocker === 'skipped' && t.date === info.date ? t.writtenBy === 'owner' && !zh ? 'You stopped this day. Saving yours puts it back on.' : 'You stopped this day. Put it back on from Today.'
+    : zh && info.blocker === 'ai_off' ? 'AI drafted this day’s English and AI drafts are switched off, so neither edition goes out.'
+    : !zh && !info.ai && t.writtenBy === 'ai' ? 'This is marked as an AI draft, and AI drafts are switched off, so it won’t go out. Switch them back on in Schedule, or write your own.'
     : zh && !info.english ? 'There’s no English issue for this day yet. The two go out together.'
+    : zh && savedDay && !dirty && info.chinese === 'stale' ? 'This Chinese is for a story the English no longer tells, so it doesn’t go out. Chinese readers get the English unless you change this to match and save it.'
+    : !t.body.trim() ? t.subject.trim() ? 'A subject on its own doesn’t go out. Write the text too.' : ''
     : isToday && !info.runsLeft ? 'The last run of the morning is over. Press Send now to get it out today.'
     : !info.auto ? 'Nothing goes out on its own that day, going by your schedule.'
-    : savedDay && !dirty ? `This goes out ${isToday ? torontoHour() < 7 ? 'around 7:00 AM today' : 'with the next run this morning' : `around 7:00 AM on ${longDay(t.date)}, after your preview`}.`
+    : savedDay && !dirty ? info.blocker === 'no_preview' ? 'Your preview never reached you, so this is on hold. Email yourself one from Preview, or press Send now.' : `This goes out ${at}.`
     : !isToday ? `Save this and it goes out around 7:00 AM on ${longDay(t.date)}, after your preview.`
     : torontoHour() < 7 ? 'Save this and it goes out around 7:00 AM today.' : 'Save this and the next run this morning sends it, after your preview. Or press Send now.'
 
@@ -248,6 +267,7 @@ export default function Write({ language, draft, date: asked, own = false }: { l
             : <>Words you hadn’t saved are set aside. <button type="button" className="link" onClick={bringBack}>Bring them back</button> <Hold className="btn--line" holding="Keep holding" onConfirm={throwAway}>Hold to throw them away</Hold></>}
         </p>
       )}
+      {twin && <p className="write-bar">This issue is open in another tab too, with words that aren’t saved.</p>}
       {other && <p className="write-bar">You also have unsaved words for {other.date ? longDay(other.date) : 'an issue with no date'}. <Link href={`/compose/${language}?${other.date ? `date=${other.date}` : other.id ? `draft=${other.id}` : 'date=none'}`}>Open them</Link></p>}
       <div className="write" data-view={view}>
         <div className="write-view"><Glide label="View" value={view} onChange={setView} options={[{ value: 'write', label: 'Write' }, { value: 'read', label: 'Preview' }]} /></div>
@@ -274,7 +294,7 @@ export default function Write({ language, draft, date: asked, own = false }: { l
         <div className="write-read">{html ? <Mail html={html} title="What readers will get" /> : <p className="empty">The email appears here as you write.</p>}</div>
       </div>
       <div className="write-end">
-        <p>{n.toLocaleString('en-CA')} {zh ? 'characters' : n === 1 ? 'word' : 'words'}{n > 0 && `, ${Math.max(1, Math.round(n / (zh ? 350 : 220)))} min`}{dirty ? lost ? '. Not saved, and this browser can’t keep a copy' : '. Not saved, kept on this device' : t.id && row?.bodyMarkdown ? '. Saved' : ''}</p>
+        <p>{n.toLocaleString('en-CA')} {zh ? 'characters' : n === 1 ? 'word' : 'words'}{n > 0 && `, ${Math.max(1, Math.round(n / (zh ? 350 : 220)))} min`}{dirty ? lost ? '. Not saved, and this browser can’t keep a copy' : '. Not saved, kept on this device' : t.id && row?.bodyMarkdown && !fresh ? '. Saved' : ''}</p>
         <Progress type="button" state={saving} busy="Saving" done="Saved" disabled={!loaded || copies.blank(t)} onClick={() => save()}>Save</Progress>
         <Progress type="button" state={testing} busy="Sending" done="Sent" disabled={!ready} onClick={test}>Send a test</Progress>
         {/* A later day's draft goes out by itself. Today's can be sent by hand, and the morning job then sees it's done. */}
@@ -304,10 +324,11 @@ export default function Write({ language, draft, date: asked, own = false }: { l
             {clash.there && <p className="last-subject">{clash.there.subject || 'No subject'}</p>}
             <p>{clash.there ? `${clash.there.writtenBy === 'owner' ? 'Written by you' : clash.there.writtenBy === 'ai' ? 'Drafted with AI' : 'From before the site kept track'}, saved ${stamp(clash.there.updatedAt)}. Yours isn’t saved yet, and it’s safe on this screen.` : 'Yours isn’t saved yet. Pick where it goes.'}</p>
             <div className="ask-ways">
-              {clash.next && <button type="button" className="btn btn--sun" onClick={() => keepFor(clash.next)}>Save it for {longDay(clash.next)}</button>}
-              {clash.there ? <><button type="button" className="btn" onClick={openTheirs}>Look at the other one</button><Hold holding="Keep holding to replace it" onConfirm={() => save({ replace: true })}>Hold to save mine over it</Hold></>
-                : <button type="button" className="btn" onClick={() => keepFor(null)}>Save it with no date</button>}
+              {clash.there ? <><button type="button" className="btn btn--sun" onClick={openTheirs}>Look at the other one</button><Hold holding="Keep holding to replace it" onConfirm={() => save({ replace: true })}>Hold to save mine over it</Hold></>
+                : <>{clash.next && <button type="button" className="btn btn--sun" onClick={() => keepFor(clash.next)}>Save it for {longDay(clash.next)}</button>}<button type="button" className="btn" onClick={() => keepFor(null)}>Save it with no date</button></>}
               <button type="button" className="btn btn--line" onClick={() => clashBox.current?.close()}>Go back</button>
+              {clash.there && clash.next ? <p className="when">If yours is a different story, you can <button type="button" className="link" onClick={() => keepFor(clash.next)}>save it for {longDay(clash.next)}</button> instead. Both stay, so if it’s the same one, readers get it twice.</p>
+                : clash.code === 'day_sent' && <p className="when">If yours is that issue with a few changes, sending it on another day means readers get it twice.</p>}
             </div>
           </div>
         )}
