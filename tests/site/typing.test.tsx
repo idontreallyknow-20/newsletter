@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Archive from '@/components/site/Archive'
 import Header from '@/components/site/Header'
 import JoinForm from '@/components/site/JoinForm'
+import { savePlace, savedPlace, under } from '@/components/site/place'
 
 const sent: string[] = []
 beforeEach(() => {
@@ -38,6 +39,46 @@ describe('a likely typo is asked about once', () => {
     const { user, box, press } = start()
     await user.type(box, 'ada@gmial.com'); await user.click(document.body); await user.clear(box); await user.type(box, 'ada@yaho.com{Enter}')
     expect(sent).toEqual([]); await user.click(press); await waitFor(() => expect(sent).toEqual(['ada@yaho.com']))
+  })
+})
+
+describe('a press right after typing a likely typo', () => {
+  const asked = () => screen.queryByRole('button', { name: 'ada@gmail.com' })
+  it.each(['Weekly', '中文版', 'Privacy'])('nothing moves under it until it has landed: %s', async what => {
+    render(<JoinForm lang="en" id="j" day={1} />)
+    const user = userEvent.setup(), on = screen.getByText(what), seen: [string, boolean][] = [], note = (e: Event) => seen.push([e.type, !!asked()])
+    await user.type(screen.getByLabelText(/email/i), 'ada@gmial.com')
+    for (const t of ['mousedown', 'mouseup', 'click']) window.addEventListener(t, note, { once: true })
+    await user.pointer({ keys: '[MouseLeft>]', target: on }); expect(document.activeElement).not.toBe(screen.getByLabelText(/email/i)); expect(asked()).toBeNull()
+    await user.pointer({ keys: '[/MouseLeft]', target: on })
+    expect(seen).toEqual([['mousedown', false], ['mouseup', false], ['click', false]]); await waitFor(() => expect(asked()).toBeTruthy())
+  })
+  it('the question does not come back while the address is being sent', async () => {
+    render(<JoinForm lang="en" id="j" day={1} />)
+    const user = userEvent.setup(); let answer = (_: Response) => {}
+    vi.stubGlobal('fetch', () => new Promise<Response>(r => { answer = r }))
+    await user.type(screen.getByLabelText(/email/i), 'ada@gmial.com{Enter}'); expect(asked()).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /subscribe/i })); expect(asked()).toBeNull()
+    answer(Response.json({ success: true })); await waitFor(() => expect(screen.getByText('Check your email.')).toBeTruthy())
+  })
+})
+
+describe('the opening comes back to where the reader was', () => {
+  const box = (el: Element, top: number, bottom: number) => { el.getBoundingClientRect = () => ({ left: 0, right: 100, top, bottom, width: 100, height: bottom - top }) as DOMRect; return el }
+  it('finds the words at a point while the browser answers with the whole page', () => {
+    document.body.innerHTML = '<header></header><main><section id="a"></section><section id="b"><p id="p"></p></section></main>'
+    const el = (s: string) => document.querySelector(s)!
+    box(el('header'), 0, 10); box(el('main'), 10, 500); box(el('#a'), 10, 200); box(el('#b'), 200, 500); box(el('#p'), 250, 300)
+    let hit: Element = document.documentElement
+    document.elementFromPoint = () => hit
+    expect([under(50, 260), under(50, 450), under(50, 100), under(50, 900)]).toEqual([el('#p'), el('#b'), el('#a'), null])
+    hit = document.body; expect(under(50, 260)).toBe(el('#p')); hit = el('header'); expect(under(50, 260)).toBe(el('header'))
+  })
+  it('remembers the part of the morning for the scroll it was at, and nothing past it', () => {
+    vi.stubGlobal('scrollY', 880.4); savePlace(0.55); expect(savedPlace()).toBe(0.55)
+    vi.stubGlobal('scrollY', 0); expect(savedPlace()).toBeNull()
+    vi.stubGlobal('scrollY', 3000); savePlace(2); expect(savedPlace()).toBeNull()
+    sessionStorage.clear(); vi.stubGlobal('scrollY', 0); expect(savedPlace()).toBeNull()
   })
 })
 

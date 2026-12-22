@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import type { Shot, Rest } from './carrier'
 import { FLIGHT, clamp, dawn, mix, ramp } from './dawn'
 import type { Sky } from './halftone'
+import { savePlace, savedPlace, under } from './place'
 import type { Box } from './street'
 
 export interface Moment { at: number; text: string }
@@ -31,9 +32,11 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
     // Past it, the words a third of the way down the window are the place, because the page below is set again at every width.
     let place = 0, seated = false, line: { on: Element; at: number } | null = null, turning = 0, wide = window.innerWidth
     const front = document.querySelector<HTMLElement>('.front')
-    const mark = () => { const y = window.innerHeight / 3, on = document.elementFromPoint(window.innerWidth / 2, y), box = on?.getBoundingClientRect(); line = on && box ? { on, at: (y - box.top) / (box.height || 1) } : null }
+    const mark = () => { const y = window.innerHeight / 3, on = under(window.innerWidth / 2, y), box = on?.getBoundingClientRect(); line = on && box ? { on, at: (y - box.top) / (box.height || 1) } : null }
     // From the moment a phone turns, the scroll is where the browser left it and not where the reader was.
     const turn = () => { if (window.innerWidth !== wide) { wide = window.innerWidth; turning = performance.now() + 500 } }
+
+    const store = () => { if (document.hidden && ('live' in el.dataset || 'held' in el.dataset)) savePlace(place) }
 
     // `small`: the window can't carry the live one, so a bigger window is worth another look.
     const swap = (held: boolean, asked = false, small = false) => { stop(); begin(held, asked, small) }
@@ -43,7 +46,8 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       const forced = new URLSearchParams(window.location.search).get('sky') === 'on' // for testing on a machine without a graphics card
       const sky = printSky(canvas, forced || held)
       if (!sky) { el.dataset.still = ''; return }
-      if (!seated && el.getBoundingClientRect().bottom <= 0) { place = 2; mark(); seated = true } // came back to a page already scrolled past this
+      const was = seated ? null : savedPlace()
+      if (was !== null) { place = was; seated = true } else if (!seated && el.getBoundingClientRect().bottom <= 0) { place = 2; mark(); seated = true } // came back to a page already scrolled past this
       el.toggleAttribute('data-live', !held); el.toggleAttribute('data-still', held); el.toggleAttribute('data-held', held)
       const find = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!
       const stage = find('.sun-stage'), dot = find('.mark-day .dot'), ground = find('.sun-ground'), words = find('.sun-words'), clock = find('.sun-clock b'), half = find('.sun-clock i'), says = find('.sun-says'), skip = find('.sun-skip'), cast = find<HTMLCanvasElement>('.sun-cast')
@@ -266,13 +270,13 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       stop = () => { canvas.removeEventListener('webglcontextlost', lost); stopAll(); delete el.dataset.live; el.dataset.still = '' }
     }).catch(() => { el.dataset.still = '' })
     begin(reduce.matches)
-    window.addEventListener('resize', turn)
+    window.addEventListener('resize', turn); document.addEventListener('visibilitychange', store)
 
     const play = () => swap(false, true), button = el.querySelector('.sun-play')
     const change = () => swap(reduce.matches)
     button?.addEventListener('click', play)
     reduce.addEventListener('change', change)
-    return () => { gone = true; window.removeEventListener('resize', turn); reduce.removeEventListener('change', change); button?.removeEventListener('click', play); stop() }
+    return () => { gone = true; window.removeEventListener('resize', turn); document.removeEventListener('visibilitychange', store); reduce.removeEventListener('change', change); button?.removeEventListener('click', play); stop() }
   }, [moments, sunrise])
 
   return <section ref={root} className="sun" aria-label="Daily Brief">{children}</section>
