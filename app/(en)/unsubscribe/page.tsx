@@ -22,7 +22,7 @@ export default async function UnsubscribePage(props: { searchParams: Promise<Par
 
   return (
     <>
-      <Header lang={zh ? 'zh' : 'en'} twin={twin('/unsubscribe', reader ? q : { ...q, email: undefined }, zh)} />
+      <Header lang={zh ? 'zh' : 'en'} twin={twin('/unsubscribe', reader ? q : { ...q, email: undefined }, zh)} atOnce />
       <main className="simple" id="main" lang={zh ? 'zh-CN' : undefined}>
         <div className="panel">
           {!reader ? (
@@ -48,7 +48,7 @@ export default async function UnsubscribePage(props: { searchParams: Promise<Par
                 <input type="hidden" name="page" value="1" />
                 <button className="btn btn--sun" type="submit">{zh ? '退订' : 'Unsubscribe'}</button>
               </form>
-              <p className="copy">{zh ? <>也可以<a href={`/preferences?${link}&freq=weekly`}>改成每周一期</a>。</> : <>Too many? <a href={`/preferences?${link}&freq=weekly`}>Switch to one a week</a></>}</p>
+              {row?.frequency !== 'weekly' && <p className="copy">{zh ? <>也可以<a href={`/preferences?${link}&freq=weekly`}>改成每周一期</a>。</> : <>Too many? <a href={`/preferences?${link}&freq=weekly`}>Switch to one a week</a></>}</p>}
             </>
           )}
         </div>
