@@ -90,6 +90,8 @@ button, input { font: inherit; color: inherit; }
 .sun-still { --dawn: url('/sky/dawn-wide.webp'); background: 50% 100% / cover no-repeat; }
 .sun[data-still] .sun-still { background-image: var(--dawn); }
 @media (prefers-reduced-motion: reduce) { .sun-still { background-image: var(--dawn); } }
+/* No script came to choose: show the picture after all. */
+@keyframes dawn { to { background-image: var(--dawn); } } .sun:not([data-live], [data-still]) .sun-still { animation: dawn 1ms 4s forwards; }
 .sun-canvas { visibility: hidden; }
 .sun-still, .sun-canvas { z-index: -1; }
 .sun[data-live] { height: 300svh; }
@@ -357,10 +359,12 @@ button, input { font: inherit; color: inherit; }
 @media (max-width: 520px) { .find-list a > span { display: none; } .find-list .find-word > span { display: block; } .find-list a { grid-template-columns: 3.4rem minmax(0, 1fr); } }
 
 /* ---- the sky over Toronto ---- */
+/* 1,200 px of night turning to paper, one dot wide. In the file itself, because the sky is the first thing on two kinds of page. */
+:root { --dots: url('data:image/webp;base64,UklGRpgFAABXRUJQVlA4TIsFAAAvD8BXEj8wGgMxOGoCEGCDxiuKQCoI4IRRHEMgULK2rW4j/SAvAKk7cyQnc7cjd6Y+sVye5uJEC6iKWEAsvH/+70O51M3OJKL/DtQ2kqQMDFRPJlVe5tovHM82W0SFEdV/SEiIU3H9GFmTlndx8o47sKYtJxX37vAp3AfqwPoU7t3hXMB98/oLchPvScjNs/P7d5r/PTxx9RhAVw8Y+fxynOR/0/x0wjN1WLG4mOae+h2Zj3j/3rnfet19+/Gh3LfY4XKNmu1RW7YMuaRhmLret3sKXGeUKTIbBGXnZzvzcYeTkrvrPpK7m+buqPgQ7q77VO7ulOVuN6Aw9vFd3GPUvyzdAgML1jUW19ihH4dkD/E4BJg/ROAZj3BCCuAOpFzBFg7i+ZmH+U5S7vkSZ99vx4gfC8g9DMoNLubeLT3uLMseoPBbXN4nnwYdB5x/UMOWTrAH7sDKFWTJBPH8zMN8JyV3VWOgM7jcdcoNV3wYdF0PPf0Ix2P8luGmAMc7VveollV3fNKgp6DrmqSG5OKAd4gtHMTzM890h/MDd4uWTdxq0D4MYR/idsxy33j7+oYOuSJebdqHxN2noNU4aIehfwzJAC7scPMGbi7YwkE8P/KcwtzXd2q5WPatBm1eht1jiKvDEOJs065DPMaVMxn+HC8XybKcJ8uwu315vjwMfVrXQ9fJoC6D/I47sLhgCwfx/MBzEnM3aGme5nrdL/dB5//3EIdYLOeLMBzjzPg1BHhLgQY0s1okS9MkS9gt9tviEJ/Suh5Sg7r8GgOYk8UFWziI52ce5KMOX0rcNRaVR4vtIMh3caXz6/vX1pUfkZsCKNC47C5ZjEuWuPJdZx9DlzroITWoi/ncVIdMwRYO4vmZZ4L3q5G7aaa4Ny1w34Z46Tsx+v3jpF5oQFHx8y/zvMWiEasWL61okNvoemtugxrUdYTnKnfIiQu2cBDPzzzM93XJ7dBi5hAky+ei2rT14mW4UZ7XIfS2afwYU4D1KZAV8LsoJotxyfJc2OXcL150XQ+pQV16ggZwBxYXbOEgnp95gO+rgrsskdt64K7qqgbu/Ra44TvGVPj9UTvkNCyDhfNsqSGo3uL8+2Sw6tITNIA7sLhgCwfx/MST4TtHc3sR5K5qA9wiZeIuy01blol7HeLMGYPPFZcCYtg5yQgLqQ1YKsEg6Wwpeiheukpdww7f/9yBxQVbOIjmz/Aw3/mSu3JqMbUYDXLSOp3fbEJhqtotYvxfA7+HgN/XkZQrClNXydI63ZmNrrfOKc8wAM/3kAK4Q0ZY5CwcxPMDz7mU21vkNg65l3PgXox9oTz3IV7AfR7Djc8Ii4zFOwwyc5x/2SPPGK8cBHAHFhds4SCen3nOH9wGLQ6DxFbG6d5vRbwV2ceZFfHrgJwPGXGRLM4kS2XEenFeO1gjqXL7rREHHWaWO2TEBVs4iOcHnnMJtwhyNw1yiwC32bROuRchFpY4c8oUaJFaIKgRnF+SAVzYYcEdMuKCLRSUmZ95TifuCoNqh/ObS+S57a0RcX4csUPP4oItzkhdiTO6rofUAC7nxxTAHViZgi0cBPOfatzeArcYuI1E/vtHwHXYZa7/zPWeKdhiMMg5fN+bucC2xBPMgTuwuGALB/H8f+XcziB3WSK3t8j9uMpd/3y9Zwq2cFCJ85dW0LVyODt3YHHBFg76e+MWDJIK568Ft8zzZ+dV9sDigi2VCoPqigyKhc8/7sDiImfhIJj/j87N15Fjbrr/p7m5YAsHwXWU5c49f+zrjWdRMWXx9k/B7QzfRyC3KIzQfcbiImfhIEOHyFAWBgO4A4sLtnDQ74c7+/y5v3CkzPNmmju3MYel2fk+Y3HBvBz883Hzbka/M+vtlgn+iTi/nlnWmy2fy/2rbAIA'); }
 @property --t { syntax: '<number>'; inherits: true; initial-value: 0; }
 /* --sun-up is the minutes the sun had been up at 7:00 that day, --t the minutes the reader has moved the clock. --up runs from deep night (-1) through sunrise (0) to full day (1). */
 .sky { --up: clamp(-1, (var(--sun-up) + var(--t)) / 85, 1); --day: clamp(0, (var(--up) - .12) * 5, 1); --high: clamp(0, (var(--sun-up) + var(--t) - 85) / 180, 1); position: relative; display: block; overflow: hidden; color: #e6e8e4;
-  background: url('/sky/strip.webp') 0 calc(var(--day) * (100% + 40px - var(--high) * 60px) - (1 - var(--day)) * (150px + (1 + min(var(--up), .15)) * 210px)) / 8px 1200px repeat-x #e6e8e4; }
+  background: var(--dots) 0 calc(var(--day) * (100% + 40px - var(--high) * 60px) - (1 - var(--day)) * (150px + (1 + min(var(--up), .15)) * 210px)) / 8px 1200px repeat-x #e6e8e4; }
 .sky[data-day] { color: #101a38; }
 /* The figure changes ink in one go, halfway through the dawn, and keeps a clear edge while the dots behind it are half and half. */
 @supports (color: color-mix(in srgb, red calc(var(--day) * 100%), blue)) { .sky, .sky[data-day] { --flip: clamp(0%, (var(--day) - .42) * 4000%, 100%); color: color-mix(in srgb, #101a38 var(--flip), #e6e8e4); --edge: color-mix(in srgb, #e6e8e4 var(--flip), #101a38); } .sky .big-n { text-shadow: 0 0 2px var(--edge), 0 0 4px var(--edge), 0 0 7px var(--edge); } }
