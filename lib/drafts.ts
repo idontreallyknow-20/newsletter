@@ -59,14 +59,21 @@ export async function nextFreeDay(s: ScheduleSettings, language: Language): Prom
 
 /** `at` is also how the owner's yes to a second send says which one they were told about. `readers` is null for a send from before that was kept. */
 export interface Before { at: Date; readers: number | null; running: boolean }
-/** The last time a draft with no day was sent by hand. Null when nobody has it, or might. */
-export async function sentBefore(d: Draft): Promise<Before | null> {
-  if (d.issueDate || (!d.sentId && !d.usedAt)) return null
+const WEEK_MS = 7 * 86_400_000
+/**
+ * The last time a draft with no day went out: sent by hand, or as an issue of the last week that tells the same story,
+ * because a corrected copy of that one is a second mail to the same people. Null when nobody has it, or might.
+ */
+export async function sentBefore(d: Pick<Draft, 'issueDate' | 'sentId' | 'usedAt' | 'bodyMarkdown'>): Promise<Before | null> {
+  if (d.issueDate) return null
   await closeDead()
-  const issue = d.sentId ? await findIssue({ id: d.sentId }) : null
-  if (issue) {
+  const recent = hasText(d.bodyMarkdown) ? await db.select().from(sentEmails).where(gte(sentEmails.sentAt, new Date(Date.now() - WEEK_MS))).orderBy(desc(sentEmails.sentAt)) : []
+  const alike = recent.filter(e => e.id === d.sentId || [e.bodyMarkdown, e.bodyMarkdownZh].some(text => hasText(text) && sameStory(text, d.bodyMarkdown!)))
+  const own = d.sentId && !alike.some(e => e.id === d.sentId) ? await findIssue({ id: d.sentId }) : null
+  for (const issue of own ? [...alike, own] : alike) {
     const { have, maybe, running } = await whoHas(issue), starting = issue.status === 'sending' && !have && !maybe
-    if (have || maybe || running || starting) return { at: issue.sentAt, readers: have + maybe, running: running || starting }
+    // One an older version began and never finished says 'sending' for good, and nobody knows who has it.
+    if (have || maybe || running || starting) return { at: issue.sentAt, readers: have + maybe || null, running: running || (starting && Date.now() - issue.sentAt.getTime() < 120_000) }
   }
   return d.usedAt && { at: d.usedAt, readers: null, running: false }
 }
@@ -89,8 +96,10 @@ export interface Save {
   base?: Date | null
   /** The owner was asked, and said to write over what is there. */
   replace?: boolean
-  /** It was sent by hand already, and the owner gives it a day knowing that (see Before). */
+  /** It went out already, and the owner gives it a day knowing that (see Before). */
   again?: unknown
+  /** Send now comes right after this save, which is the one thing a morning that is over is still good for. */
+  sending?: boolean
 }
 
 /** Is this what is saved there already, word for word? */
@@ -115,8 +124,9 @@ export async function saveDraft(o: Save): Promise<Saved | Refused> {
   if (issueDate) {
     if (there && hasText(there.bodyMarkdown) && identical(there, o) && (issueDate < getIssueDate() || await sentOn(issueDate))) return { ok: true, row: there, created: false, unskipped: false }
     if (await sentOn(issueDate)) return refuse('day_sent', 'The issue for that day already went out.')
-    if (issueDate < getIssueDate()) return refuse('day_past', 'That morning is over, so nothing goes out for it.')
-    const before = opened ? await sentBefore(opened) : null
+    if (issueDate < getIssueDate() && !(o.sending && opened?.issueDate)) return refuse('day_past', 'That morning is over, so nothing goes out for it.')
+    // A new text for a day is asked about too, unless it is there already and only the answer got lost.
+    const before = !opened?.issueDate && !(there && identical(there, o)) ? await sentBefore({ sentId: null, usedAt: null, ...opened, issueDate: null, bodyMarkdown: words.bodyMarkdown }) : null
     if (before && !knows(o.again, before)) return { ...refuse('went_out', `${wentOut(before)} On a day of its own it goes out again.`), before }
   }
 

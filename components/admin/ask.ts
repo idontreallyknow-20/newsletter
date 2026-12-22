@@ -23,3 +23,7 @@ export const why = (err: unknown) => (err instanceof Error && err.message) || 'T
 export const stamp = (iso: string | Date) => new Date(iso).toLocaleString('en-CA', { timeZone: 'America/Toronto', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/\s?([ap])\.?m\.?/i, (_, a: string) => ` ${a.toUpperCase()}M`)
 export const longDay = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
 export const readers = (n: number) => `${n.toLocaleString('en-CA')} ${n === 1 ? 'reader' : 'readers'}`
+
+export interface Outcome { sent: number; alreadySent?: boolean; errors: number; missed?: number; unknown?: number }
+/** What a press of Send now did. */
+export const outcome = ({ sent, missed, unknown }: Outcome) => missed || unknown ? [`${readers(sent)} ${sent === 1 ? 'has' : 'have'} it.`, missed ? `${readers(missed)} missed it.` : '', unknown ? `No answer came back about ${readers(unknown)}, so they may have it.` : ''].filter(Boolean).join(' ') : `Sent to ${readers(sent)}.`

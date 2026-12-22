@@ -195,9 +195,11 @@ async function translateNow(en: Edition, frequencies: string[], issueDate: strin
 }
 
 async function finish(s: Record<string, string>, issueDate: string, subject: string, r: Report, resumed: boolean) {
-  const short = r.missed + r.unknown, nobody = !short && !r.sent
+  const short = r.missed + r.unknown, left = r.missed - r.refused, nobody = !short && !r.sent, people = (n: number) => `${n} ${n === 1 ? 'reader' : 'readers'}`
+  // Nobody was asked for in this run, and as many are without it as before. The owner knows, and nothing went wrong now.
+  const quiet = resumed && short > 0 && !r.news
   if (r.stopped) {
-    await logRun({ job: 'send', issueDate, status: 'skipped', message: `You ${r.stopped === 'skipped' ? 'stopped' : 'turned automatic sending off, which stopped'} "${subject}" while it was going out: ${r.sent} readers have it, ${short} were not mailed` })
+    await logRun({ job: 'send', issueDate, status: 'skipped', message: `You ${r.stopped === 'skipped' ? 'stopped' : 'turned automatic sending off, which stopped'} "${subject}" while it was going out: ${r.sent} readers have it, ${r.missed} were not mailed${r.unknown ? `, ${r.unknown} may have it` : ''}` })
     revalidateSite()
     return NextResponse.json({ ...r, skipped: true, reason: r.stopped, issueDate, subject })
   }
@@ -211,19 +213,25 @@ async function finish(s: Record<string, string>, issueDate: string, subject: str
     return NextResponse.json({ ok: false, issueDate, subject, ...r }, { status: 500 })
   }
   const notes = [
-    r.missed ? `${r.missed} not reached` : '',
-    r.unknown ? `${r.unknown} unknown` : '',
+    left ? `${left} not reached` : '',
+    r.refused ? `${r.refused} ${r.refused === 1 ? 'address' : 'addresses'} refused` : '',
+    r.unknown ? `${r.unknown} may have it, no answer came back` : '',
     r.skipped ? `${r.skipped} left out (off the list, or has this text already)` : '',
     senderFrom(s).mailingAddress ? '' : 'no mailing address in the footer (Settings)',
   ].filter(Boolean)
   await logRun({
-    job: 'send', issueDate, status: short || nobody ? 'error' : 'ok',
-    message: `${resumed ? 'Finished' : 'Sent'} "${subject}": ${r.sent} readers have it${notes.length ? `; ${notes.join('; ')}` : ''}`,
+    job: 'send', issueDate, status: quiet ? 'skipped' : short || nobody ? 'error' : 'ok',
+    message: `${quiet ? 'Nobody left to try for' : resumed ? 'Finished' : 'Sent'} "${subject}": ${r.sent} readers have it${notes.length ? `; ${notes.join('; ')}` : ''}`,
     detail: r.errors.length ? r.errors : undefined,
   })
-  if (short) {
-    await notifyOwner(s, r.sent ? `[Daily Brief] ${short} readers missed ${issueDate}` : `[Daily Brief] Send failed for ${issueDate}`,
-      `"${subject}" reached ${r.sent} readers. ${r.missed} did not get it${r.unknown ? `, and ${r.unknown} may or may not have` : ''}.\n\n${r.errors.join('\n') || 'The job ran out of time.'}\n\n${anotherRun() ? 'The next run this morning tries the missed ones again. You can also press' : 'That was the last run of the morning, so nothing more goes out on its own. To try again, press'} ${r.sent ? '"Send to those who missed it"' : 'Send now'} in the dashboard. Nobody is mailed twice.`)
+  if (short && !quiet) {
+    const { baseUrl } = senderFrom(s), one = r.refused === 1, more = left > 0 || r.asking > 0, again = !left ? '"Ask again"' : r.sent || r.unknown ? '"Send to those who missed it"' : 'Send now'
+    await notifyOwner(s, !left && !r.unknown && r.sent ? `[Daily Brief] ${r.refused} ${one ? 'address was' : 'addresses were'} refused for ${issueDate}` : r.sent ? `[Daily Brief] ${people(short)} ${left + r.refused ? 'missed' : 'may have missed'} ${issueDate}` : r.unknown ? `[Daily Brief] No answer about ${issueDate}` : `[Daily Brief] Send failed for ${issueDate}`, [
+      r.sent || !r.unknown ? `"${subject}" reached ${people(r.sent)}.` : `"${subject}" was handed to the mail service.`,
+      r.unknown ? `The mail service never answered about ${people(r.unknown)}, so they may have it already.` : '',
+      left ? `${people(left)} did not get it.` : '',
+      r.refused ? `The mail service refused ${r.refused} ${one ? 'address' : 'addresses'}, and ${one ? "it isn't" : "they aren't"} tried again on ${one ? 'its' : 'their'} own. Fix or remove ${one ? 'it' : 'them'} in Readers, ${baseUrl}/subscribers, and this mail stops.` : '',
+    ].filter(Boolean).join(' ') + `${r.errors.length ? `\n\n${r.errors.join('\n')}` : left ? '\n\nThe job ran out of time.' : ''}${!more ? '' : `\n\n${anotherRun() ? `The next run this morning ${left ? 'tries the missed ones again' : 'asks again'}. You can also press` : 'That was the last run of the morning, so nothing more goes out on its own. To try again, press'} ${again} in the dashboard. Nobody is mailed twice.`}`)
   }
   if (nobody) {
     await notifyOwner(s, `[Daily Brief] Nobody was mailed for ${issueDate}`,

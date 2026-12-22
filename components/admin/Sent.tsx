@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import Glide from '../kit/Glide'
 import Hold from '../kit/Hold'
 import Skeleton from '../kit/Skeleton'
@@ -13,18 +14,19 @@ import Mail from './Mail'
 import Missed, { type Got } from './Missed'
 import { say } from './Say'
 
-type Data = { emails: SentEmail[]; total: number; mail: { newsletterName: string; mailingAddress: string; replies: boolean; siteUrl: string } }
+type Row = SentEmail & { maybe?: number }
+type Data = { emails: Row[]; total: number; mail: { newsletterName: string; mailingAddress: string; replies: boolean; siteUrl: string } }
 const STATUS: Record<string, string> = { sent: 'Sent', partial: 'Some missed it', failed: 'Failed', sending: 'Sending', archived: 'Off the site' }
 
 export default function Sent() {
   const [data, setData] = useState<Data | null>(null), [error, setError] = useState(''), [more, setMore] = useState(false)
-  const [open, setOpen] = useState<SentEmail | null>(null), [got, setGot] = useState<Got | null>(null), [lang, setLang] = useState<'en' | 'zh'>('en')
+  const [open, setOpen] = useState<Row | null>(null), [got, setGot] = useState<Got | null>(null), [lang, setLang] = useState<'en' | 'zh'>('en')
   const dialog = useRef<HTMLDialogElement>(null)
   const load = useCallback(async () => { try { setData(await ask<Data>('/api/history?limit=50')); setError('') } catch (err) { setError(why(err)) } }, [])
   useEffect(() => { load() }, [load])
 
   const check = (id: number) => ask<Got>(`/api/deliveries?id=${id}`).then(setGot).catch(() => {})
-  function show(e: SentEmail) { setOpen(e); setGot(null); setLang('en'); dialog.current?.showModal(); check(e.id) }
+  function show(e: Row) { setOpen(e); setGot(null); setLang('en'); dialog.current?.showModal(); check(e.id) }
   async function next() {
     setMore(true)
     try { const d = await ask<Data>(`/api/history?limit=50&offset=${data!.emails.length}`); setData(old => ({ ...d, emails: [...old!.emails, ...d.emails] })) } catch (err) { say(why(err), true) } finally { setMore(false) }
@@ -46,7 +48,7 @@ export default function Sent() {
           {data && (data.emails.length === 0 ? <p className="empty">Nothing has gone out yet.</p> : (
             <ul className="sent">
               {data.emails.map(e => (
-                <li key={e.id}><button type="button" onClick={() => show(e)}><time>{stamp(e.sentAt)}</time><b>{e.subject}</b><span>{readers(e.recipientCount ?? 0)}</span><em data-status={e.status}>{STATUS[e.status] ?? e.status}</em></button></li>
+                <li key={e.id}><button type="button" onClick={() => show(e)}><time>{stamp(e.sentAt)}</time><b>{e.subject}</b><span>{readers(e.recipientCount ?? 0)}</span><em data-status={e.status}>{e.status === 'failed' && e.maybe ? 'No answer' : STATUS[e.status] ?? e.status}</em></button></li>
               ))}
             </ul>
           ))}
@@ -65,7 +67,7 @@ export default function Sent() {
         {open && (
           <div>
             <div className="ask-top"><h2 id="sent-h">{open.subject}</h2><button type="button" className="btn btn--line" onClick={() => dialog.current?.close()}>Close</button></div>
-            <p className="when">{stamp(open.sentAt)}. {readers(got?.counts.sent || open.recipientCount || 0)} have it.{open.slug && open.issueDate && open.status !== 'archived' ? <> <a href={`/issues/${open.slug}`}>See it on the site</a></> : null}</p>
+            <p className="when">{stamp(open.sentAt)}. {readers(got?.counts.sent || open.recipientCount || 0)} have it.{open.slug && open.issueDate && ['sending', 'sent', 'partial'].includes(open.status) ? <> <a href={`/issues/${open.slug}`}>See it on the site</a> <Link href={`/compose/en?date=${open.issueDate}`}>Fix it there</Link></> : null}</p>
             {got && <Missed got={got} onDone={() => { check(open.id); load() }} />}
             {zhHtml && <Glide label="Edition" value={lang} onChange={setLang} options={[{ value: 'en', label: 'English' }, { value: 'zh', label: '中文' }]} />}
             {enHtml || zhHtml ? <Mail html={lang === 'zh' && zhHtml ? zhHtml : enHtml} title={`The email: ${open.subject}`} /> : <p>No copy of this email was kept.</p>}

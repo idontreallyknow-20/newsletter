@@ -61,10 +61,16 @@ export interface Report {
   sent: number
   /** Readers this run mailed. */
   sentNow: number
-  /** Refused or not reached yet. A retry goes to exactly these. */
+  /** Refused or not reached yet, and nobody of these has it. */
   missed: number
-  /** We never heard back and the key is too old to repeat safely. They may have it. */
+  /** Of those, the ones whose address the mail service refused. They are only tried again when the owner presses a button. */
+  refused: number
+  /** We never heard back about them, so they may have it. */
   unknown: number
+  /** Of those, the ones a run can ask about again with the same key. For the others it is too old to repeat safely. */
+  asking: number
+  /** This run asked the mail service something, or the number of people without it is another one than before. */
+  news: boolean
   /** Left out: they left the list before their turn, or have this text already. */
   skipped: number
   errors: string[]
@@ -188,6 +194,11 @@ export async function closeDead() {
   const closed = await db.update(sentEmails).set({ status: 'failed' }).where(and(eq(sentEmails.status, 'sending'),
     sql`COALESCE(${sentEmails.lockUntil}, ${sentEmails.sentAt} + interval '${sql.raw(String(LOCK_MS))} milliseconds') < ${new Date().toISOString()}::timestamp`, untouched(sentEmails.id),
   )).returning({ id: sentEmails.id })
+  // A refused address the owner took off the list is not waiting for anything. Without it, everyone may have the issue.
+  await db.execute(sql`UPDATE deliveries d SET status = 'skipped', error = 'No longer on the list', updated_at = ${new Date().toISOString()}::timestamp
+    WHERE d.status = 'failed' AND NOT d.retryable AND d.batch_key IS NULL AND NOT ${stillOn(sql`d.email`)}`)
+  await db.update(sentEmails).set({ status: 'sent' }).where(and(eq(sentEmails.status, 'partial'), free(),
+    sql`EXISTS (SELECT 1 FROM deliveries d WHERE d.sent_email_id = ${sentEmails.id}) AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.sent_email_id = ${sentEmails.id} AND d.status IN ('queued', 'sending', 'failed'))`))
   if (closed.length) revalidateSite()
 }
 
@@ -257,16 +268,17 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
   if (!issue) return null
 
   const errors = new Set<string>()
-  let sentNow = 0, stopped: Report['stopped']
+  let sentNow = 0, tried = false, without = 0, stopped: Report['stopped']
   try {
     if (!(await hasRecord(id))) {
       // Sent before readers were tracked one by one. There is no way to know who missed it, so mail nobody.
       const finished = issue.status === 'sent' || issue.status === 'archived'
       if (issue.status === 'sending') await db.update(sentEmails).set({ status: 'partial' }).where(eq(sentEmails.id, id)) // some may have it, so its page stays up
-      return { id, status: finished ? 'sent' : issue.status === 'failed' ? 'failed' : 'partial', sent: issue.recipientCount ?? 0, sentNow: 0, missed: 0, unknown: 0, skipped: 0, noRecord: !finished,
+      return { id, status: finished ? 'sent' : issue.status === 'failed' ? 'failed' : 'partial', sent: issue.recipientCount ?? 0, sentNow: 0, missed: 0, refused: 0, unknown: 0, asking: 0, news: false, skipped: 0, noRecord: !finished,
         errors: finished ? [] : ['It was started by an older version of the site, which kept no list of who got it. Nobody was mailed again.'] }
     }
     const compose = issueComposer(s, issue)
+    without = short(await deliveryCounts(id))
     const open = await db.select().from(deliveries)
       .where(and(eq(deliveries.sentEmailId, id), inArray(deliveries.status, ['queued', 'sending', 'failed']))).orderBy(asc(deliveries.id))
 
@@ -308,6 +320,7 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
       const key = job.key ?? `issue-${id}-${go[0].id}-${go[0].attempts + 1}`
       await db.update(deliveries).set({ status: 'sending', batchKey: key, ...(job.key ? {} : { batchAt: new Date() }), attempts: sql`${deliveries.attempts} + 1`, error: null, updatedAt: new Date() })
         .where(inArray(deliveries.id, go.map(r => r.id)))
+      tried = true
       const res = await sendBatch(go.map(compose), sender, key, opts.deadline)
 
       if (res.ok) {
@@ -343,7 +356,8 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
     const first = issue.issueDate && issue.status === 'failed' && !issue.recipientCount && sentNow > 0
     await db.update(sentEmails).set({ lockUntil: null, ...(first ? { sentAt: new Date() } : {}) }).where(eq(sentEmails.id, id))
   }
-  return { ...await summarise(id, { sentNow, errors: Array.from(errors) }), ...(stopped ? { stopped } : {}) }
+  const report = await summarise(id, { sentNow, errors: Array.from(errors) })
+  return { ...report, news: tried || report.missed + report.unknown !== without, ...(stopped ? { stopped } : {}) }
 }
 
 /** False for issues from before `deliveries` existed. */
@@ -354,25 +368,32 @@ export async function hasRecord(id: number): Promise<boolean> {
 /** Count what the rows say and store it on the issue. */
 export async function summarise(id: number, run: { sentNow: number; errors: string[] }): Promise<Report> {
   const n = await deliveryCounts(id)
-  const missed = n.queued + n.sending + n.failed
-  const status = missed + n.unknown === 0 ? 'sent' : n.sent > 0 ? 'partial' : 'failed'
+  // The run is over, so a batch that still says 'sending' is one a crash left behind, and nobody knows whether it arrived.
+  const missed = n.queued + n.failed, unknown = n.unknown + n.sending
+  const status = missed + unknown === 0 ? 'sent' : n.sent > 0 ? 'partial' : 'failed'
   // Taken off the site stays off the site, also when someone who missed it gets it later.
   await db.update(sentEmails).set({ status: sql`CASE WHEN ${sentEmails.status} = 'archived' THEN 'archived' ELSE ${status} END`, recipientCount: n.sent }).where(eq(sentEmails.id, id))
-  return { id, status, sent: n.sent, sentNow: run.sentNow, missed, unknown: n.unknown, skipped: n.skipped, errors: run.errors }
+  return { id, status, sent: n.sent, sentNow: run.sentNow, missed, refused: n.refused, unknown, asking: n.asking + n.sending, news: true, skipped: n.skipped, errors: run.errors }
 }
 
 /** Who has this issue at this moment, and who may: a batch on its way, or one nobody answered for. */
-export async function whoHas(issue: SentEmail): Promise<{ have: number; maybe: number; left: number; running: boolean }> {
+export async function whoHas(issue: SentEmail): Promise<{ have: number; maybe: number; left: number; /** Of those left, the ones whose address was refused. */ refused: number; running: boolean }> {
   const { rows: [n] } = await db.execute(sql`SELECT count(*) FILTER (WHERE status = 'sent')::int AS have, count(*) FILTER (WHERE status <> 'sent' AND batch_key IS NOT NULL)::int AS maybe,
-    count(*) FILTER (WHERE status IN ('queued', 'failed') AND batch_key IS NULL)::int AS left FROM deliveries WHERE sent_email_id = ${issue.id}`) as { rows: Record<string, unknown>[] }
-  return { have: Number(n.have) || issue.recipientCount || 0, maybe: Number(n.maybe), left: Number(n.left), running: !!issue.lockUntil && issue.lockUntil > new Date() }
+    count(*) FILTER (WHERE status IN ('queued', 'failed') AND batch_key IS NULL)::int AS left, count(*) FILTER (WHERE status = 'failed' AND batch_key IS NULL AND NOT retryable)::int AS refused FROM deliveries WHERE sent_email_id = ${issue.id}`) as { rows: Record<string, unknown>[] }
+  return { have: Number(n.have) || issue.recipientCount || 0, maybe: Number(n.maybe), left: Number(n.left), refused: Number(n.refused), running: !!issue.lockUntil && issue.lockUntil > new Date() }
 }
 
+/** A failed row that still has its key is a request nobody answered, so that reader may have it. `refused` is part of failed, and `asking` part of unknown. */
 export async function deliveryCounts(id: number) {
   const { rows } = await db.execute(sql`
-    SELECT CASE WHEN status = 'failed' AND NOT retryable AND batch_key IS NOT NULL THEN 'unknown' ELSE status END AS status, count(*)::int AS n
+    SELECT CASE WHEN status = 'failed' AND batch_key IS NOT NULL THEN 'unknown' ELSE status END AS status, count(*)::int AS n, count(*) FILTER (WHERE retryable)::int AS again
     FROM deliveries WHERE sent_email_id = ${id} GROUP BY 1`)
-  const n = { queued: 0, sending: 0, sent: 0, failed: 0, skipped: 0, unknown: 0 }
-  for (const r of rows as { status: keyof typeof n; n: number }[]) n[r.status] = Number(r.n)
+  const n = { queued: 0, sending: 0, sent: 0, failed: 0, skipped: 0, unknown: 0, refused: 0, asking: 0 }
+  for (const r of rows as { status: 'failed' | 'unknown' | 'sent'; n: number; again: number }[]) {
+    n[r.status] = Number(r.n)
+    if (r.status === 'failed') n.refused = Number(r.n) - Number(r.again)
+    if (r.status === 'unknown') n.asking = Number(r.again)
+  }
   return n
 }
+const short = (n: Awaited<ReturnType<typeof deliveryCounts>>) => n.queued + n.sending + n.failed + n.unknown

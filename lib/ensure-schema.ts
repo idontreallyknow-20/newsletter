@@ -71,6 +71,7 @@ export const SCHEMA_STATEMENTS = [
   sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS body_markdown_zh text`,
   sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS written_by text`,
   sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS written_by_zh text`,
+  sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS site_copy jsonb`,
   sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS written_by text`,
   sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS edited_at timestamp`,
   sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS made_for text`,
@@ -124,7 +125,7 @@ export const SCHEMA_STATEMENTS = [
 const ONE_DRAFT_A_DAY = sql`CREATE UNIQUE INDEX IF NOT EXISTS drafts_day_uq ON drafts (issue_date, language) WHERE issue_date >= '2026-12-22'`
 
 /** Change this whenever SCHEMA_STATEMENTS or DATA_MIGRATIONS change. */
-export const SCHEMA_VERSION = '2026-12-22e'
+export const SCHEMA_VERSION = '2026-12-22f'
 
 export const DEFAULT_SETTINGS: Array<[string, string]> = [
   ['autosend_enabled', 'false'],
@@ -136,15 +137,19 @@ export const DEFAULT_SETTINGS: Array<[string, string]> = [
   ['owner_email', process.env.OWNER_EMAIL ?? ''],
 ]
 
+/**
+ * The older version kept an issue's Chinese edition only on the draft. This fills the empty columns of the issues that one
+ * sent, and changes nothing else. After a rollback there can be new ones, so it runs on every start as well as once below.
+ * This version keeps a list of who got an issue and says who wrote it. One of those without Chinese went out that way on purpose.
+ */
+const ZH_EDITIONS = sql`UPDATE sent_emails e SET subject_zh = d.subject, preview_text_zh = d.preview_text, body_markdown_zh = d.body_markdown
+  FROM (SELECT DISTINCT ON (issue_date) issue_date, subject, preview_text, body_markdown FROM drafts WHERE language = 'zh' AND btrim(body_markdown) <> '' ORDER BY issue_date, updated_at DESC) d
+  WHERE d.issue_date = e.issue_date AND e.body_markdown_zh IS NULL AND e.written_by IS NULL AND NOT EXISTS (SELECT 1 FROM deliveries x WHERE x.sent_email_id = e.id)`
+
 // One-off data migrations, keyed so each runs exactly once per database.
 // Settings changed later in the dashboard are never overwritten again.
 export const DATA_MIGRATIONS: Array<{ key: string; statement: ReturnType<typeof sql> }> = [
-  {
-    // Past issues had a Chinese edition that was only ever kept on the draft. Fills empty columns, changes nothing else.
-    key: 'zh_editions_2026_12_22',
-    statement: sql`UPDATE sent_emails e SET subject_zh = d.subject, preview_text_zh = d.preview_text, body_markdown_zh = d.body_markdown
-      FROM drafts d WHERE d.issue_date = e.issue_date AND d.language = 'zh' AND d.body_markdown IS NOT NULL AND e.body_markdown_zh IS NULL`,
-  },
+  { key: 'zh_editions_2026_12_22', statement: ZH_EDITIONS },
 ]
 
 async function runDataMigrations() {
@@ -157,12 +162,12 @@ async function runDataMigrations() {
   }
 }
 
-/** One quick read, so a cold start on a public route does not run thirty statements. */
+/** One quick statement, so a cold start on a public route does not run thirty. It fails when a table or column it names isn't there yet. */
 async function upToDate(): Promise<boolean> {
   try {
-    const { rows } = await db.execute(sql`SELECT value FROM settings WHERE key = 'schema_version'`)
+    const { rows } = await db.execute(sql`WITH copied AS (${ZH_EDITIONS}) SELECT value FROM settings WHERE key = 'schema_version'`)
     return (rows[0] as { value?: string } | undefined)?.value === SCHEMA_VERSION
-  } catch { return false } // no settings table yet
+  } catch { return false }
 }
 
 async function migrate() {

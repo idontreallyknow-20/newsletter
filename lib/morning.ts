@@ -13,8 +13,12 @@ const WRITER_LATE = 3 * 60 + 45
 export type State = 'out' | 'partial' | 'failed' | 'ready' | 'due' | 'late' | 'held' | 'skipped' | 'waiting' | 'missing' | 'found' | 'off' | 'rest'
 export type Mark = 'done' | 'next' | 'late' | 'stopped'
 export interface Stop { at: number; clock: string; label: string; mark: Mark }
+/** Who doesn't have it: waiting for the next run, refused by the mail service, or in a request nobody answered. Of the last, `asking` can be asked about again. */
+export interface Without { left: number; refused: number; maybe: number; asking: number }
+export const without = (n: { queued: number; sending: number; failed: number; unknown: number; refused?: number; asking?: number }): Without =>
+  ({ left: n.queued + n.failed - (n.refused ?? 0), refused: n.refused ?? 0, maybe: n.unknown + n.sending, asking: (n.asking ?? 0) + n.sending })
 /** The day's own issue. What else was sent since says nothing about it. */
-export interface Latest { issueDate: string | null; status: string; sentAt: string | Date | null; recipientCount?: number | null; /** Set while a run is on it. */ lockUntil?: string | Date | null }
+export interface Latest { issueDate: string | null; status: string; sentAt: string | Date | null; recipientCount?: number | null; /** Set while a run is on it. */ lockUntil?: string | Date | null; without?: Without }
 export interface Morning { date: string; tomorrow: boolean; state: State; title: string; line: string; stops: Stop[]; now: number | null; sunrise: number; missedToday: boolean; /** No run is left this morning, so only a press sends anything. */ byHand: boolean }
 
 export function minutesNow(now: Date): number {
@@ -44,17 +48,22 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
   // AI drafts only fill a morning nobody wrote. Without them, the preview job is the deadline worth naming.
   const ai = settings.ai_drafts !== 'false', deadline = ai ? WRITER_STARTS : previewAt(date), overdue = ai ? WRITER_LATE : previewAt(date) + 65
 
+  const { left = 1, refused = 0, maybe = 0, asking = 0 } = own?.without ?? {}, people = (n: number) => `${n.toLocaleString('en-CA')} ${n === 1 ? 'reader' : 'readers'}`
+  const silent = `The mail service never answered, so ${people(maybe)} may have it already.`
+  const unanswered = (next: boolean) => `${silent} ${!asking ? 'They aren’t sent it again.' : `${next ? 'The next run asks again' : 'You can ask again'}, and nobody gets it twice.`}`
+  const removed = `The mail service refused ${refused === 1 ? 'one address, so it isn’t' : `${refused} addresses, so they aren’t`} tried again on ${refused === 1 ? 'its' : 'their'} own. Fix or remove ${refused === 1 ? 'it' : 'them'} in Readers.`
+
   let state: State, title: string, line: string
   if (wentOut && !tomorrow) {
     state = wentOut.status === 'sent' || wentOut.status === 'archived' ? 'out' : 'partial'
-    const halted = state === 'partial' && !!item?.skipped
-    title = state === 'out' ? 'It’s out' : halted ? 'Stopped partway' : running ? 'Going out now' : 'Not everyone has it'
-    line = state === 'out' ? `Sent ${wentOut.sentAt ? `at ${clockText(minutesNow(new Date(wentOut.sentAt)))}` : 'this morning'}.${wentOut.recipientCount === 0 ? ' Nobody was mailed: either nobody on the list gets this day’s issue, or they all have this text already.' : ''}` : halted ? `${running ? 'One more batch may still arrive. After that, whoever' : 'Whoever'} doesn’t have it won’t get it on their own. You can still send it to them by hand.` : running ? 'Some readers don’t have it yet. This page refreshes on its own.' : byHand ? 'Some readers were missed, and the last run is over. Send to them now.' : 'Some readers were missed. The next run tries them again, or you can send to them now.'
+    const halted = state === 'partial' && !!item?.skipped, finished = state === 'partial' && !running && !left && refused + maybe > 0
+    title = state === 'out' || (finished && !maybe) ? 'It’s out' : halted ? 'Stopped partway' : running ? 'Going out now' : 'Not everyone has it'
+    line = state === 'out' ? `Sent ${wentOut.sentAt ? `at ${clockText(minutesNow(new Date(wentOut.sentAt)))}` : 'this morning'}.${wentOut.recipientCount === 0 ? ' Nobody was mailed: either nobody on the list gets this day’s issue, or they all have this text already.' : ''}` : finished && !maybe ? removed : finished && !halted ? `${unanswered(!byHand && settings.autosend_enabled === 'true')}${refused ? ` ${removed}` : ''}` : halted ? `${running ? 'One more batch may still arrive. After that, whoever' : 'Whoever'} doesn’t have it won’t get it on their own. You can still send it to them by hand.` : running ? 'Some readers don’t have it yet. This page refreshes on its own.' : byHand ? 'Some readers were missed, and the last run is over. Send to them now.' : 'Some readers were missed. The next run tries them again, or you can send to them now.'
   } else if (failed && !tomorrow && item && !item.skipped) {
     // "Switched off" or "no preview" also stops the next run, and the blocker says so.
     const next = !byHand && !item.blocker
-    state = 'failed'; title = 'It didn’t send'
-    line = `No reader is confirmed to have it. ${next ? `The next run tries again before ${clockText(localMinutes(date, 840))}, or you can send it now.` : byHand ? 'The last run of the morning is over, so send it yourself once the cause is fixed.' : `${item.blocker} You can still send it yourself.`}`
+    state = 'failed'; title = maybe ? 'It may be out' : 'It didn’t send'
+    line = maybe ? unanswered(next) : !left && refused ? removed : `No reader is confirmed to have it. ${next ? `The next run tries again before ${clockText(localMinutes(date, 840))}, or you can send it now.` : byHand ? 'The last run of the morning is over, so send it yourself once the cause is fixed.' : `${item.blocker} You can still send it yourself.`}`
   } else if (settings.autosend_enabled !== 'true' || settings.schedule_frequency === 'manual') {
     state = 'off'; title = 'Sending is off'; line = 'Nothing goes out on its own until you turn it on.'
   } else if (!isSendDay(settings.schedule_frequency, date, weeklyDay(settings))) {
@@ -67,7 +76,7 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
       : ai ? `Write it and it goes out under your name. If you don’t, AI drafts one at 2:41 AM${tomorrow ? ' tomorrow' : ''} and it’s labelled that way.`
         : `Write it before ${clockText(previewAt(date))}${tomorrow ? ' tomorrow' : ''} to get a preview. Without one, nothing goes out.`
   } else if (item.skipped) {
-    state = 'skipped'; title = 'Skipped'; line = byHand ? 'You stopped it, and the last run of the morning is over.' : `Nothing goes out ${day}. You can still change your mind.`
+    state = 'skipped'; title = maybe && !tomorrow ? 'Stopped' : 'Skipped'; line = maybe && !tomorrow ? `${silent} Nothing more goes out on its own.` : byHand ? 'You stopped it, and the last run of the morning is over.' : `Nothing goes out ${day}. You can still change your mind.`
   } else if (item.source === 'github') {
     state = 'found'; title = 'Written, not picked up'; line = `The draft is on GitHub. ${byHand ? 'The last run is over, so pick it up and then send it yourself.' : `Pick it up to get your preview, and it goes out ${!tomorrow && at >= SEND_FROM_HOUR * 60 ? 'with the next run this morning' : `at 7:00 AM ${tomorrow ? 'tomorrow' : 'today'}`}.`}`
   } else if (byHand) {

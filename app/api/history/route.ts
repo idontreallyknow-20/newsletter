@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { sentEmails } from '@/lib/schema'
-import { desc, eq, sql } from 'drizzle-orm'
+import { desc, eq, getTableColumns, sql } from 'drizzle-orm'
 import { getIssueDate } from '@/lib/schedule'
 import { loadSettings, senderFrom } from '@/lib/cron'
 import { closeDead } from '@/lib/send-issue'
 
 const DEFAULT_LIMIT = 50
+/** Readers a request nobody answered was for, so they may have it. */
+const maybe = sql<number>`(SELECT count(*)::int FROM deliveries d WHERE d.sent_email_id = sent_emails.id AND d.status <> 'sent' AND d.batch_key IS NOT NULL)`.mapWith(Number)
 
 /** What was sent, newest first. `today` is the issue of this morning, whatever else was sent since. */
 export async function GET(req: Request) {
@@ -17,7 +19,7 @@ export async function GET(req: Request) {
 
     await closeDead()
     const [rows, [{ count }], [today], s] = await Promise.all([
-      db.select().from(sentEmails).orderBy(desc(sentEmails.sentAt)).limit(limit).offset(offset),
+      db.select({ ...getTableColumns(sentEmails), maybe }).from(sentEmails).orderBy(desc(sentEmails.sentAt)).limit(limit).offset(offset),
       db.select({ count: sql<number>`count(*)::int` }).from(sentEmails),
       db.select().from(sentEmails).where(eq(sentEmails.issueDate, getIssueDate())).limit(1),
       loadSettings(),

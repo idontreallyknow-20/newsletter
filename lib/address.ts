@@ -24,4 +24,4 @@ export function onTheList(row: 's' | 'subscribers'): SQL {
 }
 
 /** Someone with this address is on the list right now. */
-export const stillOn = (email: AnyColumn) => sql`(SELECT COALESCE(bool_or(s.status = 'active') AND NOT bool_or(s.status IN (${off})), false) FROM subscribers s WHERE ${plain(sql`s.email`)} = ${plain(email)})`
+export const stillOn = (email: SQL | AnyColumn) => sql`(SELECT COALESCE(bool_or(s.status = 'active') AND NOT bool_or(s.status IN (${off})), false) FROM subscribers s WHERE ${plain(sql`s.email`)} = ${plain(email)})`

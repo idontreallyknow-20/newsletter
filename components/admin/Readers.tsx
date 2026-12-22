@@ -129,7 +129,12 @@ function Check({ file: f, busy, onYes, onNo }: { file: Picked; busy: boolean; on
       {!f.broken && f.here > 0 && <p>{people(f.here)} {f.here === 1 ? 'is' : 'are'} here already and {f.here === 1 ? 'stays' : 'stay'} as they are.</p>}
       {!f.broken && !!f.erased && <p>{people(f.erased)} in it {f.erased === 1 ? 'was' : 'were'} erased here, so {f.erased === 1 ? 'that row is' : 'those rows are'} left out.</p>}
       {!f.broken && f.invalid > 0 && <p>{f.invalid.toLocaleString('en-CA')} {f.invalid === 1 ? 'row is a repeat or has' : 'rows are repeats or have'} an address that doesn’t work.</p>}
-      {!f.broken && f.unused.length > 0 && <p>Columns not used: {f.unused.join(', ')}. If one of them says who left, name it “unsubscribed” in the file and pick it again.</p>}
+      {!f.broken && f.mail > 0 && f.rows.every(r => r.frequency === 'weekly') && <p>Everyone comes in as a weekly reader, so they only get the issue of your weekly day. For every issue, add a column named “frequency” with “daily” in it and pick the file again.</p>}
+      {!f.broken && f.unused.length > 0 && <>
+        <p>These columns weren’t used:</p>
+        <ul className="check-cols">{f.few.map((c, i) => <li key={i}><b>{c.name}</b>: {c.values.join(', ')}</li>)}{f.unused.length > f.few.length && <li>{f.few.length ? 'And ' : ''}{f.unused.filter(n => !f.few.some(c => c.name === n)).join(', ')}</li>}</ul>
+        <p>If one of them says who has left, those people would still get mail. To keep them off, open the file, rename that column “unsubscribed”, put “yes” beside everyone who left and nothing beside the others, and pick it again.</p>
+      </>}
       {f.problems.length > 0 && <ul role="alert">{f.problems.slice(0, 5).map(p => <li key={p}>{p}</li>)}{f.problems.length > 5 && <li>And {f.problems.length - 5} more like these.</li>}</ul>}
       <div className="row">
         {add > 0 && <button type="button" className="btn btn--sun" disabled={busy} onClick={onYes}>{busy ? 'Importing' : `Import ${people(add)}`}</button>}

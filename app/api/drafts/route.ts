@@ -30,8 +30,9 @@ const string = (v: unknown) => typeof v === 'string' ? v : null
  * `base` is the updatedAt of the version it was typed on. When something newer
  * or something else is there, nothing is saved and the answer (409) says what
  * is there; `replace: true` means the owner saw that and wants theirs anyway.
- * `again` is the same for a day given to a draft that was sent by hand already.
- * `preview: false` is for a save that Send now follows straight away.
+ * `again` is the same for a day given to a draft that went out already, or to the
+ * same story as an issue of the last week. `preview: false` is for a save that
+ * Send now follows straight away.
  */
 export async function POST(req: Request) {
   try {
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
       issueDate: typeof body.issueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.issueDate) ? body.issueDate : null,
       words: { subject: string(body.subject), previewText: string(body.previewText), bodyMarkdown: string(body.bodyMarkdown) },
       writtenBy: body.writtenBy === undefined ? undefined : writer(body.writtenBy),
-      base: base && !isNaN(base.getTime()) ? base : null, replace: body.replace === true, again: body.again,
+      base: base && !isNaN(base.getTime()) ? base : null, replace: body.replace === true, again: body.again, sending: body.preview === false,
     })
     const s = await loadSettings()
     if (!saved.ok) return NextResponse.json(await refusal(saved, s, body.language === 'zh' ? 'zh' : 'en'), { status: saved.code === 'gone' ? 404 : 409 })

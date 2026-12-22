@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, integer, boolean, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { pgTable, serial, text, timestamp, integer, boolean, index, jsonb, uniqueIndex } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 
 export const subscribers = pgTable('subscribers', {
@@ -16,6 +16,9 @@ export const subscribers = pgTable('subscribers', {
   confirmedAt: timestamp('confirmed_at'),
 })
 
+/** One edition of a sent issue as it was put right on the site, after the mail went out. */
+export interface SiteEdition { subject: string; previewText: string | null; bodyMarkdown: string; writtenBy: string | null; at: string }
+
 export const sentEmails = pgTable('sent_emails', {
   id: serial('id').primaryKey(),
   subject: text('subject').notNull(),
@@ -29,6 +32,8 @@ export const sentEmails = pgTable('sent_emails', {
   // 'owner' | 'ai'. Empty means AI (see lib/byline.ts).
   writtenBy: text('written_by'),
   writtenByZh: text('written_by_zh'),
+  // What the site shows instead of the text above (lib/site-copy.ts). Nothing that mails reads it.
+  siteCopy: jsonb('site_copy').$type<{ en?: SiteEdition; zh?: SiteEdition }>(),
   slug: text('slug'),
   // Toronto calendar date (YYYY-MM-DD) this issue belongs to. Unique so the
   // daily cron can never send the same issue twice.
