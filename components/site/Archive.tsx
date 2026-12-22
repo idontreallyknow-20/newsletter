@@ -70,14 +70,14 @@ export default function Archive({ lang, entries, clock }: { lang: Lang; entries:
   const whole = show === 'all' && !words.length
   return (
     <>
-      <div className="arch-tools">
+      <div className="arch-tools js">
         <Search value={q} onChange={setQ} label={t.searchLabel} text={t.search} clear={t.clear} />
         <Glide<Show> label={t.title} value={show} onChange={v => shuffle(() => { if (v === 'kept') setMine(kept()); setShow(v) })} options={[{ value: 'all', label: t.all }, { value: 'daily', label: t.daily }, { value: 'long', label: t.long }, { value: 'kept', label: t.kept }]} />
         <Glide<View> label={t.view} value={view} onChange={change} options={[{ value: 'wall', label: t.wall }, { value: 'list', label: t.list }]} />
         <p role="status">{t.count(found.length)}</p>
       </div>
       {short && typing && <p className="arch-short" role="status">{t.partly} <button type="button" className="link" onClick={load}>{t.again}</button></p>}
-      <div className="arch-clock" hidden={view === 'list' || !found.length}>{clock}</div>
+      <div className="arch-clock js" hidden={view === 'list' || !found.length}>{clock}</div>
       {found.length === 0 ? (
         <div className="arch-none"><p className="arch-none-h">{show === 'kept' && !words.length ? t.kept : words.length ? COPY[lang].find.none(late.trim()) : t.none}</p><p>{show === 'kept' && !words.length ? t.noneKept : t.noneBody}</p>{words.length > 0 && show === 'all' && full && <p className="find-other">{COPY[lang].find.instead} {instead(full).map(o => <button key={o} type="button" className="btn btn--line" onClick={() => setQ(o)}>{o}</button>)}</p>}</div>
       ) : view === 'wall' ? (
