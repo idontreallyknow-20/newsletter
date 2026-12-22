@@ -35,7 +35,7 @@ export default function AboutPage() {
           <div>
             <h1 className="page-h">Joseph Leung runs Daily Brief.</h1>
             <p className="page-p">I’m a Grade 11 student in Richmond Hill, Ontario. Daily Brief takes one story in economics or AI each morning and explains it in plain words, in English and Chinese.</p>
-            <p className="page-p">Before this I played chess at the national level. I won the national team championship three times, then retired from tournament play to spend the same hours on this.</p>
+            <p className="page-p">Before this I played chess at the national level. My school team won the Ontario championship three years running, 2024 to 2026, then I retired from tournament play to spend the same hours on this.</p>
           </div>
         </div>
 
@@ -51,7 +51,7 @@ export default function AboutPage() {
 
         <div className="about-more">
           <dl>
-            <div><dt>Chess</dt><dd>Three-time national team champion, retired. Records at <a href={CHESS_PROFILES.fide.url} {...out}>FIDE</a>, the <a href={CHESS_PROFILES.cfc.url} {...out}>Chess Federation of Canada</a> and <a href={CHESS_PROFILES.chesscom.url} {...out}>Chess.com</a>.</dd></div>
+            <div><dt>Chess</dt><dd>Three-time Ontario school team champion, retired. Records at <a href={CHESS_PROFILES.fide.url} {...out}>FIDE</a>, the <a href={CHESS_PROFILES.cfc.url} {...out}>Chess Federation of Canada</a> and <a href={CHESS_PROFILES.chesscom.url} {...out}>Chess.com</a>.</dd></div>
             <div><dt>Building</dt><dd><a href={PROFILE_LINKS.nerfchess} rel="noopener" target="_blank">NerfChess</a>, a chess variant I co-founded and run as CEO.</dd></div>
             <div><dt>Business</dt><dd>Top 12 team at the Rotman Boardroom case competition. The plan is Rotman Commerce at the University of Toronto, then companies of my own.</dd></div>
             <div><dt>School</dt><dd>Grade 11, York Region District School Board.</dd></div>
