@@ -14,7 +14,6 @@ export interface Article {
   title: string
   tag: string
   date: string
-  readTime: string
   summary: string
   intro: string
   figure: Figure
@@ -28,7 +27,6 @@ const WRITTEN: Article[] = [
     title: 'Open weights versus closed labs, as an economics question',
     tag: 'AI',
     date: 'June 22, 2026',
-    readTime: '8 min read',
     summary: 'Free model weights are not free. Who pays to train them, who actually captures the value, and why both camps survive.',
     intro: "Every few months a lab releases a model anyone can download and run. Every few months a different lab argues that this is reckless, or unsustainable, or both. Strip out the safety debate and what is left is a pricing question, and pricing questions have answers.",
     figure: {
@@ -63,7 +61,6 @@ const WRITTEN: Article[] = [
     title: 'The CUSMA review and what tariffs do to an Ontario factory',
     tag: 'Global',
     date: 'June 15, 2026',
-    readTime: '9 min read',
     summary: "Three quarters of Ontario's exports go to one country. Here is what the 2026 CUSMA review means for the plants along the 401.",
     intro: "Most of what Ontario sells abroad goes to the United States, and a large share of it is cars, car parts, steel and aluminum. So when Washington talks about tariffs, it is not an abstract trade story here. It is a question about whether a plant in Oakville or Windsor or Hamilton runs a third shift next year.",
     figure: {
@@ -98,7 +95,6 @@ const WRITTEN: Article[] = [
     title: 'Housing in the GTA: supply, immigration and rates, in that order',
     tag: 'Economics',
     date: 'June 8, 2026',
-    readTime: '8 min read',
     summary: 'Prices are off their peak and almost nobody under 35 can still buy. A look at the three levers and which one actually moved.',
     intro: "Ask anyone in Toronto why housing costs what it costs and you get one of three answers: not enough building, too many people, or interest rates. All three are true. They are not equally true, and the order matters if you want to know what happens next.",
     figure: {
@@ -141,7 +137,6 @@ const WRITTEN: Article[] = [
     title: 'The entry-level job market when AI does the junior work',
     tag: 'Work',
     date: 'June 1, 2026',
-    readTime: '8 min read',
     summary: 'Canadian youth unemployment is near 14% without a recession. How much of that is AI, and what a first job looks like now.',
     intro: "Canada's unemployment rate for people aged 15 to 24 averaged 13.8% last year, up from 10.4% in 2023, and it did that without a recession. For new graduates the picture is not much better. Some of that is the economy. Some of it is that the tasks a junior hire used to do are now done by a model in ten seconds.",
     figure: {
@@ -184,7 +179,6 @@ const WRITTEN: Article[] = [
     title: 'Chips, export controls and where Canada fits in the supply chain',
     tag: 'Global',
     date: 'May 25, 2026',
-    readTime: '9 min read',
     summary: 'One island makes almost all the advanced logic on earth. Where the choke points are, what export controls do, and what Canada actually contributes.',
     intro: "The most advanced chips in the world are designed in California, made in Taiwan on machines built in the Netherlands, and packaged across Southeast Asia. No single country can make one alone. That is why export controls on chips have become the sharpest tool in the rivalry between Washington and Beijing, and why a country like Canada, which makes almost none of them, still has a stake in how it goes.",
     figure: {
@@ -222,8 +216,7 @@ const WRITTEN: Article[] = [
     title: "Canada's productivity problem, and whether AI fixes it",
     tag: 'Analysis',
     date: 'May 18, 2026',
-    readTime: '8 min read',
-    summary: "Canadian output per hour grew a quarter as fast as America's since 1999. The Bank of Canada called it an emergency. AI is the hoped-for fix.",
+    summary: "Canadian output per hour grew well under half as fast as America's since 1999. The Bank of Canada called it an emergency. AI is the hoped-for fix.",
     intro: "In March 2024 the Bank of Canada's senior deputy governor, Carolyn Rogers, gave a speech titled \"Time to break the glass\" about Canadian productivity. That is not the register central bankers usually use. The gap with the United States has kept widening since. Now AI is being sold as the fix, and I am hopeful and sceptical at the same time.",
     figure: {
       kind: 'bars',
@@ -260,7 +253,6 @@ const WRITTEN: Article[] = [
     title: 'How AI model pricing collapsed, and who actually pays for inference',
     tag: 'AI',
     date: 'May 11, 2026',
-    readTime: '8 min read',
     summary: 'A million tokens of GPT-4-class output went from $20 to 40 cents in about three years. Where the money went, and who is still paying the bill.',
     intro: "When GPT-4's API launched in March 2023 it cost $30 per million input tokens and $60 per million output tokens. Three years later you can buy better performance for cents. That is one of the fastest price declines of any major input in modern economic history, and it changes who wins.",
     figure: {
@@ -298,7 +290,6 @@ const WRITTEN: Article[] = [
     title: "The Bank of Canada's rate path and what it means for an Ontario household",
     tag: 'Economics',
     date: 'May 4, 2026',
-    readTime: '8 min read',
     summary: 'The policy rate went from 0.25% to 5% and back to 2.25%. Most people experienced that round trip through one number: their renewal.',
     intro: "The Bank of Canada raised its policy rate from a quarter of a percent to five percent in about eighteen months, then cut it back to 2.25% by October 2025. That round trip is the biggest thing that has happened to Ontario household budgets this decade, and most people experienced it through one number, which was the rate on their mortgage renewal.",
     figure: {

@@ -37,7 +37,7 @@ function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, ch
             <Sky wide sky={skyOn(date)} date={date} cover={cover} className="scene-sky">{figure && <Big figure={figure.value} label={figure.short} className="scene-n" />}</Sky>
             <p className="folio"><span><time dateTime={date}>{dateText(date, lang)}</time></span><span>{kind}{i.comma}{i.minutes(mins)}</span></p>
             <h1 className={title.length > (lang === 'zh' ? 22 : 62) ? 'is-long' : undefined}><Phrases text={title} lang={lang} /></h1>
-            {figure && <p className={figure.short ? 'sr' : 'scene-label'}>{figure.label}</p>}
+            {figure && <p className={figure.short ? 'sr' : 'scene-label'}>{figure.short ? `${figure.value}${i.comma}${figure.short}` : figure.label}</p>}
             <div className="issue-meta">
               <div><p>{by}{twin && <> <a href={twin} lang={lang === 'zh' ? 'en' : 'zh-CN'} hrefLang={lang === 'zh' ? 'en-CA' : 'zh-CN'}>{lang === 'zh' ? 'Read it in English' : '读中文版'}</a></>}</p>{voice && <p className="voice">{i.voice}</p>}</div>
               <Actions lang={lang} slug={slug} title={title} path={at(lang, `/issues/${slug}`)} />
@@ -90,7 +90,7 @@ export function Long({ article: a, cover, older, newer }: { article: Article; co
     breadcrumbJsonLd([{ name: 'Daily Brief', url: SITE_URL }, { name: COPY.en.archive.title, url: `${SITE_URL}/issues` }, { name: a.title, url: `${SITE_URL}/issues/${a.slug}` }]),
   ]
   return (
-    <Frame lang="en" slug={a.slug} date={date} kind={i.long} by={i.byLong} title={a.title} mins={parseInt(a.readTime)} older={older} newer={newer} ld={ld} cover={cover} figure={headline(a)} contents={a.sections.flatMap((s, n) => (s.heading ? [{ id: `part-${n}`, text: s.heading }] : []))} sources={sourcesIn(a.sections.map(s => s.body).join('\n\n'))}>
+    <Frame lang="en" slug={a.slug} date={date} kind={i.long} by={i.byLong} title={a.title} mins={minutes([a.intro, ...a.sections.map(s => `${s.heading ?? ''} ${s.body}`)].join(' '))} older={older} newer={newer} ld={ld} cover={cover} figure={headline(a)} contents={a.sections.flatMap((s, n) => (s.heading ? [{ id: `part-${n}`, text: s.heading }] : []))} sources={sourcesIn(a.sections.map(s => s.body).join('\n\n'))}>
       <div className="block"><p>{a.intro}</p></div>
       {a.sections.map((s, n) => (
         <div key={n}>

@@ -16,11 +16,11 @@ export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: st
   const [email, setEmail] = useState(''), [zh, setZh] = useState(lang === 'zh'), [freq, setFreq] = useState<Freq>('daily')
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle'), [confirm, setConfirm] = useState(false)
   const [error, setError] = useState(''), [hint, setHint] = useState<string | null>(null)
-  const input = useRef<HTMLInputElement>(null), after = useRef<HTMLDivElement>(null), warned = useRef(''), pressing = useRef(false), later = useRef(0)
+  const input = useRef<HTMLInputElement>(null), after = useRef<HTMLDivElement>(null), warned = useRef(''), pressing = useRef(false), later = useRef(0), again = useRef(false)
 
   // Something typed before the page woke up is already in the field.
   useEffect(() => { if (input.current?.value) setEmail(input.current.value) }, [])
-  useEffect(() => { if (state === 'done') after.current?.focus({ preventScroll: true }) }, [state])
+  useEffect(() => { if (state === 'done') after.current?.focus({ preventScroll: true }); else if (again.current) { again.current = false; input.current?.focus({ preventScroll: true }) } }, [state])
 
   useEffect(() => {
     const press = (e: MouseEvent) => { pressing.current = e.type === 'mousedown' }
@@ -61,7 +61,8 @@ export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: st
     return (
       <div ref={after} tabIndex={-1} className="join join--done" role="status">
         <p className="join-ok">{confirm ? t.confirmTitle : t.okTitle}</p>
-        {!confirm && <p>{t.okPick(zh, freq === 'weekly' ? day : null)}</p>}
+        <p className="join-typed">{t.typed}{lang === 'zh' ? '' : ' '}<strong>{normalizeEmail(email)}</strong>{lang === 'zh' ? '。' : '. '}<span>{t.wrong}{lang === 'zh' ? '' : ' '}<button type="button" className="link" onClick={() => { again.current = true; setState('idle') }}>{t.change}</button></span></p>
+        {!confirm && <p className="join-pick">{t.okPick(zh, freq === 'weekly' ? day : null)}</p>}
         <p>{confirm ? t.confirmBody : t.okBody}</p>
         {latest && <p>{t.okLink} <a href={latest.href}>{latest.title}</a></p>}
       </div>
@@ -89,7 +90,7 @@ export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: st
       <input type="hidden" name="page" value={lang} />
       {/* People never see this. Anything that fills it in is not a person. */}
       <input className="sr" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" />
-      <p className="join-note">{freq === 'weekly' && <>{t.weeklyOn(day)} </>}{t.note} <a href={lang === 'zh' ? '/zh/privacy' : '/privacy'}>{t.privacy}</a></p>
+      <p className="join-note">{freq === 'weekly' && <>{t.weeklyOn(day)} </>}{t.note[0]}{lang === 'zh' ? '' : ' '}<span>{t.note[1]} <a href={lang === 'zh' ? '/zh/privacy' : '/privacy'}>{t.privacy}</a></span></p>
     </form>
   )
 }

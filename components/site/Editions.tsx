@@ -18,10 +18,7 @@ export default function Editions({ lang, issue }: { lang: Lang; issue: DailyIssu
   return (
     <section className="ed" aria-labelledby="ed-h">
       <div className="ed-head"><h2 id="ed-h">{t.title}</h2><p>{t.body}</p></div>
-      <Seam slug={issue.slug} labels={{ slider: t.slider, en: t.readEn, zh: t.readZh }}>
-        <article className="ed-col ed-en" lang="en-CA">{parts('en', issue).map((p, i) => <div key={i}>{p}</div>)}</article>
-        <div className="ed-col ed-zh" lang="zh-CN" inert>{parts('zh', issue).map((p, i) => <div key={i}>{p}</div>)}</div>
-      </Seam>
+      <Seam lang={lang} slug={issue.slug} labels={{ slider: t.slider, en: t.readEn, zh: t.readZh }} en={parts('en', issue).map((p, i) => <div key={i}>{p}</div>)} zh={parts('zh', issue).map((p, i) => <div key={i}>{p}</div>)} />
     </section>
   )
 }

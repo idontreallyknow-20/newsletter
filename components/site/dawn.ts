@@ -17,6 +17,8 @@ export function dawn(first: number, sunrise: number) {
   const from = dark ? 0.44 : 0.12, to = dark ? 0.985 : 0.66, at = (p: number) => clamp((p - from) / (to - from))
   return {
     seven,
+    /** Where the sun comes up. */
+    rise: dark ? 0.76 : 0.4,
     minutes(p: number) {
       const i = Math.max(1, stops.findIndex(s => p <= s[0])), [a, m] = stops[i - 1], [b, n] = stops[i]
       return mix(m, n, clamp((p - a) / (b - a)))

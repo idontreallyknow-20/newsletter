@@ -28,11 +28,11 @@ export default async function Home({ lang }: { lang: Lang }) {
   const href = latest ? at(lang, `/issues/${latest.slug}`) : `/issues/${ARTICLES[0].slug}`
   const first = { href, title: latest?.subject ?? ARTICLES[0].title }
   const day = latest?.date ?? torontoDate()
-  const sunrise = sunriseMinutes(day)
+  const sunrise = sunriseMinutes(day), rise = `${Math.floor(sunrise / 60)}:${String(sunrise % 60).padStart(2, '0')}`
   const moments: Moment[] = [
     { at: 161, text: t.clock.start }, // The cron in vercel.json stores the draft and emails the preview at 09:00 UTC.
     { at: localMinutes(day, 540), text: t.clock.preview }, { at: 420, text: t.clock.out }, { at: sunrise, text: t.clock.sunrise },
-    ...(sunrise > 430 ? [{ at: 425, text: SKY[lang].landed(`${Math.floor(sunrise / 60)}:${String(Math.round(sunrise) % 60).padStart(2, '0')}`) }] : []),
+    ...(sunrise > 430 ? [{ at: 425, text: SKY[lang].landed(rise) }] : []),
   ].sort((a, b) => a.at - b.at)
 
   return (
@@ -43,7 +43,7 @@ export default async function Home({ lang }: { lang: Lang }) {
           <div className="sun-stage">
             <span className="sun-edge" />
             <div className="sun-still" aria-hidden="true" />
-            <noscript><style>{`.sun-still{background-image:var(--dawn)}.sun-clock{visibility:visible!important}`}</style></noscript>
+            <noscript><style>{`.sun-stage,.sun-still,.sun-clock{animation-delay:0s!important}`}</style></noscript>
             <canvas className="sun-canvas" aria-hidden="true" />
             <canvas className="sun-cast" aria-hidden="true" />
             <Mark lang={lang} className="mark-night" />
@@ -53,12 +53,12 @@ export default async function Home({ lang }: { lang: Lang }) {
                 {lang === 'zh' ? <h1><span className="sr">Daily Brief：每天早上7点，</span>把经济和AI讲清楚</h1> : <h1><span className="sr">Daily Brief. </span>{t.title}</h1>}
                 <p><span>{t.deck}</span></p>
               </div>
-              <div className="sun-form"><SubscribeForm lang={lang} id="join-top" latest={first} /></div>
+              <div className="sun-form"><SubscribeForm lang={lang} id="join-top" /></div>
             </div>
             <div className="sun-ground">
-              <p className="sun-clock" aria-hidden="true"><b>7:00</b> <i>AM</i></p>
-              {/* The still picture is of 7:00, so that is what it says until the live one starts at 2:41. */}
-              <p className="sun-says">{t.clock.out}</p>
+              <p className="sun-clock" aria-hidden="true"><b>{rise}</b> <i>AM</i></p>
+              {/* The still picture is of the sunrise, so that is what it says until the live one starts at 2:41. */}
+              <p className="sun-says">{t.clock.sunrise}</p>
               <button className="sun-play" type="button">{t.clock.play}</button>
               <a className="sun-skip" href="#today"><span>{latest && latest.date === torontoDate() ? t.toIssue : t.toLatest}{latest && <time dateTime={latest.date}>{dateText(latest.date, lang, { month: 'long', day: 'numeric' })}</time>}</span> <strong>{latest?.subject ?? ARTICLES[0].title}</strong></a>
             </div>
