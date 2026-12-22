@@ -19,6 +19,8 @@ export function lostPage(pathname: string): string | null {
   // A % that stands for nothing. Next answers it with a bare 400.
   try { decodeURIComponent(path) } catch { return /^\/zh(?:\/|$)/.test(path) ? '/zh/lost' : '/lost' }
   if (PAGES.includes(path) || /^(?:\/zh)?\/issues\/[^/]+(?:\/opengraph-image[^/]*)?$/.test(path)) return null
+  // The one page file there is: Google looks for it to know whose site this is.
+  if (/^\/google[0-9a-f]+\.html$/.test(path)) return null
   // Nobody made this site of .html or .php files, so an address like that is a page that isn't here.
   if (/\.(?:[xs]?html?|php\d?|aspx?|jsp|cfm|cgi)$/i.test(path)) return /^\/zh\//.test(path) ? '/zh/lost' : '/lost'
   // Files, share pictures and Next's own addresses look after themselves.
