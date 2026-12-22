@@ -58,8 +58,8 @@ describe('the tables', () => {
     await w.sql(`DELETE FROM settings WHERE key LIKE '%schema%'`); vi.resetModules()
     const { db } = await import('./harness'), real = (db as unknown as { execute: (q: unknown) => Promise<unknown> }).execute
     const target = (globalThis as unknown as { __emailDb: { execute: unknown } }).__emailDb
-    let failed = false
-    target.execute = (q: unknown) => { if (!failed) { failed = true; return Promise.reject(Object.assign(new Error('duplicate key value violates unique constraint "pg_type_typname_nsp_index"'), { code: '23505' })) } return real(q) }
+    let failed = false, n = 0 // the first call only reads the version, and a miss there is normal
+    target.execute = (q: unknown) => { if (++n === 2) { failed = true; return Promise.reject(Object.assign(new Error('duplicate key value violates unique constraint "pg_type_typname_nsp_index"'), { code: '23505' })) } return real(q) }
     try { const { ensureSchema } = await import('@/lib/ensure-schema'); await ensureSchema(); expect(failed).toBe(true) } finally { target.execute = real }
   })
   it('two old drafts for one day do not stop the upgrade, and the owner’s own is the one that counts', async () => {
