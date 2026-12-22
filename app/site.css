@@ -97,8 +97,8 @@ button, input { font: inherit; color: inherit; }
 .sun-still { --dawn: url('/sky/dawn-wide.webp'); background: 50% 100% / cover no-repeat; }
 .sun[data-still]:not([data-held]) .sun-still { background-image: var(--dawn); }
 /* The picture is of the sunrise: ink on the light part of it, and the latest issue on its sheet. */
-.sun[data-still]:not([data-held]) .sun-stage { --line: 17%; --say: var(--ink); --behind: var(--paper); --sheet-say: var(--ink); --folded: linear-gradient(var(--ink) 0 0) 50% 7px / calc(100% - 24px) 3px no-repeat var(--paper); }
-@keyframes light { to { --line: 17%; --say: var(--ink); --behind: var(--paper); --sheet-say: var(--ink); --folded: linear-gradient(var(--ink) 0 0) 50% 7px / calc(100% - 24px) 3px no-repeat var(--paper); } }
+.sun[data-still]:not([data-held]) .sun-stage { --line: var(--rise, 17%); --say: var(--ink); --behind: var(--paper); --sheet-say: var(--ink); --folded: linear-gradient(var(--ink) 0 0) 50% 7px / calc(100% - 24px) 3px no-repeat var(--paper); }
+@keyframes light { to { --line: var(--rise, 17%); --say: var(--ink); --behind: var(--paper); --sheet-say: var(--ink); --folded: linear-gradient(var(--ink) 0 0) 50% 7px / calc(100% - 24px) 3px no-repeat var(--paper); } }
 /* No script came to choose: show the picture after all. */
 @keyframes dawn { to { background-image: var(--dawn); } } .sun:not([data-live], [data-still]) :is(.sun-stage, .sun-still) { animation: light 1ms 4s forwards; } .sun:not([data-live], [data-still]) .sun-still { animation-name: dawn; }
 .sun-canvas, .sun-cast { visibility: hidden; }
@@ -140,9 +140,11 @@ button, input { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) { .sun-clock { visibility: visible; } }
 @keyframes clock { to { visibility: visible; } } .sun:not([data-live], [data-still]) .sun-clock { animation: clock 1ms 4s forwards; }
 :is(.sun[data-live], .sun[data-held]) .sun-ground { background: none; }
+/* Live, it stays on its line: while somebody types, a taller form covers it and never pushes it off the paper. */
+.sun[data-live] .sun-ground { position: absolute; inset: auto 0 0; }
 /* Only for a reader whose device asks for less motion and can run it: nothing moves until they press it. */
 .sun-play { display: none; } @media (prefers-reduced-motion: reduce) { [data-play] .sun-play { display: block; justify-self: start; min-height: 44px; padding: 0 16px; border: 2px solid var(--on-night); background: var(--night); color: var(--on-night); font: 600 1rem/1.2 var(--small); white-space: nowrap; cursor: pointer; } @media (max-width: 900px) { [data-play] .sun-play { margin-bottom: 10px; } } .sun-play:hover { background: var(--on-night) !important; color: var(--night) !important; } }
-@media (min-width: 1401px) { [data-play] .sun-ground { grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 37vw); } } @media (max-width: 1400px) { [data-play] .sun-says { display: none; } }
+@media (min-width: 1401px) { [data-play] .sun-ground { grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 37vw); } } @media (max-width: 1400px) and (prefers-reduced-motion: reduce) { [data-play] .sun-says { display: none; } }
 .sun-says { max-width: 44em; text-wrap: balance; font: 500 1rem/1.4 var(--small); }
 .sun-skip { display: block; padding: 10px 0; text-decoration: none; }
 [data-landed] .sun-skip { color: var(--ink); }
@@ -156,7 +158,8 @@ button, input { font: inherit; color: inherit; }
 .sun-skip strong { display: block; margin-top: 4px; font: 750 clamp(1.5rem, 2.5vw, 3.75rem)/1 var(--head); font-stretch: 50%; text-wrap: balance; text-decoration: underline; text-decoration-color: var(--sun); text-decoration-thickness: 3px; text-underline-offset: 4px; }
 :lang(zh) .sun-skip strong { line-height: 1.25; }
 @media (max-width: 700px) { :lang(zh) .head--front .head-mark { margin-right: auto; font-size: 2rem; } } @media (max-width: 460px) { :lang(zh) .head--front .head-nav a[href='/about'] { display: none; } }
-@media (max-width: 640px) { .sun-still { --dawn: url('/sky/dawn-tall.webp'); } }
+/* A short phone cuts the night off the top of the picture, and the name turns to ink that much higher. */
+@media (max-width: 640px) { .sun-still { --dawn: url('/sky/dawn-tall.webp'); } .sun-stage { --rise: clamp(0%, 100% - 176vw, 17%); } }
 /* A wide, short window gets the smaller street, so the headline stays clear of its roofs. */
 @media (min-width: 641px) and (min-aspect-ratio: 17/10) { .sun-still { --dawn: url('/sky/dawn-low.webp'); } }
 @media (min-width: 641px) and (min-height: 561px) { :lang(zh) .sun-still { height: calc(100% - 1.25rem); } }
@@ -167,12 +170,14 @@ button, input { font: inherit; color: inherit; }
 @media (min-width: 901px) and (min-aspect-ratio: 19/10) { .sun-title p:not(:lang(zh)) { display: none; } }
 @media (max-width: 900px) { .sun-ground { display: flex; flex-wrap: wrap; gap: 2px 14px; } .sun-says { flex: 1 1 9rem; } .sun-skip { flex: 1 0 100%; padding: 8px 0; } .sun-words { grid-template-columns: minmax(0, 1fr) minmax(0, 340px); } }
 @media (max-width: 640px) {
-  .sun-stage { --top: max(54px, 3.375rem); --mark: calc(var(--wide) * .505); --lead: .76; --rows: 2; }
+  /* Under a browser's own bars the name gives way by height, so there is a street to look at. --rest is what everything else on the screen takes, with 100px of houses. */
+  .sun-stage { --rest: 30.5rem; --top: max(54px, 3.375rem); --mark: clamp(var(--wide) * .36, (max(620px, 100svh) - var(--rest)) / 1.52, var(--wide) * .505); --lead: .76; --rows: 2; }
   :lang(zh) .sun-stage { --top: max(62px, 3.875rem); --mark: calc(var(--wide) * .243); --lead: 1.1; }
   .mark > span { display: block; }
   .sun-words { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .sun-title h1 { font-size: clamp(1.75rem, 8.2vw, 3.75rem); }
   .sun-title p { display: none; }
+  @media (max-height: 760px) and (min-width: 20em) { .sun-stage { --rest: 28rem; } .sun-words { padding-top: 14px; } .sun-title h1:not(:lang(zh)) { font-size: calc(var(--wide) / 14.7); white-space: nowrap; } @media (max-width: 345px) { .sun-stage { --rest: 30.5rem; } } }
   .sun-form { padding: 10px; } .sun-form .join-pick { display: none; }
   /* The choices come up once somebody starts to sign up. Until then the street has the room. */
   .sun-form .join:not(:focus-within, :has(input:not(:placeholder-shown)[type='email']), :has(.join-say:not(:empty))) :is(.join-prefs, .join-note) { display: none; }
@@ -679,7 +684,9 @@ mark { background: var(--lamp); color: #101a38; }
 @media (max-width: 700px) {
   .first-desk { min-height: calc(var(--w) * 1.5); }
   .first-desk::before { left: auto; right: calc(var(--w) * -.7); bottom: calc(var(--w) * -.5); }
-  .first-desk:has(.paper) .first-last { margin: calc(var(--w) * 1.36) 2px 40px auto; width: calc(var(--w) * .76); } .first-last > p { font-size: .9375rem; padding-inline: 6%; }
+  /* The paper grows with its type, and the sheet comes over the blank end of it, never over a line. */
+  .first-desk:has(.first-last) .paper { position: relative; height: auto; min-height: calc(var(--w) * 1.62); } .paper-cols { flex: 1 0 calc(var(--w) * .33 + 20px); }
+  .first-desk:has(.paper) .first-last { margin: calc(var(--w) * -.26) 2px 40px auto; width: calc(var(--w) * .76); } .first-last > p { font-size: .9375rem; padding-inline: 6%; }
 }
 @media (prefers-reduced-motion: no-preference) {
   /* The press put it there: it comes in like the one that is thrown at 7:00, and the sheet under it feels it land. */
@@ -709,6 +716,7 @@ mark { background: var(--lamp); color: #101a38; }
   .jump, .head, .foot, .acts, .aloud, .find, .turn, .issue-join, .reading, .sun, .close, .lost-pic { display: none !important; } .lost { min-height: 0; background: none; color: #000; } .lost > p:not(.row) { background: none; } body { background: #fff; color: #000; } .issue-top h1 { font-size: 40pt; } }
 /* What is pale on night blue is ink on paper, since most printers leave the blue out. */
 @media print { .p-watch, .days a, .days a time, .ed-zh, .ed-links span + span { background: #fff; color: #000; } .p-watch { border: 2px solid #000; } .p-watch h3, .ed-zh .when, .ed-links span + span a { color: #000; } }
+@media print { .arch-tools, .arch-clock { display: none !important; } .wall-month { content-visibility: visible; --cols: 4; } .wall-month > h2 { break-after: avoid; } :is(.wall, .arch) li { break-inside: avoid; } .wall [data-lead] { grid-area: auto; } [data-lead] .sheet-text { display: none; } .sheet-card { border: 1px solid #000; } .arch-kind, .sheet-card, .sheet-card .sky, .sheet-ground, .sheet-card :is(.sheet-n, .big-n, .sheet-when, small, strong) { background: #fff; color: #000; text-shadow: none; } }
 @media (forced-colors: active) { .ed-line, .ed-line i { background: CanvasText; forced-color-adjust: none; } .ed-line i::before { border-right-color: Canvas; } .ed-line i::after { border-left-color: Canvas; } .dot, .reading i { background: CanvasText; forced-color-adjust: none; } .clock-run > span { visibility: hidden; } .clock-run input { opacity: 1; } .btn, .k-switch-track, .k-glide { border-color: ButtonText; } }
 
 /* ---- about ---- */

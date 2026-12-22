@@ -44,6 +44,18 @@ describe('a likely typo is asked about once', () => {
   })
 })
 
+describe('the answer to a second sign-up', () => {
+  it('does not repeat the choices for an address this page has sent before', async () => {
+    const user = userEvent.setup(), picked = () => screen.queryByText(/^You picked/)
+    render(<JoinForm lang="en" id="j" day={1} />)
+    await user.type(screen.getByLabelText(/email/i), 'grace@example.com{Enter}'); await waitFor(() => expect(picked()).toBeTruthy())
+    await user.click(screen.getByRole('button', { name: 'Change it' })); await user.click(screen.getByText('Weekly')); await user.click(screen.getByRole('button', { name: /subscribe/i }))
+    await waitFor(() => expect(screen.getByText(/Change what you get from the link in any email\./)).toBeTruthy()); expect(picked()).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Change it' })); const box = screen.getByLabelText(/email/i); await user.clear(box); await user.type(box, 'hopper@example.com{Enter}')
+    await waitFor(() => expect(picked()?.textContent).toMatch(/weekly/)); expect(sent).toEqual(['grace@example.com', 'grace@example.com', 'hopper@example.com'])
+  })
+})
+
 describe('a press right after typing a likely typo', () => {
   const asked = () => screen.queryByRole('button', { name: 'ada@gmail.com' })
   it.each(['Weekly', '中文版', 'Privacy'])('nothing moves under it until it has landed: %s', async what => {

@@ -13,19 +13,24 @@ const MONTHS = ['jan(?:uary)?', 'feb(?:ruary)?', 'mar(?:ch)?', 'apr(?:il)?', 'ma
 const NTH = '(\\d{1,2})(?:st|nd|rd|th)?(?!\\d|[a-z%]|[.,]\\d|\\s?[%万亿])'
 const DAYS = new RegExp(`(?<![a-z\\d])(?:(${MONTHS.join('|')})\\.?\\s+${NTH}|(?<![\\d.,$]\\s?)${NTH}\\s+(?:of\\s+)?(${MONTHS.join('|')})(?![a-z]))|(?:(\\d{4})年)?(?<!\\d)(\\d{1,2})月(\\d{1,2})[日号]`, 'g')
 const DAY = /^(\d{1,2})月(\d{1,2})日$/
+const HAN_MONTHS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
+const MONTH = new RegExp(`^(?:(\\d{1,2})月|${MONTHS.map(m => `(${m})`).join('|')})$`)
+/** Which month a word is, 1 to 12: dec, december and 12月 are 12. */
+const monthOf = (w: string) => { const m = MONTH.exec(w); return m ? Number(m[1]) || m.slice(2).findIndex(Boolean) + 1 : 0 }
 /** Names an issue prints one way and readers type another, in either language. A hyphen stands for the space. */
 const NAMES = [
   ['nvidia', '英伟达', '辉达'], ['inflation', '通胀', '通货膨胀'], ['macklem', '麦克勒姆'], ['ai', 'artificial-intelligence', '人工智能'], ['cpi', '消费者物价指数', '消费者价格指数'],
   ['boc', 'bank-of-canada', '加拿大央行', '加拿大银行', '加央行'], ['fed', 'federal-reserve', '美联储', '联储'], ['statcan', 'statistics-canada', '加拿大统计局'], ['huawei', '华为'], ['trump', '特朗普', '川普'],
+  ['gpt', 'chatgpt', 'chat-gpt'], ['data-centre', 'data-center', 'data-centres', 'data-centers', '数据中心'],
 ]
 const names = (w: string) => NAMES.find(n => n.includes(w)) ?? [w]
 const LONG = new RegExp(`(?<![a-z])(?:${NAMES.flat().filter(n => n.includes('-')).join('|').replace(/-/g, '\\s+')})(?![a-z])`, 'g')
 const SAID = new RegExp(`(${NAMES.flat().filter(n => HAN.test(n)).sort((a, b) => b.length - a.length).join('|')})`)
-/** A month beside a day is one date, whichever language and order it is typed in: december 9, 9 Dec and 12月9号 are all 12月9日. */
-const dated = (s: string) => s.replace(DAYS, (all, m1, d1, d2, m2, y, m3, d3) => {
+/** A month beside a day is one date, whichever language and order it is typed in: december 9, 9 Dec, 12/9 and 12月9号 are all 12月9日. A Chinese month on its own is a word of its own. */
+const dated = (s: string) => s.replace(/(十[一二]?|[一二三四五六七八九])月/g, (_, n) => `${HAN_MONTHS.indexOf(n) + 1}月`).replace(/(?<![\d/.,$-])(?:(\d{4})\/)?(1[0-2]|0?[1-9])\/(3[01]|[12]\d|0?[1-9])(?:\/(\d{4}))?(?![\d/%])/g, (_, y, m, d, y2) => ` ${y ?? y2 ?? ''} ${Number(m)}月${Number(d)}日 `).replace(DAYS, (all, m1, d1, d2, m2, y, m3, d3) => {
   const m = m3 ? Number(m3) : MONTHS.findIndex(x => new RegExp(`^${x}$`).test(m1 ?? m2)) + 1, d = Number(d1 ?? d2 ?? d3)
   return m >= 1 && m <= 12 && d >= 1 && d <= 31 ? ` ${y ?? ''} ${m}月${d}日 ` : all
-})
+}).replace(/(?:(\d{4})年)?(?<!\d)(1[0-2]|0?[1-9])月份?(?!\d)/g, (_, y, m) => ` ${y ?? ''} ${Number(m)}月 `)
 /** The words someone typed. Quotes and full stops around a word are dropped, "A.I." is "ai", and the comma in 6,000 stays. */
 export const asked = (q: string) => dated(fold(q)).replace(LONG, n => n.replace(/\s+/g, '-')).split(/(?:[\s，。、]|(?<!\d),|,(?!\d{1,3}(?!\d)))+/).filter(Boolean).map(w => /^(?:[a-z]\.)+[a-z]?$/.test(w) ? w.replace(/\./g, '') : w.replace(/^["“”(]+(?=.)|(?<=[^"“”()?!:;.])["“”)?!:;.]+$/g, ''))
 
@@ -33,7 +38,7 @@ export const asked = (q: string) => dated(fold(q)).replace(LONG, n => n.replace(
 function cut(words: string[], join: boolean): string[] {
   const zh = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh', { granularity: 'word' }) : null
   return words.flatMap(w => {
-    if (!HAN.test(w) || w.length < 3 || DAY.test(w) || names(w).length > 1) return [w]
+    if (!HAN.test(w) || w.length < 3 || DAY.test(w) || monthOf(w) || names(w).length > 1) return [w]
     const parts = zh ? [...zh.segment(w)].filter(p => p.isWordLike).map(p => p.segment) : w.match(/[\u3400-\u9fff]{1,2}|[^\u3400-\u9fff]+/g) ?? [w]
     // The cutter does not know 加息 and gives 加 and 息, so single characters side by side are tried as one word first, and then two by two. One character alone is in nearly every issue.
     const out: string[] = []
@@ -63,6 +68,8 @@ function stem(w: string): string {
   if (/ies$/.test(w)) return `${w.slice(0, -3)}(?:y|ie)`
   return w.replace(/(x|ch|sh|ss)es$|s$/, '$1')
 }
+/** Printed the Canadian way, typed either way. */
+const spelled = (w: string) => w.replace(/^cent(?:er|re)$/, 'cent(?:er|re)').replace(/^(lab|fav|neighb|col|harb|hon|behavi)ou?r/, '$1ou?r')
 const END = '(?![\\da-z]|,\\d|\\s?[万亿])'
 const thousands = (n: string) => n.replace(/\B(?=(\d{3})+(?!\d))/g, ',?')
 /** 24,000 is also 24000 and 2.4万, whichever way it was typed. Typed in full, with its commas, it is not the start of a longer number. */
@@ -89,12 +96,15 @@ function pattern(w: string, tail = ''): string {
 }
 function one(w: string): string {
   const day = DAY.exec(w)
-  if (day) return `(?:-${day[1].padStart(2, '0')}-${day[2].padStart(2, '0')}(?!\\d)|(?<![a-z])${MONTHS[Number(day[1]) - 1]}\\.?\\s${Number(day[2])}(?!\\d)|(?<!\\d)${Number(day[1])}月${Number(day[2])}日)`
+  if (day) return `(?:-${day[1].padStart(2, '0')}-${day[2].padStart(2, '0')}(?!\\d)|(?<![a-z])${MONTHS[Number(day[1]) - 1]}\\.?\\s${Number(day[2])}(?!\\d)|(?<!\\d)${Number(day[1])}月${Number(day[2])}日|(?<![\\d/])${Number(day[1])}/${Number(day[2])}(?![\\d/]))`
+  const m = monthOf(w)
+  if (m) return `(?:-${String(m).padStart(2, '0')}-\\d\\d(?!\\d)|(?<![a-z])${MONTHS[m - 1]}(?![a-z])|(?<!\\d)${m}月|(?<!十)${HAN_MONTHS[m - 1]}月)`
   if (!/^[a-z0-9]/.test(w)) return safe(w)
   if (/^[a-z]{1,3}\*$/.test(w)) return `(?<![a-z0-9])${w.slice(0, -1)}`
-  const parts = w.split(/[-\u2010-\u2014]/).filter(Boolean)
+  // gpt4 is GPT-4
+  const parts = w.split(/[-\u2010-\u2014]|(?<=^[a-z]+)(?=\d)/).filter(Boolean)
   if (parts.length === 1 && /^[a-z]{1,3}$/.test(parts[0])) return `(?<![a-z0-9])${parts[0].split('').join('\\.?')}${/^..[sxz]$/.test(parts[0]) ? '(?:e?s)?' : 's?'}(?![a-z0-9])`
-  return `(?<![a-z0-9]|\\d[.,](?=\\d))${parts.map((p, i) => (/^\d/.test(p) ? number(p) : i < parts.length - 1 ? `${stem(p)}s?` : stem(p))).join('[-\\s\u2010-\u2014]?')}`
+  return `(?<![a-z0-9]|\\d[.,](?=\\d))${parts.map((p, i) => (/^\d/.test(p) ? number(p) : i < parts.length - 1 ? `${spelled(stem(p))}s?` : spelled(stem(p)))).join('[-\\s\u2010-\u2014]?')}`
 }
 export function matcher(words: string[]): (folded: string) => boolean {
   const all = words.map(w => new RegExp(pattern(w)))

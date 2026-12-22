@@ -65,7 +65,7 @@ describe('what the public site may show', () => {
 describe('an address nobody has', () => {
   it('gets the missing page in its own language, as a 404', async () => {
     const { middleware } = await import('@/middleware'), { NextRequest } = await import('next/server')
-    for (const [path, page] of [['/nope', '/lost'], ['/about/x', '/lost'], ['/lost', '/lost'], ['/zh/nope/x', '/zh/lost'], ['/zhou', '/lost']]) {
+    for (const [path, page] of [['/nope', '/lost'], ['/about/x', '/lost'], ['/lost', '/lost'], ['/zh/nope/x', '/zh/lost'], ['/zhou', '/lost'], ['/issues/%', '/lost'], ['/zh/issues/%zz', '/zh/lost']]) {
       const r = await middleware(new NextRequest(w.BASE + path))
       expect([path, r.status, new URL(r.headers.get('x-middleware-rewrite')!).pathname]).toEqual([path, 404, page])
     }
