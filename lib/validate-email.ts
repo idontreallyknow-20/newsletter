@@ -36,8 +36,15 @@ export function isValidEmail(email: string): boolean {
 }
 
 const COMMON = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'yahoo.ca', 'icloud.com', 'live.com', 'live.ca', 'hotmail.ca', 'rogers.com', 'bell.net', 'sympatico.ca', 'protonmail.com', 'proton.me', 'qq.com', '163.com', '126.com']
-// Real domains that sit one letter away from a common one.
-const REAL = new Set(['mail.com', 'gmx.com', 'email.com', 'ymail.com', 'aol.com', 'me.com', 'mac.com', 'msn.com', 'qq.com', 'yahoo.co', 'live.co', 'foxmail.com', 'sina.com', 'sohu.com', 'hey.com', 'pm.me', 'mail.ca', 'yahoo.cn', 'live.cn', 'live.cm', 'outlook.co', '139.com', '189.cn', 'bell.ca'])
+// The countries where the big four hand out addresses under the national ending.
+const NATIONAL = {
+  yahoo: 'ae at be bg ch cl cn co.id co.il co.in co.jp co.kr co.nz co.th co.uk co.za com.ar com.au com.br com.cn com.co com.hk com.mx com.my com.pe com.ph com.sg com.tr com.tw com.ve com.vn cz de dk ee es fi fr gr hr hu ie in it lt lv nl no pl pt ro rs se si sk',
+  hotmail: 'be ch cl co.il co.in co.jp co.kr co.nz co.th co.uk co.za com.ar com.au com.br com.hk com.tr com.tw com.vn cz de dk es fi fr gr hu it lt lv my nl no ph rs se sg sk',
+  live: 'at be cl cn co.kr co.uk co.za com.ar com.au com.mx com.my com.ph com.pt com.sg de dk fi fr hk ie in it jp nl no ru se',
+  outlook: 'at be cl co.id co.il co.th com.ar com.au com.br com.gr com.tr com.vn cz de dk es fr hu ie in it jp kr lv my ph pt sa sg sk',
+}
+// Real domains that sit a letter or two away from a common one.
+const REAL = new Set([...Object.entries(NATIONAL).flatMap(([name, ends]) => ends.split(' ').map(e => `${name}.${e}`)), 'mail.com', 'gmx.com', 'email.com', 'ymail.com', 'aol.com', 'me.com', 'mac.com', 'msn.com', 'qq.com', 'yahoo.co', 'live.co', 'foxmail.com', 'sina.com', 'sohu.com', 'hey.com', 'pm.me', 'mail.ca', 'live.cm', 'outlook.co', '139.com', '189.cn', 'bell.ca', 'protonmail.ch'])
 
 /** Edits needed to turn a into b, counting two swapped letters as one. */
 function distance(a: string, b: string): number {

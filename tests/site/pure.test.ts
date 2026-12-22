@@ -1,5 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dawn } from '@/components/site/dawn'
+import Figure from '@/components/site/Figure'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import * as copies from '@/lib/copies'
 import type { Copy } from '@/lib/copies'
@@ -20,7 +22,9 @@ import { printed } from '@/lib/printed'
 import { blocks, minutes } from '@/lib/reading'
 import { byline, speaksAsI } from '@/lib/byline'
 import { addDays, calendar, due } from '@/lib/run'
+import { isSendDay } from '@/lib/schedule'
 import { clockText, localMinutes, sunriseMinutes } from '@/lib/sun'
+import { suggestEmail } from '@/lib/validate-email'
 import type { PreviewItem } from '@/app/api/preview/route'
 
 const issue = (o: Partial<DailyIssue> = {}): DailyIssue => ({
@@ -166,6 +170,22 @@ describe('Toronto sunrise', () => {
 describe('is the next issue going out?', () => {
   const on = { autosend_enabled: 'true', schedule_frequency: 'daily', schedule_day: '1' }
   const item = (o: Partial<PreviewItem> = {}): PreviewItem => ({ issueDate: '2026-12-22', source: 'database', subject: 'S', previewText: '', words: 600, hasZh: true, previewSentAt: '2026-12-22T09:02:00Z', skipped: false, sent: false, blocker: null, reason: null, tooLongKb: null, html: 'x', zhHtml: null, draftId: 1, zhDraftId: null, writtenBy: 'ai', authorKnown: true, changed: false, zhStale: false, ...o })
+describe('a chart', () => {
+  it('prints its numbers as exactly as the page above it does', () => {
+    const said = (slug: string) => [...renderToStaticMarkup(Figure({ figure: ARTICLES.find(a => a.slug === slug)!.figure, id: 'f' })).matchAll(/<text[^>]*>([^<]*)</g)].map(m => m[1])
+    const rate = said('bank-of-canada-rate-path-ontario-households')
+    expect(rate.filter(t => t.endsWith('%'))).toEqual(['1.25%', '2.5%', '3.75%', '5%', '2.25%'])
+    for (const a of ARTICLES) for (const t of said(a.slug)) expect([a.slug, t]).toEqual([a.slug, expect.stringMatching(/^[^.]*(?:\.\d{1,2}(?!\d))?[^.]*$/)])
+  })
+})
+
+describe('did you mean', () => {
+  it('leaves a real national mailbox alone and still catches a slip', () => {
+    for (const d of 'yahoo.fr yahoo.de yahoo.es yahoo.it yahoo.in yahoo.co.uk yahoo.com.cn hotmail.fr hotmail.de hotmail.it hotmail.es hotmail.co.uk live.fr live.de live.nl live.co.uk outlook.fr outlook.de outlook.es outlook.jp outlook.in protonmail.ch'.split(' ')) expect([d, suggestEmail(`ada@${d}`)]).toEqual([d, null])
+    for (const [typed, meant] of [['gmial.com', 'gmail.com'], ['hotmial.com', 'hotmail.com'], ['yahoo.con', 'yahoo.com'], ['outlok.com', 'outlook.com'], ['hotmail.cm', 'hotmail.com']]) expect(suggestEmail(`ada@${typed}`)).toBe(`ada@${meant}`)
+  })
+})
+
   const six = '2026-12-22T11:00:00Z'
   const ask = (now: string, items: PreviewItem[] = [], latest: Parameters<typeof morning>[0]['latest'] = null, settings: Record<string, string> = on) => morning({ now: new Date(now), settings, items, latest })
 
