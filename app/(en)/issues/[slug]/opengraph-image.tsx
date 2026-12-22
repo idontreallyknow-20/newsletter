@@ -1,7 +1,7 @@
 import { card } from '@/app/share/card'
 import { getArticle } from '@/lib/articles'
 import { dailyIssue } from '@/lib/archive'
-import { dateText, isoDate } from '@/lib/copy'
+import { dateText } from '@/lib/copy'
 
 export { size, contentType } from '@/app/share/card'
 export const alt = 'The headline of this issue over a street before sunrise'

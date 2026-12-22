@@ -64,7 +64,7 @@ export default function Sent() {
         {open && (
           <div>
             <div className="ask-top"><h2 id="sent-h">{open.subject}</h2><button type="button" className="btn btn--line" onClick={() => dialog.current?.close()}>Close</button></div>
-            <p className="when">{stamp(open.sentAt)}. {readers(got?.counts.sent || open.recipientCount || 0)} have it.{open.slug && open.status !== 'archived' ? <> <a href={`/issues/${open.slug}`}>See it on the site</a></> : null}</p>
+            <p className="when">{stamp(open.sentAt)}. {readers(got?.counts.sent || open.recipientCount || 0)} have it.{open.slug && open.issueDate && open.status !== 'archived' ? <> <a href={`/issues/${open.slug}`}>See it on the site</a></> : null}</p>
             {got && <Missed got={got} onDone={() => { check(open.id); load() }} />}
             {zhHtml && <Glide label="Edition" value={lang} onChange={setLang} options={[{ value: 'en', label: 'English' }, { value: 'zh', label: '中文' }]} />}
             {enHtml || zhHtml ? <Mail html={lang === 'zh' && zhHtml ? zhHtml : enHtml} title={`The email: ${open.subject}`} /> : <p>No copy of this email was kept.</p>}
