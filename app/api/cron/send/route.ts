@@ -2,139 +2,133 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 import { NextResponse } from 'next/server'
-import { and, eq } from 'drizzle-orm'
-import { db } from '@/lib/db'
-import { subscribers, sentEmails, drafts } from '@/lib/schema'
+import { and, eq, inArray } from 'drizzle-orm'
 import Anthropic from '@anthropic-ai/sdk'
-import { getIssueDate, evaluateSend, recipientFrequenciesFor } from '@/lib/schedule'
+import { db } from '@/lib/db'
+import { subscribers, drafts } from '@/lib/schema'
+import { getIssueDate, evaluateSend, recipientFrequenciesFor, sendWindow, isSendDay, weeklyDay } from '@/lib/schedule'
 import { translateIssue } from '@/lib/translate'
-import { buildEmailHtml, sendBatch } from '@/lib/email'
-import { signEmailToken } from '@/lib/token'
-import { markdownToHtml } from '@/lib/markdown'
-import { slugify } from '@/lib/slug'
-import { cronAuthorized, loadSettings, senderFrom, logRun, notifyOwner, errorMessage } from '@/lib/cron'
+import { cronAuthorized, loadSettings, senderFrom, mailSender, logRun, notifyOwner, errorMessage } from '@/lib/cron'
 import { ensureSchema } from '@/lib/ensure-schema'
+import { signingSecret } from '@/lib/secret'
+import { createIssue, deliverIssue, findIssue, type Edition, type Report } from '@/lib/send-issue'
+import { revalidateSite } from '@/lib/revalidate'
 
+const BUDGET_MS = 52_000
+
+/**
+ * The morning send. Runs three times (see vercel.json) and is safe to run any
+ * number of times: the first run after 7:00 sends, later ones only reach
+ * readers an earlier one missed.
+ */
 export async function GET(req: Request) {
   if (!cronAuthorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+  const deadline = Date.now() + BUDGET_MS
   const issueDate = getIssueDate()
+  const skip = (reason: string) => NextResponse.json({ skipped: true, reason, issueDate })
   let s: Record<string, string> = {}
   try {
     // Idempotent. A deploy that adds a column must not be able to break the morning.
     await ensureSchema()
     s = await loadSettings()
 
-    const [[enDraft], [zhDraft], [sentRow]] = await Promise.all([
+    const window = sendWindow()
+    if (window === 'too_early') return skip('too_early') // in winter the first run is at 6; nothing to log
+
+    const [[enDraft], [zhDraft], existing] = await Promise.all([
       db.select().from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'en'))).limit(1),
       db.select().from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'zh'))).limit(1),
-      db.select({ id: sentEmails.id }).from(sentEmails).where(eq(sentEmails.issueDate, issueDate)).limit(1),
+      findIssue({ issueDate }),
     ])
 
-    const decision = evaluateSend({ settings: s, issueDate, draft: enDraft, alreadySent: !!sentRow })
+    // Today's issue is out. Finish it for anyone an earlier run missed.
+    if (existing) {
+      const unfinished = existing.status === 'sending' || existing.status === 'partial' || existing.status === 'failed'
+      if (!unfinished) return skip('already_sent')
+      const stop = s.autosend_enabled !== 'true' ? 'autosend_off' : enDraft?.skippedAt ? 'skipped' : window === 'too_late' ? 'too_late' : null
+      if (stop) {
+        await logRun({ job: 'send', issueDate, status: 'skipped', message: stop })
+        return skip(stop)
+      }
+      const report = await deliverIssue(existing.id, s, { deadline })
+      if (!report) return skip('already_running')
+      return finish(s, issueDate, existing.subject, report, true)
+    }
+
+    const decision = evaluateSend({ settings: s, issueDate, draft: enDraft, alreadySent: false })
     if (!decision.ok) {
       await logRun({ job: 'send', issueDate, status: 'skipped', message: decision.reason })
-      return NextResponse.json({ skipped: true, reason: decision.reason, issueDate })
+      return skip(decision.reason)
+    }
+    if (window === 'too_late') {
+      await logRun({ job: 'send', issueDate, status: 'skipped', message: 'too_late' })
+      await notifyOwner(s, `[Daily Brief] Today's issue was held (${issueDate})`,
+        `The send job did not run this morning and only started after noon, so "${enDraft.subject}" was not sent. It will not go out tomorrow either.\n\nTo send it now, open Compose, load the draft and press Send.`)
+      return skip('too_late')
     }
 
-    const { fromName, fromEmail, newsletterName, baseUrl, emailSecret } = senderFrom(s)
-    if (!fromEmail) throw new Error('No from email configured (Settings or FROM_EMAIL)')
+    // Check everything that could stop the send before the day is claimed.
+    signingSecret()
+    mailSender(s)
+    const { newsletterName } = senderFrom(s)
+    const en: Edition = { subject: enDraft.subject || newsletterName, previewText: enDraft.previewText, bodyMarkdown: enDraft.bodyMarkdown! }
+    const frequencies = recipientFrequenciesFor(s, issueDate)
+    const zh = zhDraft?.bodyMarkdown
+      ? { subject: zhDraft.subject || en.subject, previewText: zhDraft.previewText, bodyMarkdown: zhDraft.bodyMarkdown }
+      : await translateNow(en, frequencies, issueDate)
 
-    const enSubject = enDraft.subject || newsletterName
-    const enBodyHtml = markdownToHtml(enDraft.bodyMarkdown!)
-
-    // Claim today's slot. The unique index on issue_date means a second
-    // trigger (cron retry, cron-job.org, a manual curl) gets nothing back.
-    const claimed = await db.insert(sentEmails).values({
-      subject: enSubject,
-      previewText: enDraft.previewText,
-      bodyHtml: enBodyHtml,
-      bodyMarkdown: enDraft.bodyMarkdown,
-      slug: slugify(enSubject),
-      issueDate,
-      recipientCount: 0,
-      status: 'sending',
-    }).onConflictDoNothing().returning({ id: sentEmails.id })
-    if (claimed.length === 0) {
-      await logRun({ job: 'send', issueDate, status: 'skipped', message: 'already_sent' })
-      return NextResponse.json({ skipped: true, reason: 'already_sent', issueDate })
-    }
-    const sentId = claimed[0].id
-
-    try {
-      const allActive = await db.select().from(subscribers).where(eq(subscribers.status, 'active'))
-      const audiences = recipientFrequenciesFor(s, issueDate)
-      const wants = (sub: typeof allActive[number]) => audiences.includes((sub.frequency || 'weekly') as 'weekly' | 'daily' | 'both')
-      const enTargets = allActive.filter(sub => (sub.language || 'en') === 'en' && wants(sub))
-      const zhTargets = allActive.filter(sub => sub.language === 'zh' && wants(sub))
-
-      // Chinese edition: use the pre-written draft, translate now if the
-      // generate step ran out of time, and fall back to English as a last resort.
-      let zhSubject = enSubject
-      let zhBodyHtml = enBodyHtml
-      if (zhTargets.length > 0) {
-        if (zhDraft?.bodyMarkdown) {
-          zhSubject = zhDraft.subject || enSubject
-          zhBodyHtml = markdownToHtml(zhDraft.bodyMarkdown)
-        } else if (process.env.ANTHROPIC_API_KEY) {
-          try {
-            const zh = await translateIssue(new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }), enSubject, enDraft.bodyMarkdown!, 25_000)
-            zhSubject = zh.subject
-            zhBodyHtml = markdownToHtml(zh.bodyMarkdown)
-            await db.insert(drafts).values({ subject: zh.subject, previewText: zh.previewText, bodyMarkdown: zh.bodyMarkdown, language: 'zh', issueDate })
-          } catch (err) {
-            console.error('[send] zh translation failed, sending English to Chinese readers:', errorMessage(err))
-          }
-        }
-      }
-
-      const readOnlineUrl = `${baseUrl}/issues/${slugify(enSubject)}`
-      const buildRecipients = (subs: typeof allActive, bodyHtml: string, language: 'en' | 'zh', subject: string) =>
-        subs.map(sub => {
-          const token = signEmailToken(sub.email, emailSecret)
-          const unsubscribeUrl = `${baseUrl}/api/unsubscribe?email=${encodeURIComponent(sub.email)}&token=${token}`
-          const preferencesUrl = `${baseUrl}/preferences?email=${encodeURIComponent(sub.email)}&token=${token}`
-          return {
-            email: sub.email,
-            unsubscribeUrl,
-            html: buildEmailHtml({ newsletterName, subject, issueDate, language, bodyHtml, unsubscribeUrl, preferencesUrl, readOnlineUrl, siteUrl: baseUrl, previewText: (language === 'zh' ? zhDraft?.previewText : enDraft.previewText) || undefined }),
-          }
-        })
-
-      const [enResults, zhResults] = await Promise.all([
-        enTargets.length > 0
-          ? sendBatch({ recipients: buildRecipients(enTargets, enBodyHtml, 'en', enSubject), subject: enSubject, fromName, fromEmail })
-          : Promise.resolve([]),
-        zhTargets.length > 0
-          ? sendBatch({ recipients: buildRecipients(zhTargets, zhBodyHtml, 'zh', zhSubject), subject: zhSubject, fromName, fromEmail })
-          : Promise.resolve([]),
-      ])
-
-      const allResults = [...enResults, ...zhResults]
-      const errorCount = allResults.reduce((n, r) => n + (r.error ? 1 : 0), 0)
-      const total = enTargets.length + zhTargets.length
-      const status = errorCount === 0 ? 'sent' : 'partial'
-
-      await db.update(sentEmails).set({ recipientCount: total, status, sentAt: new Date() }).where(eq(sentEmails.id, sentId))
-      await logRun({
-        job: 'send', issueDate, status: errorCount === 0 ? 'ok' : 'error',
-        message: `Sent "${enSubject}" to ${total} subscribers (${enTargets.length} en, ${zhTargets.length} zh; ${audiences.join('/')} readers)${errorCount ? `, ${errorCount} batch errors` : ''}`,
-        detail: errorCount ? allResults.filter(r => r.error).map(r => r.error) : undefined,
-      })
-      if (errorCount > 0) {
-        await notifyOwner(s, `[Daily Brief] Partial send for ${issueDate}`,
-          `${errorCount} of ${allResults.length} batches failed.\n\n${JSON.stringify(allResults.filter(r => r.error).map(r => r.error), null, 2)}`)
-      }
-      return NextResponse.json({ ok: true, issueDate, subject: enSubject, sent: total, breakdown: { en: enTargets.length, zh: zhTargets.length }, errors: errorCount })
-    } catch (err) {
-      await db.update(sentEmails).set({ status: 'failed' }).where(eq(sentEmails.id, sentId))
-      throw err
-    }
+    // The unique index on issue_date means a second trigger gets nothing back.
+    const issue = await createIssue({ issueDate, date: issueDate, en, zh, frequencies, languages: ['en', 'zh'] })
+    if (!issue) return skip('already_sent')
+    const report = await deliverIssue(issue.id, s, { deadline })
+    if (!report) return skip('already_running')
+    return finish(s, issueDate, en.subject, report, false)
   } catch (err) {
     const message = errorMessage(err)
     console.error('[send] failed:', message)
+    // Out of the window or not a send day, there is nothing the owner has to fix this morning.
     await logRun({ job: 'send', issueDate, status: 'error', message })
-    await notifyOwner(s, `[Daily Brief] Send failed for ${issueDate}`, `Today's issue did not go out.\n\nError: ${message}`)
+    if (isSendDay(s.schedule_frequency, issueDate, weeklyDay(s))) {
+      await notifyOwner(s, `[Daily Brief] Send failed for ${issueDate}`, `Today's issue did not go out.\n\nError: ${message}`)
+    }
     return NextResponse.json({ error: 'Send failed', message, issueDate }, { status: 500 })
   }
+}
+
+/** The generate step may have run out of time for the Chinese edition. */
+async function translateNow(en: Edition, frequencies: string[], issueDate: string): Promise<Edition | null> {
+  if (!process.env.ANTHROPIC_API_KEY) return null
+  const [reader] = await db.select({ id: subscribers.id }).from(subscribers)
+    .where(and(eq(subscribers.status, 'active'), eq(subscribers.language, 'zh'), inArray(subscribers.frequency, frequencies))).limit(1)
+  if (!reader) return null
+  try {
+    const zh = await translateIssue(new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }), en.subject, en.bodyMarkdown, 20_000)
+    await db.insert(drafts).values({ ...zh, language: 'zh', issueDate })
+    return zh
+  } catch (err) {
+    console.error('[send] zh translation failed, sending English to Chinese readers:', errorMessage(err))
+    return null
+  }
+}
+
+async function finish(s: Record<string, string>, issueDate: string, subject: string, r: Report, resumed: boolean) {
+  const short = r.missed + r.unknown
+  const notes = [
+    r.missed ? `${r.missed} not reached` : '',
+    r.unknown ? `${r.unknown} unknown` : '',
+    r.skipped ? `${r.skipped} left the list first` : '',
+    senderFrom(s).mailingAddress ? '' : 'no mailing address in the footer (Settings)',
+  ].filter(Boolean)
+  await logRun({
+    job: 'send', issueDate, status: short ? 'error' : 'ok',
+    message: `${resumed ? 'Finished' : 'Sent'} "${subject}": ${r.sent} readers have it${notes.length ? `; ${notes.join('; ')}` : ''}`,
+    detail: r.errors.length ? r.errors : undefined,
+  })
+  if (short) {
+    await notifyOwner(s, r.sent ? `[Daily Brief] ${short} readers missed ${issueDate}` : `[Daily Brief] Send failed for ${issueDate}`,
+      `"${subject}" reached ${r.sent} readers. ${r.missed} did not get it${r.unknown ? `, and ${r.unknown} may or may not have` : ''}.\n\n${r.errors.join('\n') || 'The job ran out of time.'}\n\nThe later runs this morning try the missed ones again. You can also press "Send to those who missed it" in the dashboard. Nobody is mailed twice.`)
+  }
+  if (r.sentNow || r.status === 'sent') revalidateSite()
+  return NextResponse.json({ ok: r.status !== 'failed', issueDate, subject, ...r }, { status: r.status === 'failed' ? 500 : 200 })
 }

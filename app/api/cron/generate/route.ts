@@ -16,6 +16,7 @@ import { cronAuthorized, loadSettings, senderFrom, logRun, notifyOwner, errorMes
 import { ensureSchema } from '@/lib/ensure-schema'
 import { queuedFromGitHub } from '@/lib/queue'
 import { sendOwnerPreview } from '@/lib/preview'
+import { reportMissedDay } from '@/lib/missed'
 
 const GENERATE_MODEL = 'claude-opus-5'
 // Vercel caps this route at maxDuration. Every network call below takes its
@@ -84,6 +85,7 @@ export async function GET(req: Request) {
     await ensureSchema()
     s = await loadSettings()
     const { newsletterName } = senderFrom(s)
+    await reportMissedDay(s, issueDate)
 
     const [existing] = await db.select().from(drafts)
       .where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'en'))).limit(1)

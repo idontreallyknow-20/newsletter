@@ -3,24 +3,37 @@
 import { and, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { drafts } from '@/lib/schema'
-import { buildEmailHtml, sendToRecipients } from '@/lib/email'
+import { sendEmail } from '@/lib/email'
+import { buildEmailHtml, buildEmailText, escapeHtml } from '@/lib/email-template'
 import { markdownToHtml } from '@/lib/markdown'
-import { signActionToken } from '@/lib/token'
-import { senderFrom } from '@/lib/cron'
+import { markdownToText } from '@/lib/email-text'
+import { signAction } from '@/lib/secret'
+import { mailSender, senderFrom } from '@/lib/cron'
+import { tooLong } from '@/lib/send-issue'
+import { getIssueDate, sendWindow } from '@/lib/schedule'
 
-export function previewBanner(opts: { issueDate: string; skipUrl: string; previewUrl: string; alreadySent?: boolean }) {
-  const { issueDate, skipUrl, previewUrl, alreadySent } = opts
+/** When this goes out, said so it is true at the moment the preview is sent. */
+export function sendTimeNote(issueDate: string, now = new Date()): string {
+  if (issueDate !== getIssueDate(now)) return `This goes to subscribers at about 7:00 AM Toronto on ${issueDate} unless you stop it.`
+  const window = sendWindow(now)
+  if (window === 'too_early') return 'This goes to subscribers at about 7:00 AM Toronto today unless you stop it.'
+  if (window === 'open') return 'It is past 7:00 AM, so this goes out within the hour, or not at all after 9:00 AM. Skip it now if you do not want it sent.'
+  return 'It is past noon, so this will not send on its own today.'
+}
+
+export function previewBanner(opts: { issueDate: string; skipUrl: string; previewUrl: string; alreadySent?: boolean; warnings?: string[] }) {
+  const { issueDate, skipUrl, previewUrl, alreadySent, warnings = [] } = opts
   const note = alreadySent
     ? `This is what went out on ${issueDate}.`
-    : `<strong>Preview for ${issueDate}.</strong> This goes to subscribers at about 7:00 AM Toronto unless you stop it.`
+    : `<strong>Preview for ${issueDate}.</strong> ${sendTimeNote(issueDate)}`
+  const font = "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;"
   return `
-    <div style="padding:16px 18px;background:#121212;color:#F4F2ED;font:14px/1.5 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;">
-      <p style="margin:0 0 12px;">${note}</p>
-      <p style="margin:0;">
-        ${alreadySent ? '' : `<a href="${skipUrl}" style="display:inline-block;padding:10px 14px;background:#E3453A;color:#121212;text-decoration:none;font-weight:600;">Skip this send</a>&nbsp;&nbsp;`}
-        <a href="${previewUrl}" style="color:#F4F2ED;">Open in the dashboard</a>
-      </p>
-    </div>`
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="band" bgcolor="#0E1526" style="background:#0E1526;padding:18px 20px;${font}font-size:16px;line-height:1.5;color:#F4F5F2;">
+      <p style="margin:0 0 14px;color:#F4F5F2;">${note}</p>${warnings.map(w => `
+      <p style="margin:0 0 14px;color:#FFCF70;">${escapeHtml(w)}</p>`).join('')}
+      ${alreadySent ? '' : `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px;"><tr><td bgcolor="#F0431E" style="background:#F0431E;"><a href="${escapeHtml(skipUrl)}" style="display:inline-block;padding:14px 20px;${font}font-size:16px;font-weight:bold;color:#15181E;text-decoration:none;">Skip this send</a></td></tr></table>`}
+      <a href="${escapeHtml(previewUrl)}" style="color:#F4F5F2;">Open in the dashboard</a>
+    </td></tr></table>`
 }
 
 /**
@@ -37,25 +50,23 @@ export async function sendOwnerPreview(opts: {
   alreadySent?: boolean
 }): Promise<{ to: string }> {
   const { settings: s, issueDate, issue } = opts
-  const { newsletterName, fromName, fromEmail, ownerEmail, baseUrl, emailSecret } = senderFrom(s)
+  const { newsletterName, ownerEmail, baseUrl, mailingAddress, replyTo } = senderFrom(s)
   const to = opts.to || ownerEmail
   if (!to) throw new Error('No owner email configured (Settings or OWNER_EMAIL)')
-  if (!fromEmail) throw new Error('No from email configured (Settings or FROM_EMAIL)')
+  const sender = mailSender(s)
 
-  const skipToken = signActionToken(`skip:${issueDate}`, emailSecret)
-  const skipUrl = `${baseUrl}/api/skip?date=${issueDate}&token=${skipToken}`
+  const skipUrl = `${baseUrl}/api/skip?date=${issueDate}&token=${signAction(`skip:${issueDate}`)}`
   const previewUrl = `${baseUrl}/preview`
-  const html = buildEmailHtml({
-    newsletterName,
-    subject: issue.subject,
-    issueDate,
-    bodyHtml: markdownToHtml(issue.bodyMarkdown),
-    banner: previewBanner({ issueDate, skipUrl, previewUrl, alreadySent: opts.alreadySent }),
-    unsubscribeUrl: `${baseUrl}/preferences`,
-    previewText: issue.previewText || undefined,
-    siteUrl: baseUrl,
-  })
-  await sendToRecipients({ to: [to], subject: `[Preview ${issueDate}] ${issue.subject}`, html, fromName, fromEmail })
+  const shared = {
+    newsletterName, subject: issue.subject, issueDate, previewText: issue.previewText || undefined, siteUrl: baseUrl, mailingAddress, replies: !!replyTo,
+    preferencesUrl: `${baseUrl}/preferences`, unsubscribeUrl: `${baseUrl}/unsubscribe`,
+  }
+  const render = (warnings: string[]) => buildEmailHtml({ ...shared, bodyHtml: markdownToHtml(issue.bodyMarkdown, baseUrl), banner: previewBanner({ issueDate, skipUrl, previewUrl, alreadySent: opts.alreadySent, warnings }) })
+  const kb = tooLong(render([]))
+  const html = render(kb ? [`This issue is ${kb} KB. Gmail cuts emails off at about 100 KB, which would hide the unsubscribe link. Shorten it.`] : [])
+  const text = `${opts.alreadySent ? `This is what went out on ${issueDate}.` : `Preview for ${issueDate}. ${sendTimeNote(issueDate)}\nSkip this send: ${skipUrl}`}\nDashboard: ${previewUrl}\n\n${buildEmailText({ ...shared, bodyText: markdownToText(issue.bodyMarkdown, baseUrl) })}`
+  // sendEmail throws when Resend refuses. The line below arms the 7 AM job, so it must never run after a refusal.
+  await sendEmail({ to, subject: `[Preview ${issueDate}] ${issue.subject}`, html, text }, sender)
   await db.update(drafts).set({ previewSentAt: new Date() })
     .where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'en')))
   return { to }

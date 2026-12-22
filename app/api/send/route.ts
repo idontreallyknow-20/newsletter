@@ -1,85 +1,68 @@
+export const maxDuration = 60
+
 import { NextResponse } from 'next/server'
-import { db } from '@/lib/db'
-import { subscribers, sentEmails, settings } from '@/lib/schema'
 import { eq } from 'drizzle-orm'
-import { buildEmailHtml, sendBatch } from '@/lib/email'
-import { signEmailToken } from '@/lib/token'
-import { markdownToHtml } from '@/lib/markdown'
-import { slugify } from '@/lib/slug'
-import { subscriberFrequenciesFor } from '@/lib/preferences'
+import { db } from '@/lib/db'
+import { sentEmails } from '@/lib/schema'
 import { getIssueDate } from '@/lib/schedule'
+import { subscriberFrequenciesFor } from '@/lib/preferences'
+import { ensureSchema } from '@/lib/ensure-schema'
+import { errorMessage, loadSettings, logRun, mailSender } from '@/lib/cron'
+import { MissingSecretError, signingSecret } from '@/lib/secret'
+import { createIssue, deliverIssue, findIssue, sendKeyFor } from '@/lib/send-issue'
+import { revalidateSite } from '@/lib/revalidate'
+import { oneLine } from '@/lib/settings'
 
+const pick = <T extends string>(value: unknown, allowed: readonly T[]): T[] => {
+  const chosen = Array.isArray(value) ? allowed.filter(a => value.includes(a)) : []
+  return chosen.length ? chosen : [...allowed]
+}
+
+/** Send from Compose. The same issue pressed twice on one day is one send. */
 export async function POST(req: Request) {
+  const deadline = Date.now() + 52_000
   try {
-    const { subject, previewText, bodyMarkdown, frequencies, languages } = await req.json()
-    if (!subject || !bodyMarkdown) {
-      return NextResponse.json({ error: 'Subject and body are required' }, { status: 400 })
+    const body = await req.json().catch(() => null)
+    const subject = oneLine(body?.subject, 250)
+    const bodyMarkdown = typeof body?.bodyMarkdown === 'string' ? body.bodyMarkdown.trim() : ''
+    if (!subject || !bodyMarkdown) return NextResponse.json({ error: 'Subject and body are required' }, { status: 400 })
+    const previewText = oneLine(body.previewText, 200) || null
+    const languages = pick(body.languages, ['en', 'zh'] as const)
+    const frequencies = Array.from(new Set(pick(body.frequencies, ['daily', 'weekly'] as const).flatMap(f => subscriberFrequenciesFor(f))))
+
+    await ensureSchema()
+    const s = await loadSettings()
+    signingSecret()
+    mailSender(s)
+
+    const date = getIssueDate()
+    const edition = { subject, previewText, bodyMarkdown }
+    const zhOnly = languages.length === 1 && languages[0] === 'zh'
+    const sendKey = sendKeyFor({ date, subject, body: bodyMarkdown, frequencies, languages })
+    const created = await createIssue({ sendKey, date, en: edition, zh: zhOnly ? edition : null, frequencies, languages })
+
+    let id: number
+    if (created) id = created.id
+    else {
+      const earlier = await findIssue({ sendKey })
+      if (!earlier) return NextResponse.json({ error: 'Send failed' }, { status: 500 })
+      if (earlier.status === 'sent') return NextResponse.json({ success: true, alreadySent: true, sent: earlier.recipientCount ?? 0, errors: 0, id: earlier.id })
+      id = earlier.id
+    }
+    if (created && created.readers === 0) {
+      // Nobody to send to is not an issue. Do not leave an empty one on the site.
+      await db.delete(sentEmails).where(eq(sentEmails.id, id))
+      return NextResponse.json({ error: 'No matching subscribers, or everyone who matches already has this issue' }, { status: 400 })
     }
 
-    const [settingRows, allActive] = await Promise.all([
-      db.select().from(settings),
-      db.select().from(subscribers).where(eq(subscribers.status, 'active')),
-    ])
-
-    const s: Record<string, string> = {}
-    for (const row of settingRows) { if (row.value) s[row.key] = row.value }
-
-    const fromName = s.from_name || 'Newsletter'
-    const fromEmail = s.from_email || process.env.FROM_EMAIL || ''
-    const newsletterName = s.newsletter_name || 'Newsletter'
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://dailybriefhq.com'
-
-    // Filter by frequency and language if specified
-    const freqList: string[] = Array.isArray(frequencies) && frequencies.length > 0 ? frequencies : ['daily', 'weekly']
-    const langList: string[] = Array.isArray(languages) && languages.length > 0 ? languages : ['en', 'zh']
-
-    const targets = allActive.filter(sub => {
-      const subFreq = sub.frequency || 'weekly'
-      const subLang = sub.language || 'en'
-      const freqMatch = freqList.some(f => subscriberFrequenciesFor(f as 'daily' | 'weekly').includes(subFreq as 'weekly' | 'daily' | 'both'))
-      const langMatch = langList.includes(subLang)
-      return freqMatch && langMatch
-    })
-
-    if (targets.length === 0) {
-      return NextResponse.json({ error: 'No matching subscribers' }, { status: 400 })
-    }
-
-    const bodyHtml = markdownToHtml(bodyMarkdown)
-    const slug = slugify(subject)
-    const language: 'en' | 'zh' = langList.length === 1 && langList[0] === 'zh' ? 'zh' : 'en'
-    const emailSecret = process.env.EMAIL_TOKEN_SECRET || process.env.DASHBOARD_PASSWORD || ''
-
-    const recipients = targets.map(sub => {
-      const token = signEmailToken(sub.email, emailSecret)
-      const unsubscribeUrl = `${baseUrl}/api/unsubscribe?email=${encodeURIComponent(sub.email)}&token=${token}`
-      const preferencesUrl = `${baseUrl}/preferences?email=${encodeURIComponent(sub.email)}&token=${token}`
-      return {
-        email: sub.email,
-        unsubscribeUrl,
-        html: buildEmailHtml({ newsletterName, subject, issueDate: getIssueDate(), language, bodyHtml, unsubscribeUrl, preferencesUrl, readOnlineUrl: `${baseUrl}/issues/${slug}`, siteUrl: baseUrl, previewText: previewText || undefined }),
-      }
-    })
-
-    const batchResults = await sendBatch({ recipients, subject, fromName, fromEmail })
-    const errorCount = batchResults.reduce((n, r) => n + (r.error ? 1 : 0), 0)
-
-    await db.insert(sentEmails).values({
-      subject,
-      previewText,
-      bodyHtml,
-      bodyMarkdown,
-      slug,
-      recipientCount: targets.length,
-      status: errorCount === 0 ? 'sent' : 'partial',
-    })
-
-    return NextResponse.json({
-      success: true,
-      sent: targets.length - errorCount,
-      errors: errorCount,
-    })
-  } catch {
-    return NextResponse.json({ error: 'Send failed' }, { status: 500 })
+    const report = await deliverIssue(id, s, { deadline })
+    if (!report) return NextResponse.json({ error: 'This issue is being sent right now. Give it a minute.' }, { status: 409 })
+    await logRun({ job: 'send', issueDate: date, status: report.missed + report.unknown ? 'error' : 'ok', message: `Sent "${subject}" from Compose: ${report.sent} readers have it${report.missed ? `; ${report.missed} not reached` : ''}`, detail: report.errors.length ? report.errors : undefined })
+    if (report.sent === 0) return NextResponse.json({ error: `Nothing was sent. ${report.errors[0] ?? ''}`.trim(), ...report }, { status: 502 })
+    revalidateSite()
+    return NextResponse.json({ success: true, ...report, sent: report.sent, errors: report.missed + report.unknown, messages: report.errors })
+  } catch (err) {
+    console.error('[send] failed:', errorMessage(err))
+    return NextResponse.json({ error: err instanceof MissingSecretError ? err.message : 'Send failed' }, { status: 500 })
   }
 }

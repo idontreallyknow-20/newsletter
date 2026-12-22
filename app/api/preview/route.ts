@@ -10,6 +10,8 @@ import { buildEmailHtml } from '@/lib/email-template'
 import { markdownToHtml } from '@/lib/markdown'
 import { listQueuedDates, queuedFromGitHub } from '@/lib/queue'
 import { sendOwnerPreview } from '@/lib/preview'
+import { settingsWarnings } from '@/lib/settings'
+import { tooLong } from '@/lib/send-issue'
 import { getIssueDate, evaluateSend, SEND_REASON_TEXT } from '@/lib/schedule'
 
 export interface PreviewItem {
@@ -24,6 +26,8 @@ export interface PreviewItem {
   sent: boolean
   /** Why the 7 AM job would not send this today, if it would not. */
   blocker: string | null
+  /** Size in KB when an edition is too long for Gmail, which would hide the unsubscribe link. */
+  tooLongKb: number | null
   html: string
   zhHtml: string | null
 }
@@ -33,7 +37,7 @@ export async function GET() {
   try {
     await ensureSchema()
     const s = await loadSettings()
-    const { newsletterName, baseUrl } = senderFrom(s)
+    const { newsletterName, baseUrl, mailingAddress, replyTo } = senderFrom(s)
     const today = getIssueDate()
 
     const [rows, sent, ghDates] = await Promise.all([
@@ -51,12 +55,13 @@ export async function GET() {
     }
 
     const render = (subject: string, bodyMarkdown: string, issueDate: string, language: 'en' | 'zh', previewText?: string | null) =>
-      buildEmailHtml({ newsletterName, subject, issueDate, language, bodyHtml: markdownToHtml(bodyMarkdown), unsubscribeUrl: `${baseUrl}/preferences`, preferencesUrl: `${baseUrl}/preferences`, siteUrl: baseUrl, previewText: previewText || undefined })
+      buildEmailHtml({ newsletterName, subject, issueDate, language, bodyHtml: markdownToHtml(bodyMarkdown, baseUrl), mailingAddress, replies: !!replyTo, unsubscribeUrl: `${baseUrl}/unsubscribe`, preferencesUrl: `${baseUrl}/preferences`, siteUrl: baseUrl, previewText: previewText || undefined })
 
+    const size = (html: string) => ({ html, tooLongKb: tooLong(html) })
     const items: PreviewItem[] = []
     for (const [issueDate, { en, zh }] of Array.from(byDate.entries())) {
       if (!en?.bodyMarkdown) {
-        if (en?.skippedAt) items.push({ issueDate, source: 'database', subject: '(skipped, no draft)', previewText: '', words: 0, hasZh: false, previewSentAt: null, skipped: true, sent: false, blocker: SEND_REASON_TEXT.skipped, html: '', zhHtml: null })
+        if (en?.skippedAt) items.push({ issueDate, source: 'database', subject: '(skipped, no draft)', previewText: '', words: 0, hasZh: false, previewSentAt: null, skipped: true, sent: false, blocker: SEND_REASON_TEXT.skipped, tooLongKb: null, html: '', zhHtml: null })
         continue
       }
       const decision = evaluateSend({ settings: s, issueDate, draft: en, alreadySent: sentDates.has(issueDate) })
@@ -67,7 +72,7 @@ export async function GET() {
         previewSentAt: en.previewSentAt ? en.previewSentAt.toISOString() : null,
         skipped: !!en.skippedAt, sent: sentDates.has(issueDate),
         blocker: decision.ok ? null : SEND_REASON_TEXT[decision.reason],
-        html: render(en.subject || newsletterName, en.bodyMarkdown, issueDate, 'en', en.previewText),
+        ...size(render(en.subject || newsletterName, en.bodyMarkdown, issueDate, 'en', en.previewText)),
         zhHtml: zh?.bodyMarkdown ? render(zh.subject || en.subject || newsletterName, zh.bodyMarkdown, issueDate, 'zh', zh.previewText) : null,
       })
     }
@@ -81,13 +86,13 @@ export async function GET() {
         issueDate: d, source: 'github', subject: en.subject, previewText: en.previewText,
         words: en.bodyMarkdown.split(/\s+/).length, hasZh: !!zh, previewSentAt: null, skipped: false, sent: false,
         blocker: 'Committed on GitHub but not imported yet. Import it to send the preview.',
-        html: render(en.subject, en.bodyMarkdown, d, 'en', en.previewText),
+        ...size(render(en.subject, en.bodyMarkdown, d, 'en', en.previewText)),
         zhHtml: zh ? render(zh.subject, zh.bodyMarkdown, d, 'zh', zh.previewText) : null,
       })
     }
 
     items.sort((a, b) => a.issueDate.localeCompare(b.issueDate))
-    return NextResponse.json({ today, items, ownerEmail: senderFrom(s).ownerEmail })
+    return NextResponse.json({ today, items, ownerEmail: senderFrom(s).ownerEmail, warnings: settingsWarnings(s) })
   } catch (err) {
     return NextResponse.json({ error: errorMessage(err) }, { status: 500 })
   }

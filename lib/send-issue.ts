@@ -1,0 +1,267 @@
+// Sending one issue to everyone who should get it, once each.
+//
+// The rules, and what keeps them:
+//  - Every reader has one row in `deliveries` before the first request goes out.
+//    The unique index on (issue, email) is why nobody can be queued twice.
+//  - A row is marked 'sending' with its batch key before the request leaves. If
+//    the server dies there, the next run repeats that exact request with the
+//    same key, and Resend answers without mailing anyone again.
+//  - A request whose answer never came is "unknown", not "failed". It is only
+//    ever repeated with its own key, and never after the key has expired.
+//  - Readers who left, bounced or complained are dropped right before each batch.
+//  - lock_until lets only one run work on an issue at a time.
+import { createHash } from 'crypto'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { db } from '@/lib/db'
+import { deliveries, sentEmails, type Delivery, type SentEmail } from '@/lib/schema'
+import { buildEmailHtml, buildEmailText, emailBytes, MAX_EMAIL_BYTES, type EmailLanguage } from '@/lib/email-template'
+import { sendBatch, type OutgoingEmail } from '@/lib/email'
+import { markdownToHtml } from '@/lib/markdown'
+import { markdownToText } from '@/lib/email-text'
+import { readerLinks } from '@/lib/links'
+import { signingSecret } from '@/lib/secret'
+import { mailSender, senderFrom } from '@/lib/cron'
+import { slugify, uniqueSlug } from '@/lib/slug'
+import { oneLine } from '@/lib/settings'
+
+const BATCH = 100
+/** Longer than any function can run, so a lock never outlives its owner by much and never expires under it. */
+const LOCK_MS = 90_000
+/** Resend keeps idempotency keys for 24 hours. Past this, repeating an unknown batch could mail people twice. */
+const KEY_LIFE_MS = 23 * 3_600_000
+
+type Settings = Record<string, string>
+
+export interface Edition { subject: string; previewText?: string | null; bodyMarkdown: string }
+
+export interface NewIssue {
+  /** Set for the scheduled daily issue: one per day. */
+  issueDate?: string
+  /** Set for a send from Compose: the same send twice is one send. */
+  sendKey?: string
+  /** Toronto date, for the slug when the subject is taken. */
+  date: string
+  en: Edition
+  zh?: Edition | null
+  frequencies: string[]
+  languages: string[]
+}
+
+export interface Report {
+  id: number
+  status: 'sent' | 'partial' | 'failed'
+  /** Readers who have it, over all runs. */
+  sent: number
+  /** Readers this run mailed. */
+  sentNow: number
+  /** Refused or not reached yet. A retry goes to exactly these. */
+  missed: number
+  /** We never heard back and the key is too old to repeat safely. They may have it. */
+  unknown: number
+  /** Left the list before their turn. */
+  skipped: number
+  errors: string[]
+}
+
+/** Is there an edition too long for Gmail? Returns the size in KB, or null when it is fine. */
+export function tooLong(html: string): number | null {
+  const bytes = emailBytes(html)
+  return bytes > MAX_EMAIL_BYTES ? Math.round(bytes / 1000) : null
+}
+
+export function sendKeyFor(parts: { date: string; subject: string; body: string; frequencies: string[]; languages: string[] }): string {
+  return createHash('sha256').update(JSON.stringify([parts.date, parts.subject, parts.body, [...parts.frequencies].sort(), [...parts.languages].sort()])).digest('hex')
+}
+
+/**
+ * Record the issue and its whole audience in one statement, so there is never
+ * an issue without its readers. Returns null when this day or this send already
+ * exists. Someone who already has the same text in the last week is left out.
+ */
+export async function createIssue(issue: NewIssue): Promise<{ id: number; readers: number } | null> {
+  const { en, zh } = issue
+  const subject = oneLine(en.subject, 250)
+  const slug = await uniqueSlug(subject, issue.date)
+  const now = new Date().toISOString(), weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString()
+  const list = (values: string[]) => sql.join(values.map(v => sql`${v}`), sql`, `)
+  const { rows } = await db.execute(sql`
+    WITH issue AS (
+      INSERT INTO sent_emails (subject, preview_text, body_html, body_markdown, subject_zh, preview_text_zh, body_markdown_zh, slug, issue_date, send_key, recipient_count, status, sent_at)
+      VALUES (${subject}, ${en.previewText ?? null}, ${markdownToHtml(en.bodyMarkdown)}, ${en.bodyMarkdown},
+        ${zh ? oneLine(zh.subject, 250) : null}, ${zh?.previewText ?? null}, ${zh?.bodyMarkdown ?? null},
+        ${slug}, ${issue.issueDate ?? null}, ${issue.sendKey ?? null}, 0, 'sending', ${now}::timestamp)
+      ON CONFLICT DO NOTHING
+      RETURNING id
+    ), readers AS (
+      INSERT INTO deliveries (sent_email_id, issue_date, subscriber_id, email, language, created_at, updated_at)
+      SELECT issue.id, ${issue.issueDate ?? null}, s.id, s.email, s.language, ${now}::timestamp, ${now}::timestamp
+      FROM issue CROSS JOIN subscribers s
+      WHERE s.status = 'active' AND s.frequency IN (${list(issue.frequencies)}) AND s.language IN (${list(issue.languages)})
+        AND NOT EXISTS (
+          SELECT 1 FROM deliveries d JOIN sent_emails e ON e.id = d.sent_email_id
+          WHERE d.email = s.email AND d.status IN ('sent', 'sending') AND e.sent_at > ${weekAgo}::timestamp
+            AND (e.body_markdown = ${en.bodyMarkdown} OR (s.language = 'zh' AND ${zh?.bodyMarkdown ?? null}::text IN (e.body_markdown, e.body_markdown_zh))))
+      ORDER BY s.id
+      ON CONFLICT DO NOTHING
+      RETURNING id
+    )
+    SELECT issue.id, (SELECT count(*)::int FROM readers) AS readers FROM issue`)
+  const row = rows[0] as { id: number; readers: number } | undefined
+  return row ? { id: Number(row.id), readers: Number(row.readers) } : null
+}
+
+export async function findIssue(by: { id?: number; issueDate?: string; sendKey?: string }): Promise<SentEmail | null> {
+  const where = by.id !== undefined ? eq(sentEmails.id, by.id) : by.issueDate ? eq(sentEmails.issueDate, by.issueDate) : by.sendKey ? eq(sentEmails.sendKey, by.sendKey) : null
+  if (!where) return null
+  const [row] = await db.select().from(sentEmails).where(where).limit(1)
+  return row ?? null
+}
+
+/** The email for each language, ready for one reader's links. Same input, same bytes: a repeated request must match. */
+export function issueComposer(s: Settings, issue: Pick<SentEmail, 'subject' | 'previewText' | 'bodyMarkdown' | 'subjectZh' | 'previewTextZh' | 'bodyMarkdownZh' | 'slug' | 'issueDate' | 'sentAt'>) {
+  const { newsletterName, baseUrl, mailingAddress, replyTo } = senderFrom(s)
+  const cache = new Map<string, { edition: Edition; html: string; text: string; own: boolean }>()
+  const edition = (language: EmailLanguage) => {
+    const hit = cache.get(language)
+    if (hit) return hit
+    const own = language === 'en' || !!issue.bodyMarkdownZh
+    const e: Edition = language === 'zh' && issue.bodyMarkdownZh
+      ? { subject: issue.subjectZh || issue.subject, previewText: issue.previewTextZh, bodyMarkdown: issue.bodyMarkdownZh }
+      : { subject: issue.subject, previewText: issue.previewText, bodyMarkdown: issue.bodyMarkdown ?? '' }
+    const made = { edition: e, html: markdownToHtml(e.bodyMarkdown, baseUrl), text: markdownToText(e.bodyMarkdown, baseUrl), own }
+    cache.set(language, made)
+    return made
+  }
+  return (reader: { email: string; language: string }): OutgoingEmail => {
+    const language: EmailLanguage = reader.language === 'zh' ? 'zh' : 'en'
+    const { edition: e, html, text, own } = edition(language)
+    const links = readerLinks(reader.email, baseUrl)
+    const slug = issue.slug || slugify(issue.subject)
+    const shared = {
+      newsletterName, language, subject: e.subject, previewText: e.previewText || undefined, siteUrl: baseUrl, mailingAddress, replies: !!replyTo,
+      issueDate: issue.issueDate ?? torontoDate(issue.sentAt),
+      readOnlineUrl: slug ? `${baseUrl}${language === 'zh' && own ? '/zh' : ''}/issues/${slug}` : undefined,
+      notice: own ? undefined : '这一期没有中文版，下面是英文原文。',
+      unsubscribeUrl: links.unsubscribe, preferencesUrl: links.preferences,
+    }
+    return {
+      to: reader.email, subject: e.subject, unsubscribeUrl: links.oneClick,
+      html: buildEmailHtml({ ...shared, bodyHtml: html }),
+      text: buildEmailText({ ...shared, bodyText: text }),
+    }
+  }
+}
+
+const torontoDate = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+
+const stillActive = sql`EXISTS (SELECT 1 FROM subscribers s WHERE s.email = ${deliveries.email} AND s.status = 'active')`
+const set = (ids: number[], values: Partial<typeof deliveries.$inferInsert>) =>
+  ids.length ? db.update(deliveries).set({ ...values, updatedAt: new Date() }).where(inArray(deliveries.id, ids)) : Promise.resolve()
+
+/**
+ * Mail everyone on this issue who has not got it. Safe to call again at any
+ * time. Returns null when another run is working on it.
+ */
+export async function deliverIssue(id: number, s: Settings, opts: { deadline: number; includeRefused?: boolean }): Promise<Report | null> {
+  signingSecret() // throws here, before anyone is mailed, rather than halfway
+  const sender = mailSender(s)
+  const [issue] = await db.update(sentEmails).set({ lockUntil: new Date(Date.now() + LOCK_MS) })
+    .where(and(eq(sentEmails.id, id), sql`(${sentEmails.lockUntil} IS NULL OR ${sentEmails.lockUntil} < ${new Date().toISOString()}::timestamp)`))
+    .returning()
+  if (!issue) return null
+
+  const errors = new Set<string>()
+  let sentNow = 0
+  try {
+    if (issue.status !== 'sending' && !(await hasRecord(id))) {
+      // Sent before readers were tracked one by one. There is no way to know who missed it, so touch nothing.
+      return { id, status: issue.status === 'sent' ? 'sent' : issue.status === 'partial' ? 'partial' : 'failed', sent: issue.recipientCount ?? 0, sentNow: 0, missed: 0, unknown: 0, skipped: 0, errors: [] }
+    }
+    const compose = issueComposer(s, issue)
+    const open = await db.select().from(deliveries)
+      .where(and(eq(deliveries.sentEmailId, id), inArray(deliveries.status, ['queued', 'sending', 'failed']))).orderBy(asc(deliveries.id))
+
+    // Batches whose answer we never got come first, each with its own old key.
+    const waiting = new Map<string, Delivery[]>()
+    for (const d of open) if (d.batchKey && d.retryable) waiting.set(d.batchKey, [...(waiting.get(d.batchKey) ?? []), d])
+    const fresh = open.filter(d => !d.batchKey && (d.status === 'queued' || d.retryable || opts.includeRefused))
+    const work: { key: string | null; rows: Delivery[] }[] = Array.from(waiting, ([key, rows]) => ({ key, rows }))
+    for (let i = 0; i < fresh.length; i += BATCH) work.push({ key: null, rows: fresh.slice(i, i + BATCH) })
+
+    let stopped = false
+    for (const job of work) {
+      if (stopped || Date.now() + 5_000 > opts.deadline) break
+      if (job.key && Date.now() - (job.rows[0].batchAt?.getTime() ?? 0) > KEY_LIFE_MS) {
+        await set(job.rows.map(r => r.id), { status: 'failed', retryable: false, error: 'No answer from the provider at the time, and too late to ask again safely. This reader may have the issue.' })
+        continue
+      }
+
+      // Anyone who left since the list was made, even a second ago, is out.
+      const ids = job.rows.map(r => r.id)
+      const active = new Set((await db.select({ id: deliveries.id }).from(deliveries).where(and(inArray(deliveries.id, ids), stillActive))).map(r => r.id))
+      const go = job.rows.filter(r => active.has(r.id)), left = job.rows.filter(r => !active.has(r.id))
+      if (!job.key) await set(left.map(r => r.id), { status: 'skipped', error: 'No longer on the list' })
+      if (go.length === 0) {
+        if (job.key) await set(left.map(r => r.id), { status: 'skipped', batchKey: null, error: 'No longer on the list' })
+        continue
+      }
+
+      const key = job.key ?? `issue-${id}-${go[0].id}-${go[0].attempts + 1}`
+      await db.update(deliveries).set({ status: 'sending', batchKey: key, ...(job.key ? {} : { batchAt: new Date() }), attempts: sql`${deliveries.attempts} + 1`, error: null, updatedAt: new Date() })
+        .where(inArray(deliveries.id, go.map(r => r.id)))
+      const res = await sendBatch(go.map(compose), sender, key, opts.deadline)
+
+      if (res.ok) {
+        const okRows = go.filter((_, i) => !res.refused.has(i))
+        sentNow += okRows.length
+        // One statement for the whole batch: 100 round trips would eat the time limit.
+        if (okRows.length) {
+          await db.execute(sql`UPDATE deliveries SET status = 'sent', batch_key = NULL, error = NULL, updated_at = ${new Date().toISOString()}::timestamp, provider_id = v.pid
+            FROM (VALUES ${sql.join(go.flatMap((r, i) => res.refused.has(i) ? [] : [sql`(${r.id}::int, ${res.ids[i]}::text)`]), sql`, `)}) AS v(id, pid) WHERE deliveries.id = v.id`)
+        }
+        for (const [i, message] of Array.from(res.refused)) {
+          errors.add(message)
+          await set([go[i].id], { status: 'failed', batchKey: null, retryable: false, error: oneLine(message, 300) })
+        }
+        if (job.key) await set(left.map(r => r.id), { status: 'skipped', batchKey: null, error: 'No longer on the list' })
+        continue
+      }
+      if (res.kind === 'accepted') {
+        // Resend already holds this key with other contents, so the first try did go out, to everyone in it.
+        sentNow += job.rows.length
+        await set(ids, { status: 'sent', batchKey: null, error: null })
+        continue
+      }
+      errors.add(res.message)
+      const known = res.kind !== 'unknown'
+      await set(go.map(r => r.id), { status: 'failed', error: oneLine(res.message, 300), retryable: res.kind !== 'rejected', ...(known ? { batchKey: null } : {}) })
+      if (res.kind === 'stop') stopped = true
+    }
+  } finally {
+    await db.update(sentEmails).set({ lockUntil: null }).where(eq(sentEmails.id, id))
+  }
+  return summarise(id, { sentNow, errors: Array.from(errors) })
+}
+
+/** False for issues from before `deliveries` existed. */
+export async function hasRecord(id: number): Promise<boolean> {
+  return (await db.select({ id: deliveries.id }).from(deliveries).where(eq(deliveries.sentEmailId, id)).limit(1)).length > 0
+}
+
+/** Count what the rows say and store it on the issue. */
+export async function summarise(id: number, run: { sentNow: number; errors: string[] }): Promise<Report> {
+  const n = await deliveryCounts(id)
+  const missed = n.queued + n.sending + n.failed
+  const status = missed + n.unknown === 0 ? 'sent' : n.sent > 0 ? 'partial' : 'failed'
+  await db.update(sentEmails).set({ status, recipientCount: n.sent }).where(eq(sentEmails.id, id))
+  return { id, status, sent: n.sent, sentNow: run.sentNow, missed, unknown: n.unknown, skipped: n.skipped, errors: run.errors }
+}
+
+export async function deliveryCounts(id: number) {
+  const { rows } = await db.execute(sql`
+    SELECT CASE WHEN status = 'failed' AND NOT retryable AND batch_key IS NOT NULL THEN 'unknown' ELSE status END AS status, count(*)::int AS n
+    FROM deliveries WHERE sent_email_id = ${id} GROUP BY 1`)
+  const n = { queued: 0, sending: 0, sent: 0, failed: 0, skipped: 0, unknown: 0 }
+  for (const r of rows as { status: keyof typeof n; n: number }[]) n[r.status] = Number(r.n)
+  return n
+}

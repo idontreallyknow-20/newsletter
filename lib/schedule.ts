@@ -1,9 +1,10 @@
 // Everything about "when does the issue go out" lives here.
 //
 // The model: each calendar day in Toronto is one "issue date" (YYYY-MM-DD).
-// Cron jobs do not check the clock. They ask "has today's step been done yet?"
-// and the database answers. That makes the schedule immune to Vercel's
-// imprecise Hobby cron timing and safe to trigger twice.
+// Cron jobs ask "has today's step been done yet?" and the database answers.
+// That makes the schedule immune to Vercel's imprecise Hobby cron timing and
+// safe to trigger twice. The send also waits for 7:00 AM in Toronto, summer
+// and winter, and gives up at noon.
 
 export const NEWSLETTER_TZ = 'America/Toronto'
 
@@ -74,6 +75,8 @@ export type SendBlockReason =
   | 'no_preview'
   | 'skipped'
   | 'already_sent'
+  | 'too_early'
+  | 'too_late'
 
 export type SendDecision = { ok: true } | { ok: false; reason: SendBlockReason }
 
@@ -114,6 +117,32 @@ export const SEND_REASON_TEXT: Record<SendBlockReason, string> = {
   no_preview: 'The preview copy never reached you, so the send was held.',
   skipped: "You skipped today's issue.",
   already_sent: "Today's issue already went out.",
+  too_early: 'Before 7:00 AM in Toronto. The next run sends it.',
+  too_late: 'Past noon in Toronto, so today\'s issue was held rather than sent late.',
+}
+
+/** The send window in Toronto: from 7:00 up to, but not including, noon. */
+export const SEND_FROM_HOUR = 7
+export const SEND_UNTIL_HOUR = 12
+
+export function torontoHour(now: Date = new Date()): number {
+  return Number(new Intl.DateTimeFormat('en-CA', { timeZone: NEWSLETTER_TZ, hour: '2-digit', hourCycle: 'h23' }).format(now))
+}
+
+/**
+ * Vercel's clock is UTC, so one fixed time is 7:00 in summer and 6:00 in
+ * winter. The job runs at 11:00, 12:00 and 13:00 UTC instead, and this decides
+ * which run counts. The later ones also pick up whatever an earlier one missed.
+ */
+export function sendWindow(now: Date = new Date()): 'open' | 'too_early' | 'too_late' {
+  const hour = torontoHour(now)
+  return hour < SEND_FROM_HOUR ? 'too_early' : hour >= SEND_UNTIL_HOUR ? 'too_late' : 'open'
+}
+
+/** The day before a YYYY-MM-DD date. */
+export function dayBefore(issueDate: string): string {
+  const [y, m, d] = issueDate.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d - 1, 12)).toISOString().slice(0, 10)
 }
 
 /** Human label for the next scheduled send, e.g. "Tomorrow, about 7:00 AM Toronto". */
@@ -130,8 +159,7 @@ export function nextSendLabel(settings: ScheduleSettings, now: Date = new Date()
     if (!isSendDay(f, iso, weeklyDay(settings))) continue
     // Today's slot counts only if it's still before ~7 AM Toronto.
     if (i === 0) {
-      const hour = Number(new Intl.DateTimeFormat('en-CA', { timeZone: NEWSLETTER_TZ, hour: '2-digit', hour12: false }).format(now))
-      if (hour >= 7) continue
+      if (torontoHour(now) >= SEND_FROM_HOUR) continue
       return 'Today, about 7:00 AM Toronto'
     }
     if (i === 1) return 'Tomorrow, about 7:00 AM Toronto'
