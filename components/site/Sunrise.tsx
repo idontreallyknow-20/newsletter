@@ -14,8 +14,10 @@ function clockParts(m: number) { const h = Math.floor(m / 60); return `${h % 12 
  * The top of the front page. It is a finished page without this file: this only
  * takes the picture away, prints a live one, and ties the clock and the street to
  * the scroll. Anyone who asked for less motion, or whose window or machine can't
- * carry the scroll, gets one print of 7:00 made for their window, and a button. The paper thrown at 7:00 lands under the latest headline, and opens
- * into the page below as that page comes up.
+ * carry the scroll, gets one print of 7:00 made for their window, and a button.
+ * A window that grows, or a phone turned back upright, gets the live one again.
+ * The paper thrown at 7:00 lands under the latest headline, and opens into the
+ * page below as that page comes up.
  */
 export default function Sunrise({ moments, sunrise, children }: { moments: Moment[]; sunrise: number; children: ReactNode }) {
   const root = useRef<HTMLElement>(null)
@@ -25,17 +27,27 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
     if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) { el.dataset.still = ''; return }
     let stop = () => {}, gone = false
+    // Where the reader is: 0 to 1 through the morning, 1 to 2 while the stage leaves the screen, 2 once it has left.
+    // Past it, the words a third of the way down the window are the place, because the page below is set again at every width.
+    let place = 0, seated = false, line: { on: Element; at: number } | null = null, turning = 0, wide = window.innerWidth
+    const front = document.querySelector<HTMLElement>('.front')
+    const mark = () => { const y = window.innerHeight / 3, on = document.elementFromPoint(window.innerWidth / 2, y), box = on?.getBoundingClientRect(); line = on && box ? { on, at: (y - box.top) / (box.height || 1) } : null }
+    // From the moment a phone turns, the scroll is where the browser left it and not where the reader was.
+    const turn = () => { if (window.innerWidth !== wide) { wide = window.innerWidth; turning = performance.now() + 500 } }
 
-    const begin = (held: boolean, asked = false) => import('./halftone').then(({ printSky }) => {
+    // `small`: the window can't carry the live one, so a bigger window is worth another look.
+    const swap = (held: boolean, asked = false, small = false) => { stop(); begin(held, asked, small) }
+    const begin = (held: boolean, asked = false, small = false): Promise<void> => import('./halftone').then(({ printSky }) => {
       if (gone) return
       const canvas = el.querySelector('canvas')!
       const forced = new URLSearchParams(window.location.search).get('sky') === 'on' // for testing on a machine without a graphics card
       const sky = printSky(canvas, forced || held)
       if (!sky) { el.dataset.still = ''; return }
+      if (!seated && el.getBoundingClientRect().bottom <= 0) { place = 2; mark(); seated = true } // came back to a page already scrolled past this
       el.toggleAttribute('data-live', !held); el.toggleAttribute('data-still', held); el.toggleAttribute('data-held', held)
       const find = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!
       const stage = find('.sun-stage'), dot = find('.mark-day .dot'), ground = find('.sun-ground'), words = find('.sun-words'), clock = find('.sun-clock b'), half = find('.sun-clock i'), says = find('.sun-says'), skip = find('.sun-skip'), cast = find<HTMLCanvasElement>('.sun-cast')
-      const front = document.querySelector<HTMLElement>('.front'), page = front?.querySelector<HTMLElement>('.front-in'), folds = front?.querySelectorAll<HTMLElement>('.front-fold')
+      const page = front?.querySelector<HTMLElement>('.front-in'), folds = front?.querySelectorAll<HTMLElement>('.front-fold')
       let crew: { draw(s: Shot, dpr: number): void } | undefined, beat = 0, t = 0, top = 0, k = 1, rest: Rest = { x: 0, y: 0, w: 0, h: 0 }, crease = 0, folded = '', slid = 0
       const caption = says.textContent // what the still picture shows
       const flips = [...el.querySelectorAll<HTMLElement>('[data-flip]')]
@@ -44,13 +56,33 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       let want = 0, p = -1, frame = 0, spoke = -1
       let intro = performance.now(), lens = 0, lensTo = 0, px = 0, py = 0
       const day = dawn(moments[0].at, sunrise)
-      const instead = () => { stop(); if (!gone) begin(true) } // the print, when the live one can't run here
+      const instead = (small: boolean) => swap(true, false, small && !reduce.matches) // the print, when the live one can't run here
+
+      // The opening is several screens tall when it is live and one when it isn't. Whoever is in it stays at the same moment, and whoever is past it stays on the same line.
+      let tall = 0
+      const keep = () => {
+        const y = -el.getBoundingClientRect().top, run = held ? 0 : span
+        if (el.offsetHeight !== tall || performance.now() < turning) return
+        place = y > run + 1 ? Math.min(2, 1 + (y - run) / stage.offsetHeight) : held ? (place > 1 ? 0 : place) : clamp(y / run)
+        if (place === 2) mark(); else line = null
+      }
+      const seat = () => {
+        tall = el.offsetHeight; turning = 0
+        // What was there may not be printed at this width. What holds it is.
+        while (line && !line.on.getClientRects().length) line = line.on.parentElement && { on: line.on.parentElement, at: line.at }
+        const box = (line?.on ?? el).getBoundingClientRect(), run = held ? 0 : span
+        const by = line ? box.top + line.at * box.height - window.innerHeight / 3 : place < 2 ? box.top + Math.min(place, 1) * run + Math.max(0, place - 1) * stage.offsetHeight : 0
+        if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior: 'instant' })
+      }
+      const settle = () => { if (seated && !asked) seat(); seated = true; tall = el.offsetHeight; keep() }
+      const spare = () => stage.getBoundingClientRect().bottom - words.getBoundingClientRect().bottom - ground.offsetHeight
+      const fits = () => spare() >= 24 && el.offsetHeight - stage.offsetHeight >= 200
 
       const measure = () => {
         const s = stage.getBoundingClientRect(), d = dot.getBoundingClientRect()
-        const g = ground.offsetHeight, end = words.getBoundingClientRect().bottom, free = Math.max(held ? 24 : 0, s.bottom - end - g)
+        const g = ground.offsetHeight, end = words.getBoundingClientRect().bottom, free = Math.max(held ? 24 : 0, spare())
         // The words don't fit on one screen: this reader gets the finished page, which grows with them.
-        if (!held && (free < 24 || el.offsetHeight - s.height < 200)) return false
+        if (!held && !fits()) return false
         // Where the form sits under the headline, the sun waits below it, over lower roofs.
         const stacked = s.width < 641, r = Math.max(48, stacked ? free * 0.6 : free - 12)
         low = stacked ? (end - s.top + free * 0.45) / s.height : 0
@@ -139,7 +171,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         slowFrames = !forced && took > 40 && took < 1000 ? slowFrames + 1 : 0
         if (slowFrames >= 8) {
           slowFrames = 0
-          if (sky.ease()) { sky.size(W, H, R, G, still); measure() } else if (p < 0.02) { instead(); return }
+          if (sky.ease()) { sky.size(W, H, R, G, still); measure() } else if (p < 0.02) { instead(false); return }
         }
         const gap = want - p, lgap = lensTo - lens
         p = Math.abs(gap) < 0.0004 ? want : p + gap * 0.16
@@ -151,10 +183,10 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       const scroll = () => {
         const y = -el.getBoundingClientRect().top
         want = clamp(y / span)
-        unfold()
+        keep(); unfold()
         if (p !== want || y < span + 2) ask()
       }
-      const resize = () => { if (!measure()) { instead(); return } scroll(); ask() }
+      const resize = () => { const w = W; if (!measure()) { instead(true); return } if (W !== w || el.offsetHeight !== tall) seat(); scroll(); ask() }
       const move = (e: PointerEvent) => {
         if (e.pointerType !== 'mouse') return
         const r = stage.getBoundingClientRect()
@@ -175,13 +207,29 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         }
         hold()
         import('./carrier').then(({ company }) => { if (gone || !('held' in el.dataset)) return; crew = company(cast); hold() })
-        const seen = new ResizeObserver(hold), dark = (e: Event) => { e.preventDefault(); stop(); el.dataset.still = '' }
+        const seen = new ResizeObserver(() => { hold(); tall = el.offsetHeight }), dark = (e: Event) => { e.preventDefault(); stop(); el.dataset.still = '' }
         seen.observe(stage); document.fonts?.ready.then(() => !gone && 'held' in el.dataset && hold())
         canvas.addEventListener('webglcontextlost', dark)
-        stop = () => { seen.disconnect(); canvas.removeEventListener('webglcontextlost', dark); cast.width = cast.height = 0; delete el.dataset.held }
+        // Tried on for size without being drawn, and only once the window has stopped moving, so it never flickers between the two.
+        let settled = 0
+        const again = () => {
+          clearTimeout(settled)
+          settled = window.setTimeout(() => {
+            if (reduce.matches) return
+            delete el.dataset.held; delete el.dataset.still; el.dataset.live = ''
+            const ok = fits()
+            delete el.dataset.live; el.dataset.held = el.dataset.still = ''
+            if (ok) swap(false)
+          }, 200)
+        }
+        if (small) window.addEventListener('resize', again)
+        settle()
+        window.addEventListener('scroll', keep, { passive: true })
+        stop = () => { clearTimeout(settled); window.removeEventListener('resize', again); window.removeEventListener('scroll', keep); seen.disconnect(); canvas.removeEventListener('webglcontextlost', dark); cast.width = cast.height = 0; delete el.dataset.held }
         return
       }
-      if (!measure()) { delete el.dataset.live; begin(true); return }
+      if (!measure()) { delete el.dataset.live; begin(true, false, !reduce.matches); return }
+      settle()
       // The button plays the whole morning by itself, until the reader takes over.
       let playing = 0
       const leave = () => cancelAnimationFrame(playing), hands = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
@@ -198,7 +246,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       import('./carrier').then(({ company }) => { if (gone || !('live' in el.dataset)) return; crew = company(cast); perform() })
       // Smoke, a tail, somebody typing: eight pictures a second, and only while they can be seen.
       beat = window.setInterval(() => { if (crew && !document.hidden && !frame && -el.getBoundingClientRect().top < span + H * 0.8) { t += 0.125; perform() } }, 125)
-      const seen = new ResizeObserver(resize); seen.observe(stage)
+      const seen = new ResizeObserver(resize); seen.observe(stage); seen.observe(el) // the stage has a least height, so a window dragged short may change only the section
       document.fonts?.ready.then(() => !gone && resize())
       window.addEventListener('scroll', scroll, { passive: true })
       document.addEventListener('visibilitychange', ask)
@@ -218,12 +266,13 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       stop = () => { canvas.removeEventListener('webglcontextlost', lost); stopAll(); delete el.dataset.live; el.dataset.still = '' }
     }).catch(() => { el.dataset.still = '' })
     begin(reduce.matches)
+    window.addEventListener('resize', turn)
 
-    const play = () => { stop(); begin(false, true) }, button = el.querySelector('.sun-play')
-    const change = () => { stop(); begin(reduce.matches) }
+    const play = () => swap(false, true), button = el.querySelector('.sun-play')
+    const change = () => swap(reduce.matches)
     button?.addEventListener('click', play)
     reduce.addEventListener('change', change)
-    return () => { gone = true; reduce.removeEventListener('change', change); button?.removeEventListener('click', play); stop() }
+    return () => { gone = true; window.removeEventListener('resize', turn); reduce.removeEventListener('change', change); button?.removeEventListener('click', play); stop() }
   }, [moments, sunrise])
 
   return <section ref={root} className="sun" aria-label="Daily Brief">{children}</section>
