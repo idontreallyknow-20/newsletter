@@ -94,15 +94,6 @@ export function reading(b, o = {}) {
   waiting(b, o); paper(b, 19, -39, { turn: -6 }); const k = o.k ?? N; b.line('1,-39 5,-31 11,-33', 4, k === O ? N : k); b.oval(11.4, -33, 2.2, 2.2, k === O ? N : k)
 }
 
-/** On the back, with the paper overhead. Feet to the right. */
-export function lying(b, { k = N, hat = 'toque', scarf = O } = {}) {
-  const c = other(k), leg = k === O ? N : k
-  b.poly([[2, -8], [16, -9], [27, -20], [32, -18], [40, -2], [35, 0], [28, -11], [20, 0], [2, 0]], leg); b.poly([[35, -4], [40, -3], [41, -8], [44, -8], [44, 0], [35, 0]], leg, 0.2)
-  b.soft('-22,0! -23,-8 -16,-12 -2,-12 8,-9! 9,0!', k); b.comb(-14, -11, 4, -9, 6, 2, 6, 0.7, c)
-  b.at(-28, -6, 1, q => head(q, 0, 0, k, hat), { turn: -78 }); if (scarf) b.soft('-22,-12! -18,-13 -17,-6 -18,0 -23,0! -22,-6', scarf)
-  paper(b, -10, -31, { turn: 172 }); b.line('-12,-9 -8,-16 -14,-22', 3.8, k); b.line('-10,-9 -2,-15 -4,-22', 3.8, k)
-}
-
 /** On something steep: both arms up, one knee up. */
 export function climbing(b, { k = N, hat = 'toque', scarf = O, pack = null } = {}) {
   const c = other(k), leg = k === O ? N : k

@@ -10,7 +10,7 @@ import type { Article } from '@/lib/articles'
 import type { DailyIssue } from '@/lib/archive'
 import type { Cover } from '@/lib/covers'
 import Spot from './art/Spot'
-import { pieceOf, places, pulled, type Piece } from './art/place'
+import { pieceOf, places, type Piece } from './art/place'
 import { SPOTS } from './art/spots'
 import Actions from './Actions'
 import Contents from './Contents'
@@ -72,9 +72,9 @@ function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, ch
 }
 
 /** The parts of an issue with its moments between them. */
-function set(parts: (Piece & { say?: string; node: ReactNode })[], cover?: Cover, over?: string) {
-  const scene = cover ?? 'street', at = places(parts, SPOTS[scene]), pull = pulled(parts, [...at.keys()], over)
-  return parts.map((p, i) => <Fragment key={i}>{at.has(i) && <Spot cover={scene} n={at.get(i)!} />}{pull?.at === i && <div className="pull" aria-hidden="true"><Big figure={pull.figure} /></div>}{p.node}</Fragment>)
+function set(parts: (Piece & { node: ReactNode })[], cover?: Cover) {
+  const scene = cover ?? 'street', at = places(parts, SPOTS[scene])
+  return parts.map((p, i) => <Fragment key={i}>{at.has(i) && <Spot cover={scene} n={at.get(i)!} />}{p.node}</Fragment>)
 }
 
 export function Daily({ lang, issue, cover, older, newer, sentAt, bodyHtml }: { lang: Lang; issue: DailyIssue; cover?: Cover; older: Neighbour | null; newer: Neighbour | null; sentAt: Date; bodyHtml: string | null }) {
@@ -88,7 +88,7 @@ export function Daily({ lang, issue, cover, older, newer, sentAt, bodyHtml }: { 
   ]
   return (
     <Frame lang={lang} twin={zh ? `/issues/${issue.slug}` : issue.hasZh ? `/zh/issues/${issue.slug}` : undefined} slug={issue.slug} date={issue.date} kind={i.daily} by={i[byline(issue, lang)]} title={title} mins={minutes(body)} older={older} newer={newer} ld={ld} voice={(zh ? issue.writtenByZh : issue.writtenBy) === 'ai' && speaksAsI(issue.date, body)} cover={cover} figure={n && { value: n.figure, label: n.text, short: n.label }} contents={parts.flatMap((b, k) => (b.heading ? [{ id: `part-${k}`, text: b.heading }] : []))} sources={sourcesIn(body)}>
-      {parts.length ? set(parts.map((b, n) => ({ ...pieceOf(b.html, b.heading !== null), say: b.html.replace(/<[^>]+>/g, ''), node: <div className="block" id={b.heading ? `part-${n}` : undefined} dangerouslySetInnerHTML={{ __html: b.html }} /> })), cover, issueNumber({ ...issue, body })?.figure) : <div dangerouslySetInnerHTML={{ __html: bodyHtml ?? '' }} />}
+      {parts.length ? set(parts.map((b, n) => ({ ...pieceOf(b.html, b.heading !== null), node: <div className="block" id={b.heading ? `part-${n}` : undefined} dangerouslySetInnerHTML={{ __html: b.html }} /> })), cover) : <div dangerouslySetInnerHTML={{ __html: bodyHtml ?? '' }} />}
     </Frame>
   )
 }
@@ -108,9 +108,9 @@ export function Long({ article: a, cover, older, newer }: { article: Article; co
         ...a.sections.flatMap((s, n) => [
           ...(n === mid ? [{ kind: 'other' as const, size: 0, node: <Figure figure={a.figure} id={`fig-${a.slug}`} /> }] : []),
           ...(s.heading ? [{ kind: 'head' as const, size: s.heading.length, node: <h2 id={`part-${n}`}>{s.heading}</h2> }] : []),
-          ...s.body.split('\n\n').map(p => { const html = markdownToHtml(p); return { ...pieceOf(html, false), say: p, node: <div className="block" dangerouslySetInnerHTML={{ __html: html }} /> } }),
+          ...s.body.split('\n\n').map(p => { const html = markdownToHtml(p); return { ...pieceOf(html, false), node: <div className="block" dangerouslySetInnerHTML={{ __html: html }} /> } }),
         ]),
-      ], cover, headline(a)?.value)}
+      ], cover)}
     </Frame>
   )
 }

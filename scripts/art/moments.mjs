@@ -1,5 +1,5 @@
 import { K, L, N, O, P } from './cut.mjs'
-import { climbing, lamp, lying, paper, pigeon, pushing, reading, running, sitting, waiting, walking } from './people.mjs'
+import { climbing, lamp, paper, pigeon, pushing, reading, running, sitting, waiting, walking } from './people.mjs'
 
 // What happens further down the page: the character of each opening picture
 // comes back between the sections, and at the end sits down with the paper.
@@ -55,6 +55,7 @@ export const MOMENTS = {
   ship: [
     { form: 'out', size: [206, 212], from: [0, -24, -1.5], to: [0, 3, 1],
       still(b) {
+        b.line('98,0 98,20', 1.6, N, false)
         slab(b, 2, 203, 202, 9)
         const rows = [[O, P, N], [N, O, P], [null, N, O]]; rows.forEach((r, k) => r.forEach((c, i) => c && crate(b, 76 + i * 43, 179 - k * 24.6, 41, 23, c)))
         crate(b, 162, 105, 41, 23, P)
@@ -181,7 +182,7 @@ export const MOMENTS = {
   ],
 
   loaf: [
-    { form: 'out', size: [216, 186], from: [0, 0, -22], to: [0, 0, 7], around: [206, 60],
+    { form: 'out', size: [216, 186], from: [0, 0, 13], to: [0, 0, -19], around: [206, 60],
       still(b) {
         b.soft('112,162! 112,92 104,82 110,64 130,56 150,60 164,54 184,60 202,54 216,58! 216,162!', O); b.dots('~156,162! 156,72 216,66! 216,162!', 5, 0.4, 3.8, N)
         b.soft('98,162! 98,98 88,88 91,71 106,61 124,62 140,67 147,80 140,92 141,162!', N); b.soft('101,160! 101,97 92,87 95,73 107,65 124,65 137,70 143,80 137,91 137.6,160!', P); for (let i = 0; i < 14; i++) b.oval(106 + b.r() * 26, 74 + b.r() * 78, 1 + b.r() * 1.5, 0.8 + b.r(), N)
@@ -248,7 +249,7 @@ export const MOMENTS = {
         b.at(4, 292, 1, q => roofs(q, 0, 0, 4, [1])); slab(b, 0, 291, 124, 7)
       },
       move(b) { b.at(62, 34, 1, q => { envelope(q); for (const x of [-9, -3, 3, 9]) q.line([[x, 81], [x * 0.86, 97]], 0.9, N, false); q.poly([[-1.6, 86], [1.6, 86], [0, 80]], L, 0.1); q.at(0, 97, 1, z => basket(z)) }) } },
-    { form: 'band', size: [300, 46], side: 'right', run: [104, 96], from: [-20, 0, 0], to: [92, 0, 0],
+    { form: 'band', size: [300, 46], side: 'right', over: true, run: [104, 132],
       still(b) { b.at(6, 45, 1, q => roofs(q, 0, 0, 9, [2, 6])) },
       move(b) { b.at(66, 2, 0.74, q => { envelope(q, 42); for (const x of [-9, -3, 3, 9]) q.line([[x, 81], [x * 0.86, 94]], 1, N, false); q.at(0, 94, 1, z => basket(z)) }, { turn: 24 }); for (let i = 0; i < 3; i++) b.gouge(4 + i * 4, 66 + i * 7, 20 + i * 3, 65 + i * 7, 1.3, N) } },
     { form: 'end', size: [236, 118], from: [16, 0, 0], to: [-8, 0, 0],
@@ -396,6 +397,7 @@ export const MOMENTS = {
   crane: [
     { form: 'tall', size: [132, 300], from: [0, -10, -3], to: [0, 7, 3], around: [66, 0],
       still(b) {
+        b.line('66,0 66,30', 2, N, false)
         slab(b, 0, 290, 132, 10); b.poly([[24, 291], [28, 280], [104, 280], [108, 291]], P, 0.4); for (let i = 0; i < 6; i++) b.gouge(34 + i * 12, 285, 42 + i * 12, 285, 1, N)
         b.at(16, 290, 0.92, q => { walking(q, { k: N, hat: 'toque', arm: '14,-50', step: 3 }); q.line('-2,-40 -10,-50 -12,-60', 4, N) }); b.at(120, 290, 0.92, q => { walking(q, { k: O, hat: 'brim', scarf: P, arm: '14,-50', step: 3 }) }, { flip: true })
       },
@@ -412,7 +414,7 @@ export const MOMENTS = {
   ],
 
   ladder: [
-    { form: 'out', size: [190, 212], from: [0, 0, 26], to: [0, 0, -30], around: [77, 118],
+    { form: 'out', size: [190, 212], from: [0, 0, -40], to: [0, 0, 30], around: [77, 118],
       still(b) {
         slab(b, 2, 203, 186, 9); const at = (y, s) => 112 + (204 - y) * 0.3 + s * 21
         for (const s of [-1, 1]) b.line([[at(203, s), 203], [at(2, s), 2]], 6, O, false); for (let i = 0; i < 9; i++) if (i < 5 || i === 8) { const y = 16 + i * 21; b.line([[at(y, -1), y], [at(y, 1), y]], 5, i === 8 ? N : O, false) }

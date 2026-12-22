@@ -605,9 +605,10 @@ mark { background: var(--lamp); color: #101a38; }
 .spot--in { float: left; margin: .4em 20px 0 calc(-1 * var(--pad)); shape-outside: var(--edge) border-box; shape-margin: 20px; } @media (min-width: 1200px) { .spot--in { margin-left: calc(-1 * min(var(--gap) - 40px, .45 * var(--w) * var(--u))); } }
 .spot--band > img { position: absolute; bottom: 10px; width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u)); } .spot--band[data-side='right'] > img { right: calc(6 * var(--u)); }
 .spot--band .spot-go { --far: 100cqi - (var(--w) + var(--rw) + 10) * var(--u); --near: 0px; inset: auto auto 10px 0; width: calc(var(--rw) * var(--u)); height: calc(var(--rh) * var(--u)); translate: calc(.7 * (var(--far))); }
+.spot--band[data-over] .spot-go { --far: 100cqi - .9 * var(--rw) * var(--u); }
 .spot--band[data-side='left'] .spot-go { --near: (var(--w) - 8) * var(--u); --far: 100cqi - .8 * var(--rw) * var(--u); translate: calc(var(--near) + .4 * (var(--far) - (var(--near)))); }
 .figure, .sources, .fin { clear: both; }
-.spot + .block, .pull + .block { margin-top: 1.15em; } .block:has(> h2) + :is(.spot, .pull) + .block, .prose h2 + :is(.spot, .pull) + .block, .pull + .block { margin-top: .6em; } .spot--band + * { margin-top: 0; } .spot--band + h2, .spot--band + .block > h2:first-child { margin-top: .8em; }
+.spot + .block { margin-top: 1.15em; } .block:has(> h2) + .spot + .block, .prose h2 + .spot + .block { margin-top: .6em; } .spot--band + * { margin-top: 0; } .spot--band + h2, .spot--band + .block > h2:first-child { margin-top: .8em; }
 @media (prefers-reduced-motion: no-preference) { @supports (animation-timeline: view()) {
   .spot-go { animation: spot-go linear both; animation-timeline: --spot; animation-range: entry 40% exit 30%; }
   .spot--band .spot-go { animation-name: spot-cross; } .spot[data-fades] .spot-go { animation-name: art-lit; animation-range: entry 60% cover 55%; }
@@ -615,15 +616,13 @@ mark { background: var(--lamp); color: #101a38; }
 @keyframes spot-go { from { transform: translate(var(--x0), var(--y0)) rotate(var(--t0)); } to { transform: translate(var(--x1), var(--y1)) rotate(var(--t1)); } }
 @keyframes spot-cross { from { translate: calc(var(--near)); } to { translate: calc(var(--far)); } }
 /* The first letter is cut into a block of the sun's ink, and a part opens under a line. */
+.prose > .block:first-child { display: flow-root; }
 .prose > .block:first-child > p:first-child::first-letter { float: left; margin: .02em .12em 0 0; padding: .1em .12em .08em; font: 800 4.6em/.74 var(--f-headline), var(--head); font-stretch: 50%; color: #101a38; background: radial-gradient(circle, #101a38 24%, transparent 30%) 0 100% / 6px 6px repeat-x, var(--sun); }
 :lang(zh) .prose > .block:first-child > p:first-child::first-letter { margin-right: .16em; font-size: 2.95em; }
-.block > h2:first-child, .prose > h2 { display: flow-root; padding-top: .42em; border-top: 1px solid var(--ink); } .spot--band + h2, .spot--band + .block > h2:first-child { padding-top: 0; border-top: 0; }
-/* A figure from the text, beside the lines that say it. */
-.prose { position: relative; } .pull { display: none; }
-@media (min-width: 1280px) { .pull { display: block; position: absolute; left: calc(100% + 36px); width: calc(var(--out) - 36px - var(--pad)); max-width: 300px; margin-top: 1.5em; padding-top: 14px; border-top: 4px solid var(--sun); container-type: inline-size; color: var(--ink); } .pull .big-n { font-size: min(calc(190cqi / var(--n)), 6.5rem); } }
+.block > h2:first-child, .prose > h2 { display: flow-root; padding-top: .42em; border-top: 1px solid var(--ink); } :is(.spot--band, .figure) + h2, .spot--band + .block > h2:first-child { padding-top: 0; border-top: 0; }
 
 .issue-next { align-self: end; } .spot--end { --u: min(2.6px, 100cqi / 236); margin-bottom: 0; } .issue-next { container-type: inline-size; }
-@media print { .spot, .pull { display: none; } }
+@media print { .spot { display: none; } .prose h2 { break-after: avoid; } .prose > .block:first-child > p:first-child::first-letter { padding: 0; background: none; } }
 
 .turn { align-self: end; border-bottom: 1px solid var(--ink); }
 .turn a { display: block; padding: 16px 0 20px; border-top: 1px solid var(--ink); text-decoration: none; }

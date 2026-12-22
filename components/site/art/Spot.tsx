@@ -10,7 +10,7 @@ export default function Spot({ cover, n }: { cover: Cover | 'street'; n: number 
   const loose = s.go && <span className="spot-go">{img('-go', rw, rh)}</span>
   const go = s.clip ? <span className="spot-back" style={{ clipPath: `inset(${s.clip.map((v, i) => `${(v / (i % 2 ? w : h) * 100).toFixed(1)}%`).join(' ')})` }}>{loose}</span> : loose
   return (
-    <div className={`spot spot--${s.form}`} aria-hidden="true" data-side={s.side} data-ground={s.ground} data-fades={s.fades} style={{
+    <div className={`spot spot--${s.form}`} aria-hidden="true" data-side={s.side} data-ground={s.ground} data-fades={s.fades} data-over={s.over} style={{
       '--w': w, '--h': h, '--rw': rw, '--rh': rh, '--x0': `${x0}%`, '--y0': `${y0}%`, '--t0': `${t0}deg`, '--x1': `${x1}%`, '--y1': `${y1}%`, '--t1': `${t1}deg`,
       ...(s.around && { '--o': `${(s.around[0] / rw * 100).toFixed(1)}% ${(s.around[1] / rh * 100).toFixed(1)}%` }), ...(s.edge && { '--edge': s.edge }),
     } as CSSProperties}>
