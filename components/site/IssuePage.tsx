@@ -15,6 +15,7 @@ import Header from './Header'
 import { headline } from './LongReads'
 import { JsonLd } from './Page'
 import Sky, { Big, skyOn } from './Sky'
+import Phrases from './Phrases'
 import SubscribeForm from './SubscribeForm'
 
 export interface Neighbour { href: string; title: string; date: string }
@@ -33,7 +34,7 @@ function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, ch
           <header className="issue-top">
             <Sky wide sky={skyOn(date)} date={date} className="scene-sky">{figure && <Big figure={figure.value} className="scene-n" />}</Sky>
             <p className="folio"><span><time dateTime={date}>{dateText(date, lang)}</time></span><span>{kind}{i.comma}{i.minutes(mins)}</span></p>
-            <h1 className={title.length > (lang === 'zh' ? 22 : 62) ? 'is-long' : undefined}>{title}</h1>
+            <h1 className={title.length > (lang === 'zh' ? 22 : 62) ? 'is-long' : undefined}><Phrases text={title} lang={lang} /></h1>
             {figure && <p className="scene-label"><b>{figure.value}</b> {figure.label}</p>}
             <div className="issue-meta">
               <p>{by}{twin && <> <a href={twin} lang={lang === 'zh' ? 'en' : 'zh-CN'} hrefLang={lang === 'zh' ? 'en-CA' : 'zh-CN'}>{lang === 'zh' ? 'Read it in English' : '读中文版'}</a></>}</p>

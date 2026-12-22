@@ -5,6 +5,7 @@ import { addDays, calendar } from '@/lib/run'
 import { localMinutes } from '@/lib/sun'
 import Tilt from '../kit/Tilt'
 import Countdown from './Countdown'
+import Phrases from './Phrases'
 import { Big } from './Sky'
 
 /** The last few weeks, edge to edge: every morning's figure, with the empty mornings left empty. `lead` is the issue already printed above. */
@@ -35,7 +36,7 @@ export default function Run({ lang, issues, lead }: { lang: Lang; issues: DailyI
             return (
               <li key={d.date} data-kind="issue" data-here={here || undefined}>
                 <Tilt max={5}><a href={here ? '#today' : at(zh ? 'zh' : 'en', `/issues/${issue.slug}`)}>
-                  {when}{figure && <Big figure={figure} />}<span className="day-title">{here ? s.above : zh ? issue.subjectZh : issue.subject}</span>
+                  {when}{figure && <Big figure={figure} />}<span className="day-title">{here ? s.above : <Phrases text={(zh ? issue.subjectZh : issue.subject) ?? ''} lang={lang} />}</span>
                 </a></Tilt>
               </li>
             )

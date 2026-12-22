@@ -43,7 +43,7 @@ const en = {
   editions: { title: 'One issue, two languages', body: 'The Chinese edition carries the whole issue, not a summary. Drag the line.', slider: 'Move the line between English and Chinese', readEn: 'Read it in English', readZh: '读中文版' },
   who: {
     title: 'Who runs this',
-    body: ['Daily Brief is run by Joseph Leung in Ontario. He sets the rules it’s written by, and he can stop an issue before it goes out.', 'An issue he writes carries his name. On other nights AI drafts it from reported news, and the draft is emailed to him before 7:00. The line under each headline says which it was. If something is wrong, reply to the email. It gets fixed on the site.'],
+    body: ['Daily Brief is run by Joseph Leung in Ontario. He sets the rules it’s written by, and he can stop an issue before it goes out.', 'An issue he writes carries his name. On other nights AI drafts it from reported news, and the draft is emailed to him before 7:00. The line under each headline says which it was. Mistakes get fixed here, on the site.'],
     link: 'More about Joseph', portrait: 'Joseph Leung, in profile', site: 'His other work',
   },
   close: { title: 'Next issue, 7:00', body: 'The next issue is written while you sleep.' },
@@ -95,7 +95,7 @@ const zh: typeof en = {
   editions: { title: '同一期，两种语言', body: '中文版是完整的一期，不是摘要。拖动中间的线看看。', slider: '移动中英文之间的分界线', readEn: 'Read it in English', readZh: '读中文版' },
   who: {
     title: '谁在办这份通讯',
-    body: ['Daily Brief由安大略省的Joseph Leung创办。写什么、按什么规则写，由他决定；每一期发出前，他都可以叫停。', '他自己写的，会署他的名字。其他日子由AI根据已报道的新闻连夜起草，7点前先发到他的邮箱。标题下面会写明是哪一种。发现错误，直接回复邮件，网站上会改正。'],
+    body: ['Daily Brief由安大略省的Joseph Leung创办。写什么、按什么规则写，由他决定；每一期发出前，他都可以叫停。', '他自己写的，会署他的名字。其他日子由AI根据已报道的新闻连夜起草，7点前先发到他的邮箱。标题下面会写明是哪一种。发现错误，会在网站上改正。'],
     link: '关于Joseph（英文）', portrait: 'Joseph Leung侧面照', site: '他的其他作品',
   },
   close: { title: '下一期，早上7点', body: '下一期会在你睡着的时候写好。' },

@@ -46,7 +46,7 @@ export default function AboutPage() {
             <li><b>4:00</b><div><h3>The finished issue reaches me</h3><p>I get the whole issue by email (at 5:00 in summer) with a link to stop it. If I stop it, nothing goes out that day, and the calendar shows a gap.</p></div></li>
             <li><b>7:00</b><div><h3>It goes out</h3><p>English and Chinese together, to your inbox and to this site. The long reads are separate: {ARTICLES.length} pieces from May and June 2026, one question each.</p></div></li>
           </ol>
-          <p className="made-fix">Found a mistake? Reply to any issue. It gets corrected here.</p>
+          <p className="made-fix">Emails can’t be changed once they’re sent. Mistakes get corrected here.</p>
         </section>
 
         <div className="about-more">

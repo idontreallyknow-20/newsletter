@@ -4,6 +4,7 @@ import { COPY, at, dateText, type Lang } from '@/lib/copy'
 import { frontPage } from '@/lib/frontpage'
 import { ARTICLES } from '@/lib/articles'
 import { minutes } from '@/lib/reading'
+import Phrases from './Phrases'
 import Press from './Press'
 
 /** The latest issue, printed in front of you, as far as its first section. */
@@ -26,7 +27,7 @@ export default function FrontPage({ lang, issues }: { lang: Lang; issues: DailyI
   return (
     <Press id="today" label={lead.subject}>
       <p className="folio"><span>{dateText(lead.date, lang)}</span><span>{t.kicker}</span></p>
-      <h2 className="lead-h"><a className="ink" href={href}>{lead.subject}</a></h2>
+      <h2 className="lead-h"><a className="ink" href={href}><Phrases text={lead.subject} lang={lang} /></a></h2>
       <div className="lead-body">
         <p className="p-intro"><span className="ink">{lead.intro}</span></p>
         {first && <div className="p-cols"><h3>{first.heading}</h3>{first.paragraphs.map((p, i) => <Fragment key={i}><p>{p}</p></Fragment>)}</div>}

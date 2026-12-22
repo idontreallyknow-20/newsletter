@@ -27,7 +27,8 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
     import('./halftone').then(({ printSky }) => {
       if (gone) return
       const canvas = el.querySelector('canvas')!
-      const sky = printSky(canvas, new URLSearchParams(window.location.search).get('sky') === 'on')
+      const forced = new URLSearchParams(window.location.search).get('sky') === 'on' // for testing on a machine without a graphics card
+      const sky = printSky(canvas, forced)
       if (!sky) { el.dataset.still = ''; return }
       el.dataset.live = ''
       const find = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!
@@ -96,7 +97,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         // Eight long frames in a row: print fewer pixels, or go back to the still if the reader hasn't moved yet.
         const took = now - before
         before = now
-        slowFrames = took > 40 && took < 1000 ? slowFrames + 1 : 0
+        slowFrames = !forced && took > 40 && took < 1000 ? slowFrames + 1 : 0
         if (slowFrames >= 8) {
           slowFrames = 0
           if (sky.ease()) { sky.size(W, H, R, G) } else if (p < 0.02) { stop(); return }
