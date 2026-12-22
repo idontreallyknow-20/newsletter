@@ -21,6 +21,7 @@ Safety rails:
 - A unique index on `sent_emails.issue_date` means one issue a day. `deliveries` has one row per reader per issue, also unique, so nobody gets an issue twice.
 - Every request to Resend carries an idempotency key that is saved first. If the server dies or the answer is lost, the next run repeats the same request and Resend does not mail anyone again.
 - A failed reader stays marked as missed. The later runs, or `POST /api/send/retry` with `{"issueDate":"YYYY-MM-DD"}` or `{"id":n}`, reach only those readers, and only if they are still on the list. `GET /api/deliveries?issueDate=` lists them.
+- When a run reaches nobody, the next one sends the issue as it is saved by then: both editions, their preview lines and who wrote them. A run that died before its first email counts as one of those. About a minute and a half later the day can be stopped or its text changed.
 - When Resend refuses a whole batch (a from address it doesn't know, for example), those readers stay in line. The next run, **Send now** and the retry button all reach them once the cause is fixed. One refused address is only tried again when you press a button.
 - A batch that never got an answer keeps its key until Resend takes it or the key expires. A later "too many requests" or "out of quota" says nothing about whether the first try arrived.
 - Nobody gets the same text twice in a week. A batch nobody answered counts as a copy they may have. It is checked when the list is made and again before each retry. An issue that reached nobody blocks nothing. Spaces and line ends don't make it a new text. Issues sent before deliveries were recorded count too: everyone who was on the list then is left out, however long ago it was.
@@ -69,7 +70,7 @@ A scheduled Claude Code Routine writes tomorrow's issue on a claude.ai subscript
 
 The Routine needs the repository attached to it, otherwise its sandbox has no checkout and a token scoped to nothing. Writing the file through the GitHub API rather than `git push` avoids needing a checkout at all. The `queue` branch is deliberate: `vercel.json` deploys `main` only, so nightly commits never trigger a production build.
 
-**Instant preview.** `.github/workflows/preview.yml` runs on every push to the `queue` branch that touches `queue/*.en.json`. It calls `POST /api/cron/preview?date=<DATE>` (bearer `CRON_SECRET`), which stores the file as that day's draft and emails the preview to the owner within a minute or two of the commit, instead of waiting for 5 AM. Add `CRON_SECRET` as a repository secret (Settings, Secrets and variables, Actions) with the same value as on Vercel. Schedule the Routine at least an hour before the 5 AM job (4:00 AM Toronto works) so the commit is in place when the site looks for it. The prompt to paste into the Routine is in `docs/routine-prompt.md`.
+**Instant preview.** `.github/workflows/preview.yml` runs on every push to the `queue` branch that touches `queue/*.en.json`. It calls `POST /api/cron/preview?date=<DATE>` (bearer `CRON_SECRET`), which stores the file as that day's draft and emails the preview to the owner within a minute or two of the commit, instead of waiting for 5 AM. Add `CRON_SECRET` as a repository secret (Settings, Secrets and variables, Actions) with the same value as on Vercel. The Routine runs at 2:41 AM Toronto time, all year, so the commit is in place well before the preview job, which starts at 4:00 AM in winter and 5:00 AM in summer. The prompt to paste into the Routine is in `docs/routine-prompt.md`.
 
 **Read the preview any time.** The dashboard's **Preview** page (`/preview`) lists every issue queued for today or later, from the database and from files on GitHub that have not been imported yet, rendered with the real email template in English and Chinese. From there you can email yourself the preview again, skip or restore a day, or import a GitHub file on the spot.
 
@@ -132,13 +133,23 @@ The first call returns `{ ok, issueDate, subject, searched, previewSentTo }` and
 - Double opt-in is the setting `double_opt_in`, off by default. The reply address is `reply_to`, the postal address is `mailing_address`. Emails invite replies only when `reply_to` is set.
 - Consent is kept on each reader: `consent_at`, `consent_source` (`site`, `confirmed`, `import`, `dashboard`), `confirmed_at`. The CSV export has them.
 
-**Importing a list.** Any column named like unsubscribed, unsub or opted out with a value in it, a date for example, means that person left, and they come in as `unsubscribed`. So does a word like that in any other column, such as "Subscription status". When columns or two rows for one address disagree, the strictest one counts: spam complaint, bounced, unsubscribed, archived, not confirmed, active. Nobody already here is changed by an import.
+- One address is one reader, however it was typed. Until July 2026 it was stored as typed, so an old list can hold `Ada@Example.com`, or that and `ada@example.com`. Those rows stay as they are. Every lookup ignores capitals (`lib/address.ts`), an address in two spellings gets one email, in the language and at the pace of the newer row, and none if either row left, was archived, bounced or complained. Unsubscribing or erasing one takes both. In Readers they are still two lines, and the total counts both.
+
+**Importing a list.** Nothing is saved until you have seen how many will get mail, how many won't, and which columns weren't used. Any column named like unsubscribed, opted out, suppressed, cancelled or "do not email" with a value in it, a date for example, means that person left, and they come in as `unsubscribed`. So does a "no" under newsletter, consent, active or "accepts email marketing", and words like "unsubscribed in March" or 已退订 in any other column. Columns about texts, phone calls and orders are left alone. A file with a stray quotation mark is refused, because the cells it swallows may be the ones that say who left. When columns or two rows for one address disagree, the strictest one counts: spam complaint, bounced, unsubscribed, archived, not confirmed, active. Nobody already here is changed by an import.
 
 **Erasing a reader** removes their address everywhere, also from the record of who got which issue. A mark made from the address with `EMAIL_TOKEN_SECRET` stays there, which nobody can read back. It keeps the same text from reaching them twice if they sign up again.
 
 **Rolling back.** Turn automatic sending off first (Schedule, **Send on its own**), and turn it back on only when you have looked at what is queued. An older version picks up a draft with no date at 5 AM and mails it, even one you already sent by hand. It also ignores **If you don't write one** being off, so an AI draft would go out.
 
 Emails sent by this version link to `/unsubscribe` and `/confirm`, pages an older version does not have. Before rolling back past it, add a redirect from `/unsubscribe` to `/api/unsubscribe` with the query kept, or the Unsubscribe link in mail already delivered stops working. Canadian law keeps that link alive for 60 days. The older version signs links the same way and has nothing behind `/confirm`, so people halfway through confirming have to sign up again. The mail app's own unsubscribe button posts to `/api/unsubscribe` and works in both. Going forward is safe: old emails link to `GET /api/unsubscribe`, which still opens the page. The added columns can stay.
+
+An older version also looks addresses up exactly as they are stored. **Readers stored with capital letters can't unsubscribe there**: not from the page, not from the mail app's button, and a complaint from one is not recorded. An address in two spellings is mailed twice, even when one of them left. So before rolling back past this version, look for them. This only reads:
+
+```sql
+SELECT id, email, status FROM subscribers WHERE email <> lower(btrim(email)) ORDER BY lower(btrim(email));
+```
+
+If there are any, leave automatic sending off for as long as the older version runs, or take those readers off by hand. Going forward again needs nothing. The dashboard asks for the password once after going either way.
 
 **Bounces and complaints.** In Resend, Webhooks, add `https://dailybriefhq.com/api/webhooks/resend` with the events `email.bounced`, `email.complained`, `email.suppressed`, `email.delivered` and `email.failed`. Put its signing secret in Vercel as `RESEND_WEBHOOK_SECRET`.
 
@@ -179,5 +190,7 @@ npm test
 | Schedule | `/schedule` | Send days, weekly day, and what happens when you don't write |
 | Sent | `/history` | |
 | Settings | `/settings` | |
+
+**Sign out everywhere** ends the session on every device, not only the one you press it on. The cookie carries a number that is kept in `settings` as `session_version`, and signing out raises it.
 
 Anything that sends, stops or removes is a button you hold down, so a stray tap does nothing.
