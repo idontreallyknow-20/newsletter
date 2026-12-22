@@ -253,16 +253,16 @@ const WRITTEN: Article[] = [
     title: 'How AI model pricing collapsed, and who actually pays for inference',
     tag: 'AI',
     date: 'May 11, 2026',
-    summary: 'A million tokens of GPT-4-class output went from $20 to 40 cents in about three years. Where the money went, and who is still paying the bill.',
+    summary: 'What cost $20 per million tokens in November 2022 cost 7 cents two years later. Where the money went, and who is still paying the bill.',
     intro: "When GPT-4's API launched in March 2023 it cost $30 per million input tokens and $60 per million output tokens. Three years later you can buy better performance for cents. That is one of the fastest price declines of any major input in modern economic history, and it changes who wins.",
     figure: {
       kind: 'bars',
-      title: 'Cost of GPT-4-level capability, per million tokens',
-      caption: "Andreessen Horowitz's LLMflation analysis tracks the cheapest model reaching a fixed GPT-4-level benchmark score. The fall from about $20 to about $0.40 is a decline of roughly 98% in three years, or about fifty times cheaper.",
+      title: 'Cost of GPT-3.5-level capability, per million tokens',
+      caption: "The cheapest model that matches GPT-3.5 on a standard test, from Stanford's 2025 AI Index. That is more than 280 times cheaper in two years.",
       unit: 'USD',
       data: [
-        { label: 'Late 2022', value: 20 },
-        { label: '2025', value: 0.4 },
+        { label: 'Nov 2022', value: 20 },
+        { label: 'Oct 2024', value: 0.07 },
       ],
     },
     sections: [

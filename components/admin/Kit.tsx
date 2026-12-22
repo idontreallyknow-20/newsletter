@@ -45,7 +45,7 @@ export default function Kit() {
         <State is="Unavailable"><Hold disabled onConfirm={() => {}}>Hold to send</Hold></State>
       </Item>
       <Item name="Glide" where="Daily or weekly, archive filters, languages">
-        <State is="Try it, or use the arrow keys"><Glide label="Show" value={day} onChange={setDay} options={[{ value: 'all', label: 'All' }, { value: 'daily', label: 'Daily' }, { value: 'long', label: 'Long reads' }]} /></State>
+        <State is="Try it, or use the arrow keys"><Glide label="Show" value={day} onChange={setDay} options={[{ value: 'all', label: 'All' }, { value: 'daily', label: 'Daily' }, { value: 'long', label: 'Explainers' }]} /></State>
       </Item>
       <Item name="Switch" where="The Chinese edition on the sign-up form, sending on or off">
         <State is="Try it"><Switch label={on ? 'On' : 'Off'} checked={on} onChange={setOn} /></State>
@@ -72,7 +72,7 @@ export default function Kit() {
         <State is="Try it"><Heart on={liked} onChange={setLiked} label="Keep" onLabel="Kept" /></State>
         <State is="Kept"><Heart on onChange={() => {}} label="Keep" onLabel="Kept" /></State>
       </Item>
-      <Item name="Tilt" where="Today’s front page and the long reads">
+      <Item name="Tilt" where="Today’s front page and the explainers">
         <State is="Move a mouse across it"><Tilt><div className="kit-sheet"><b>Daily<span className="dot" />Brief</b><p>Swings with how fast you go, then settles.</p></div></Tilt></State>
       </Item>
       <Item name="Skeleton" where="Every dashboard page while it loads">

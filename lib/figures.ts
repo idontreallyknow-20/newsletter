@@ -20,7 +20,7 @@ const LONG: Record<string, string> = {
   'entry-level-jobs-when-ai-does-the-junior-work': 'Canada’s youth unemployment rate in 2025',
   'semiconductors-export-controls-canada': 'Taiwan’s share of advanced chip capacity',
   'canada-productivity-problem-and-ai': 'Canada’s productivity growth, 1999 to 2025',
-  'how-ai-model-pricing-collapsed': 'the price of a million GPT-4-level tokens in 2025',
+  'how-ai-model-pricing-collapsed': 'the price of a million GPT-3.5-level tokens in October 2024',
   'bank-of-canada-rate-path-ontario-households': 'the Bank of Canada’s rate at the end of 2025',
 }
 
