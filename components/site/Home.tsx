@@ -1,6 +1,6 @@
 import { dailyIssues } from '@/lib/archive'
 import { COPY, at, torontoDate, type Lang } from '@/lib/copy'
-import { sunriseMinutes } from '@/lib/sun'
+import { localMinutes, sunriseMinutes } from '@/lib/sun'
 import { ARTICLES } from '@/lib/articles'
 import Editions from './Editions'
 import Footer from './Footer'
@@ -25,7 +25,8 @@ export default async function Home({ lang }: { lang: Lang }) {
   const day = latest?.date ?? torontoDate()
   const sunrise = sunriseMinutes(day)
   const moments: Moment[] = [
-    { at: 161, text: t.clock.start }, { at: 240, text: t.clock.preview }, { at: 420, text: t.clock.out }, { at: sunrise, text: t.clock.sunrise },
+    { at: 161, text: t.clock.start }, // The cron in vercel.json stores the draft and emails the preview at 09:00 UTC.
+    { at: localMinutes(day, 540), text: t.clock.preview }, { at: 420, text: t.clock.out }, { at: sunrise, text: t.clock.sunrise },
   ].sort((a, b) => a.at - b.at)
 
   return (

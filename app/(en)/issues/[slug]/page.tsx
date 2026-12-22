@@ -3,7 +3,8 @@ import { notFound } from 'next/navigation'
 import { ARTICLES, getArticle } from '@/lib/articles'
 import { dailyIssue, dailyIssues } from '@/lib/archive'
 import { isoDate } from '@/lib/copy'
-import { Daily, Long, describe, type Neighbour } from '@/components/site/IssuePage'
+import { Daily, Long, type Neighbour } from '@/components/site/IssuePage'
+import { describe } from '@/lib/describe'
 import { pair } from '@/components/site/Page'
 
 export const revalidate = 300

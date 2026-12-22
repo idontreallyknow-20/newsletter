@@ -5,7 +5,10 @@ import { startLocalDb } from './neon.mjs'
 import { startLocalMail } from './mail.mjs'
 import { seed } from './seed.mjs'
 
-const mode = process.argv.includes('--built') ? 'start' : 'dev'
+// --built serves the last `next build`. --build makes that build again once the
+// tables are filled, so the prerendered pages hold the seeded issues.
+const rebuild = process.argv.includes('--build')
+const mode = rebuild || process.argv.includes('--built') ? 'start' : 'dev'
 const port = process.env.PORT || '3000'
 const { pg } = await startLocalDb()
 await startLocalMail()
@@ -19,8 +22,11 @@ const env = {
   CRON_SECRET: 'local-cron', EMAIL_TOKEN_SECRET: 'local-token-secret-0123456789abcdef', DASHBOARD_PASSWORD: 'local',
   NEXT_PUBLIC_BASE_URL: `http://localhost:${port}`,
 }
-const child = spawn('npx', ['next', mode, '-p', port], { env, stdio: 'inherit' })
-child.on('exit', c => process.exit(c ?? 0))
+const next = (...args) => spawn('node_modules/.bin/next', args, { env, stdio: 'inherit' })
+const done = child => new Promise(r => child.on('exit', r))
+if (rebuild) await done(next('build'))
+let child = next(mode, '-p', port)
+if (!rebuild) child.on('exit', c => process.exit(c ?? 0))
 
 // The app creates its own tables on the first cron call, so trigger the
 // generate job once with nothing to do, then fill the tables.
@@ -33,3 +39,12 @@ for (let i = 0; i < 60; i++) {
 }
 const n = await seed(pg)
 console.log(`\nseeded ${n} issue files and 24 fake readers. Dashboard password: local\n`)
+
+if (rebuild) {
+  child.kill()
+  await done(child)
+  await done(next('build'))
+  child = next('start', '-p', port)
+  child.on('exit', c => process.exit(c ?? 0))
+  console.log('\nrebuilt with the seeded issues\n')
+}

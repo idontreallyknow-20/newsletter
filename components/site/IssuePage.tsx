@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { COPY, at, dateText, isoDate, type Lang } from '@/lib/copy'
 import { SITE_URL, articleJsonLd, breadcrumbJsonLd } from '@/lib/seo'
 import { blocks, minutes } from '@/lib/reading'
+import { describe } from '@/lib/describe'
 import { markdownToHtml } from '@/lib/markdown'
 import type { Article } from '@/lib/articles'
 import type { DailyIssue } from '@/lib/archive'
@@ -96,14 +97,4 @@ export function Long({ article: a, older, newer }: { article: Article; older: Ne
       ))}
     </Frame>
   )
-}
-
-/** The first lines of an issue, cut at a word, for search results and share cards. */
-export function describe(issue: DailyIssue, lang: Lang): string {
-  const own = lang === 'zh' ? issue.previewTextZh : issue.previewText
-  if (own) return own
-  const first = (lang === 'zh' ? issue.bodyZh ?? '' : issue.body).split(/\n{2,}/)[0].replace(/\*\*/g, '')
-  const max = lang === 'zh' ? 78 : 155
-  if (first.length <= max) return first
-  return lang === 'zh' ? `${first.slice(0, max)}…` : `${first.slice(0, max).replace(/\s+\S*$/, '').replace(/[,;:]$/, '')}…`
 }

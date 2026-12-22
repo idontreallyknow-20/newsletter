@@ -1,0 +1,41 @@
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { ImageResponse } from 'next/og'
+
+export const size = { width: 1200, height: 630 }
+export const contentType = 'image/png'
+
+const file = (name: string) => readFile(path.join(process.cwd(), 'app/share', name))
+
+/** Chinese letters are far too many to ship, so ask for the few this title needs. */
+async function chinese(text: string): Promise<ArrayBuffer | null> {
+  try {
+    const css = await fetch(`https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@900&text=${encodeURIComponent(text)}`, { signal: AbortSignal.timeout(4000) }).then(r => r.text())
+    const url = /src: url\(([^)]+)\) format\('(?:truetype|opentype)'\)/.exec(css)?.[1]
+    return url ? await fetch(url, { signal: AbortSignal.timeout(4000) }).then(r => r.arrayBuffer()) : null
+  } catch { return null }
+}
+
+/** The picture shown when a page is shared: the street before sunrise, with the headline in the sky. */
+export async function card({ title, foot, zh = false }: { title: string; foot: string; zh?: boolean }) {
+  const [sky, head, han] = await Promise.all([file('sky.png'), file('headline.ttf'), zh ? chinese(title + foot) : null])
+  // Without the letters a Chinese title would print as empty boxes, so it is left off.
+  const show = zh && !han ? '' : title, line = zh && !han ? 'dailybriefhq.com' : foot
+  const big = zh ? (show.length > 20 ? 68 : 82) : show.length > 64 ? 82 : show.length > 40 ? 100 : 122
+  return new ImageResponse(
+    (
+      <div style={{ width: '100%', height: '100%', display: 'flex', position: 'relative', background: '#101a38', color: '#e6e8e4', fontFamily: zh ? 'Head, Han' : 'Head' }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`data:image/png;base64,${sky.toString('base64')}`} alt="" width={1200} height={630} style={{ position: 'absolute', top: 0, left: 0 }} />
+        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', width: '100%', height: '100%', padding: '40px 56px 22px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', fontSize: show ? 52 : 250, letterSpacing: '-0.02em', lineHeight: 1 }}>Daily<div style={{ width: show ? 10 : 42, height: show ? 10 : 42, borderRadius: 99, background: '#f0431e', margin: show ? '0 4px' : '0 14px' }} />Brief</div>
+            {show && <div style={{ display: 'flex', marginTop: 18, maxWidth: 1080, whiteSpace: 'pre-wrap', fontSize: big, lineHeight: zh ? 1.2 : 0.92, letterSpacing: zh ? 0 : '-0.02em' }}>{show}</div>}
+          </div>
+          <div style={{ display: 'flex', fontSize: 34, color: '#ffcf70' }}>{line}</div>
+        </div>
+      </div>
+    ),
+    { ...size, fonts: [{ name: 'Head', data: head, weight: 800 as const, style: 'normal' as const }, ...(han ? [{ name: 'Han', data: han, weight: 900 as const, style: 'normal' as const }] : [])] },
+  )
+}

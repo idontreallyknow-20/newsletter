@@ -15,6 +15,9 @@ export function sunriseMinutes(date: string, place = TORONTO): number {
   return Math.round(utc + offsetMinutes(noon, place.timeZone))
 }
 
+/** A UTC time of day, in minutes after local midnight on `date`. */
+export const localMinutes = (date: string, utc: number, place = TORONTO) => utc + offsetMinutes(new Date(`${date}T12:00:00Z`), place.timeZone)
+
 function offsetMinutes(at: Date, timeZone: string): number {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(at).map(x => [x.type, Number(x.value)]))
   return (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - at.getTime()) / 60000

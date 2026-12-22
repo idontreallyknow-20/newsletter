@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { dailyIssue, dailyIssues } from '@/lib/archive'
-import { Daily, describe, type Neighbour } from '@/components/site/IssuePage'
+import { Daily, type Neighbour } from '@/components/site/IssuePage'
+import { describe } from '@/lib/describe'
 import { pair } from '@/components/site/Page'
 
 export const revalidate = 300

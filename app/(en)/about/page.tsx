@@ -1,82 +1,68 @@
 import type { Metadata } from 'next'
-import fs from 'fs'
-import path from 'path'
-import PublicNav from '@/components/PublicNav'
-import SmoothScroll from '@/components/SmoothScroll'
-import PageMotion from '@/components/PageMotion'
-import Reveal from '@/components/Reveal'
-import SiteFooter from '@/components/SiteFooter'
-import PublicSubscribeForm from '@/components/PublicSubscribeForm'
+import Footer from '@/components/site/Footer'
+import Header from '@/components/site/Header'
+import SubscribeForm from '@/components/site/SubscribeForm'
+import { JsonLd, pair } from '@/components/site/Page'
 import { ARTICLES } from '@/lib/articles'
-import { SITE_URL, HUB_URL, PERSON_ID, AUTHOR_DESCRIPTION, CHESS_PROFILES, PROFILE_LINKS, personJsonLd, breadcrumbJsonLd } from '@/lib/seo'
+import { SITE_URL, HUB_URL, PERSON_ID, CHESS_PROFILES, PROFILE_LINKS, breadcrumbJsonLd } from '@/lib/seo'
+
+const description = 'Who runs Daily Brief and how an issue gets made. Joseph Leung is the founder of Daily Brief and co-founder and CEO of NerfChess, in Ontario, Canada.'
 
 export const metadata: Metadata = {
-  title: { absolute: 'About Joseph Leung | Founder of Daily Brief, Richmond Hill' },
-  description: AUTHOR_DESCRIPTION,
-  alternates: { canonical: '/about' },
-  openGraph: { title: 'About Joseph Leung', description: AUTHOR_DESCRIPTION, type: 'profile', url: '/about', images: [{ url: '/opengraph-image', width: 1200, height: 630 }] },
+  title: 'About Joseph Leung and Daily Brief',
+  description,
+  alternates: pair('en', '/about', null),
+  openGraph: { title: 'About Joseph Leung and Daily Brief', description, type: 'profile', url: '/about', siteName: 'Daily Brief', locale: 'en_CA' },
 }
 
+const out = { rel: 'me noopener', target: '_blank' } as const
+
 export default function AboutPage() {
-  const hasPortrait = fs.existsSync(path.join(process.cwd(), 'public', 'joseph.jpg'))
-  const hasTeam = fs.existsSync(path.join(process.cwd(), 'public', 'boardroom-team.jpg'))
-  const ld = [
-    { ...personJsonLd(), mainEntityOfPage: `${SITE_URL}/about` },
-    { '@context': 'https://schema.org', '@type': 'ProfilePage', mainEntity: { '@id': PERSON_ID }, url: `${SITE_URL}/about` },
-    breadcrumbJsonLd([{ name: 'Daily Brief', url: SITE_URL }, { name: 'About Joseph Leung', url: `${SITE_URL}/about` }]),
-  ]
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld) }} />
-      <SmoothScroll />
-      <PageMotion />
-      <PublicNav />
-      <main className="simple" id="main-content">
-        <div className="wrap about-grid">
-          <div className="about-photos">
-            <div className="portrait">
-              {hasPortrait
-                // eslint-disable-next-line @next/next/no-img-element
-                ? <img src="/joseph.jpg" alt="Joseph Leung, writer of Daily Brief, in Richmond Hill, Ontario" width={841} height={1036} />
-                : <div className="portrait-mono" aria-hidden="true"><span>J.</span></div>}
-              <div className="portrait-cap"><span className="t-mono">Joseph Leung</span><span className="t-mono">Richmond Hill, ON</span></div>
-            </div>
-            {hasTeam && (
-              <Reveal>
-                <figure className="team-photo">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/boardroom-team.jpg" alt="Joseph Leung and his team in suits at the Rotman Boardroom case competition" width={960} height={720} loading="lazy" decoding="async" />
-                  <figcaption>My team at Rotman&apos;s Boardroom case competition. We finished top 12.</figcaption>
-                </figure>
-              </Reveal>
-            )}
+      <JsonLd data={[
+        { '@context': 'https://schema.org', '@type': 'ProfilePage', url: `${SITE_URL}/about`, mainEntity: { '@id': PERSON_ID } },
+        breadcrumbJsonLd([{ name: 'Daily Brief', url: SITE_URL }, { name: 'About', url: `${SITE_URL}/about` }]),
+      ]} />
+      <Header lang="en" here="about" />
+      <main id="main" className="about">
+        <div className="about-top">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/joseph.jpg" alt="Joseph Leung in profile, in a dark suit, hand to chin" width={841} height={1036} />
+          <div>
+            <h1 className="page-h">Joseph Leung runs Daily Brief.</h1>
+            <p className="page-p">I’m a Grade 11 student in Richmond Hill, Ontario. Daily Brief takes one story in economics or AI each morning and explains it in plain words, in English and Chinese.</p>
+            <p className="page-p">Before this I played chess at the national level. I won the national team championship three times, then retired from tournament play to spend the same hours on this. The habit carried over: sit with a position until you understand it, and don’t publish a claim that won’t survive a second look.</p>
           </div>
-          <article className="about about-hero">
-            <p className="eyebrow">About</p>
-            <h1 className="t-display">Joseph Leung writes Daily Brief.</h1>
-            <p className="copy">I am Joseph Leung, a Grade 11 student in Richmond Hill, Ontario. Every school morning I write a short newsletter on economics and AI, send it to readers in English and Chinese, and then go to first period.</p>
-            <p className="copy">Before this I played chess at the national level. I won the national team championship three times and retired from tournament play to spend the same hours on this. The habit carried over: sit with a position until you understand it, and do not publish a claim that will not survive a second look.</p>
-            <p className="copy">The plan is Rotman Commerce at the University of Toronto, then companies of my own. I treat this newsletter as the first one: a product, a reader base, and a deadline every morning.</p>
-            <dl className="ledger">
-              <div className="ledger-row"><dt className="t-mono">Name</dt><dd>Joseph Leung (full name Joseph Wah Sing Leung)</dd></div>
-              <div className="ledger-row"><dt className="t-mono">Based in</dt><dd>Richmond Hill, Ontario, Canada</dd></div>
-              <div className="ledger-row"><dt className="t-mono">School</dt><dd>Grade 11, York Region District School Board</dd></div>
-              <div className="ledger-row"><dt className="t-mono">Chess</dt><dd>Three-time national team champion; national-level competitor, retired. Records: <a href={CHESS_PROFILES.fide.url} rel="me noopener" target="_blank" style={{ textDecoration: 'none', borderBottom: '1px solid currentColor' }}>FIDE</a>, <a href={CHESS_PROFILES.cfc.url} rel="me noopener" target="_blank" style={{ textDecoration: 'none', borderBottom: '1px solid currentColor' }}>CFC</a>, <a href={CHESS_PROFILES.chesscom.url} rel="me noopener" target="_blank" style={{ textDecoration: 'none', borderBottom: '1px solid currentColor' }}>Chess.com</a></dd></div>
-              <div className="ledger-row"><dt className="t-mono">Business</dt><dd>Top 12 team, Rotman Boardroom case competition (Rotman Commerce, University of Toronto)</dd></div>
-              <div className="ledger-row"><dt className="t-mono">Writes about</dt><dd>Monetary policy, the Canadian economy, AI economics, semiconductors, labour and housing markets</dd></div>
-              <div className="ledger-row"><dt className="t-mono">Issues published</dt><dd>{ARTICLES.length} weekly issues plus the daily brief</dd></div>
-              <div className="ledger-row"><dt className="t-mono">Site</dt><dd>dailybriefhq.com, also written as dailybriefhq or Daily Brief HQ</dd></div>
-              <div className="ledger-row"><dt className="t-mono">Elsewhere</dt><dd><a href={HUB_URL} rel="me" style={{ textDecoration: 'none', borderBottom: '1px solid currentColor' }}>joseph-leung.vercel.app</a>, <a href={PROFILE_LINKS.linkedin} rel="me noopener" target="_blank" style={{ textDecoration: 'none', borderBottom: '1px solid currentColor' }}>LinkedIn</a>, <a href={PROFILE_LINKS.github} rel="me noopener" target="_blank" style={{ textDecoration: 'none', borderBottom: '1px solid currentColor' }}>GitHub</a>, <a href={PROFILE_LINKS.lichess} rel="me noopener" target="_blank" style={{ textDecoration: 'none', borderBottom: '1px solid currentColor' }}>Lichess</a>, and <a href={PROFILE_LINKS.nerfchess} rel="noopener" target="_blank" style={{ textDecoration: 'none', borderBottom: '1px solid currentColor' }}>NerfChess</a>, a chess variant I co-founded and run as CEO</dd></div>
-              <div className="ledger-row"><dt className="t-mono">Contact</dt><dd>Reply to any issue. I read every reply.</dd></div>
-            </dl>
-            <div style={{ marginTop: 40 }}>
-              <p className="eyebrow">Subscribe</p>
-              <PublicSubscribeForm id="sub-about" />
-            </div>
-          </article>
         </div>
+
+        <section className="made" aria-labelledby="made-h">
+          <h2 id="made-h">How an issue gets made</h2>
+          <ol>
+            <li><b>2:41</b><div><h3>AI writes the draft</h3><p>It reads what was reported in the last two days, picks one story, and writes it to a set of rules I keep. It has to name the source of each fact, and it isn’t allowed to invent one.</p></div></li>
+            <li><b>4:00</b><div><h3>The draft reaches me</h3><p>I get the whole issue by email (at 5:00 in summer) with a link to stop it. If I stop it, nothing goes out that day, and the calendar shows a gap.</p></div></li>
+            <li><b>7:00</b><div><h3>It goes out</h3><p>English and Chinese together, to your inbox and to this site. The long reads are separate: {ARTICLES.length} pieces from May and June 2026, one question each.</p></div></li>
+          </ol>
+          <p className="made-fix">Found a mistake? Reply to any issue. It gets corrected here.</p>
+        </section>
+
+        <div className="about-more">
+          <dl>
+            <div><dt>Chess</dt><dd>Three-time national team champion, retired. Records at <a href={CHESS_PROFILES.fide.url} {...out}>FIDE</a>, the <a href={CHESS_PROFILES.cfc.url} {...out}>Chess Federation of Canada</a> and <a href={CHESS_PROFILES.chesscom.url} {...out}>Chess.com</a>.</dd></div>
+            <div><dt>Building</dt><dd><a href={PROFILE_LINKS.nerfchess} rel="noopener" target="_blank">NerfChess</a>, a chess variant I co-founded and run as CEO.</dd></div>
+            <div><dt>Business</dt><dd>Top 12 team at the Rotman Boardroom case competition. The plan is Rotman Commerce at the University of Toronto, then companies of my own.</dd></div>
+            <div><dt>School</dt><dd>Grade 11, York Region District School Board.</dd></div>
+            <div><dt>Elsewhere</dt><dd><a href={HUB_URL} rel="me">My site</a>, <a href={PROFILE_LINKS.linkedin} {...out}>LinkedIn</a>, <a href={PROFILE_LINKS.github} {...out}>GitHub</a>, <a href={PROFILE_LINKS.lichess} {...out}>Lichess</a>.</dd></div>
+          </dl>
+          <figure>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/boardroom-team.jpg" alt="Joseph Leung and his team in suits at the Rotman Boardroom case competition" width={960} height={720} loading="lazy" decoding="async" />
+            <figcaption>My team at the Boardroom competition. We finished in the top 12.</figcaption>
+          </figure>
+        </div>
+        <section className="issue-join" aria-labelledby="join-h"><div><h2 id="join-h">Tomorrow, 7:00</h2></div><SubscribeForm lang="en" id="join-about" /></section>
       </main>
-      <SiteFooter />
+      <Footer lang="en" />
     </>
   )
 }

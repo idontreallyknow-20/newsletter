@@ -56,7 +56,7 @@ export default function FrontPage({ lang, issues }: { lang: Lang; issues: DailyI
         {big && (
           <section className="p-number cell" aria-label={t.numbers}>
             <Raw turn={5} x={30} y={30}>{big.text}</Raw>
-            <p className="huge" style={{ ['--n' as string]: amount.length }}>{amount}{unit && <span>{unit}</span>}</p>
+            <p className="huge" style={{ ['--n' as string]: amount.replace(/[\u4e00-\u9fff]/g, 'xx').length }}>{amount}{unit && <span>{unit}</span>}</p>
             <p className="p-line">{big.text} <a href={link(big.slug)}>{dateText(big.date, lang, short)}</a></p>
           </section>
         )}

@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { sentEmails } from '@/lib/schema'
+import { printed } from '@/lib/printed'
 
 // Daily issues readers can see: the ones that went out on a date. Test sends and
 // one-off emails have no issue date, so they never reach the site.
@@ -19,14 +20,11 @@ export interface DailyIssue {
 
 const published = and(isNotNull(sentEmails.issueDate), isNotNull(sentEmails.slug), inArray(sentEmails.status, ['sent', 'partial']))
 
-/** Straight quotes in the draft become printed ones. The words stay as they were. */
-export const printed = (s: string) => s.replace(/(\p{L}|\d)'(?=\p{L}|\s|[.,;:!?)]|$)/gu, '$1’').replace(/(^|[\s([])'/g, '$1‘').replace(/(^|[\s([“‘—])"(?=\S)/g, '$1“').replace(/"/g, '”')
-
 type Row = typeof sentEmails.$inferSelect
 function toIssue(r: Row): DailyIssue {
   return {
-    date: r.issueDate!, slug: r.slug!, subject: printed(r.subject), subjectZh: r.subjectZh,
-    hasZh: Boolean(r.subjectZh && r.bodyMarkdownZh), body: printed(r.bodyMarkdown ?? ''), bodyZh: r.bodyMarkdownZh,
+    date: r.issueDate!, slug: r.slug!, subject: printed(r.subject), subjectZh: r.subjectZh && printed(r.subjectZh),
+    hasZh: Boolean(r.subjectZh && r.bodyMarkdownZh), body: printed(r.bodyMarkdown ?? ''), bodyZh: r.bodyMarkdownZh && printed(r.bodyMarkdownZh),
     previewText: r.previewText, previewTextZh: r.previewTextZh,
   }
 }

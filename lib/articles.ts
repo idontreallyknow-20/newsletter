@@ -1,3 +1,5 @@
+import { printed } from '@/lib/printed'
+
 export interface Figure {
   kind: 'bars' | 'line' | 'stat'
   title: string
@@ -19,7 +21,7 @@ export interface Article {
   sections: { heading?: string; body: string }[]
 }
 
-export const ARTICLES: Article[] = [
+const WRITTEN: Article[] = [
   {
     slug: 'open-weights-versus-closed-labs',
     num: '#008',
@@ -334,6 +336,12 @@ export const ARTICLES: Article[] = [
     ]
   },
 ]
+
+export const ARTICLES: Article[] = WRITTEN.map(a => ({
+  ...a, title: printed(a.title), summary: printed(a.summary), intro: printed(a.intro),
+  figure: { ...a.figure, title: printed(a.figure.title), caption: printed(a.figure.caption) },
+  sections: a.sections.map(s => ({ heading: s.heading && printed(s.heading), body: printed(s.body) })),
+}))
 
 export function getArticle(slug: string): Article | undefined {
   return ARTICLES.find(a => a.slug === slug)
