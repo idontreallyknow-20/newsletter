@@ -47,6 +47,7 @@ describe('the sign-up form fits a phone', () => {
   // Both were cut off or squeezed to nothing: a grid column grows to its content unless told not to.
   it('the closing form cannot be wider than the page', () => expect(css).toMatch(/\.close \{[^}]*grid-template-columns: minmax\(0, 1fr\)/))
   it('the button drops under the box when there is no room to type', () => { expect(css).toMatch(/\.join-row \{[^}]*flex-wrap: wrap/); expect(css).toMatch(/\.join-row input \{ flex: 1000 1 11rem/) })
+  it('forced colours are set after the switch rules they must beat', () => { const kit = readFileSync('app/kit.css', 'utf8'); expect(kit.indexOf('forced-colors')).toBeGreaterThan(kit.lastIndexOf('.k-switch:active')) })
 })
 
 describe('what the public pages claim', () => {

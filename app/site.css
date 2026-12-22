@@ -466,7 +466,7 @@ mark { background: var(--lamp); color: #101a38; }
 
 /* ---- archive, words, plain pages ---- */
 .page, .lost { padding: clamp(28px, 4.6vw, 80px) var(--pad) clamp(48px, 7vw, 120px); min-height: 70svh; }
-.page-h { font-size: clamp(3.5rem, 12vw, 13rem); margin-left: -.02em; }
+.page-h { font-size: clamp(min(3.5rem, 19vw), 12vw, 13rem); margin-left: -.02em; }
 :lang(zh) .page-h { font-size: clamp(2.75rem, 9vw, 9rem); }
 .page-p, .lost > p { margin-top: clamp(16px, 2.4vw, 40px); max-width: 34em; font-size: clamp(1.125rem, 1.5vw, 1.375rem); line-height: 1.5; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -519,13 +519,13 @@ mark { background: var(--lamp); color: #101a38; }
 @media print {
   :root, :root:not(:has(.sun)) { --paper: #fff; --sheet: #fff; --ink: #000; --text: #000; --muted: #444; --rule: #999; --hair: #ccc; --sun-text: #b3300d; color-scheme: light; }
   .jump, .head, .foot, .acts, .aloud, .find, .turn, .issue-join, .reading, .sun, .close { display: none !important; } body { background: #fff; color: #000; } .issue-top h1 { font-size: 40pt; } }
-@media (forced-colors: active) { .dot, .reading i { background: CanvasText; forced-color-adjust: none; } .k-switch-knob { background: ButtonText; forced-color-adjust: none; } .k-switch input:checked + .k-switch-track { background: Highlight; forced-color-adjust: none; } .k-switch input:checked + .k-switch-track .k-switch-knob { background: HighlightText; } .btn, .k-switch-track, .k-glide { border-color: ButtonText; } .k-glide label[data-on] { background: Highlight; color: HighlightText; } }
+@media (forced-colors: active) { .dot, .reading i { background: CanvasText; forced-color-adjust: none; } .btn { border-color: ButtonText; } }
 
 /* ---- about ---- */
 .about { padding: clamp(24px, 4vw, 64px) var(--pad) 0; }
 .about-top { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 28px clamp(24px, 4vw, 72px); align-items: end; }
 .about-top img { width: 100%; height: auto; }
-.about .page-h { font-size: clamp(3rem, 8.4vw, 9rem); }
+.about .page-h { font-size: clamp(min(3rem, 16vw), 8.4vw, 9rem); }
 .about-top .page-p + .page-p { margin-top: 1em; }
 .made { margin-top: clamp(40px, 6vw, 96px); padding-top: 18px; border-top: 6px solid var(--ink); }
 .made h2, .about-more h2 { font-size: clamp(2.5rem, 5.4vw, 5.5rem); }

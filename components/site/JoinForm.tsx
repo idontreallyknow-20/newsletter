@@ -62,7 +62,7 @@ export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: st
         <input ref={input} id={id} name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required
           value={email} placeholder={t.placeholder} aria-invalid={error ? true : undefined} aria-describedby={error || hint ? `${id}-say` : undefined}
           onChange={e => { setEmail(e.target.value); if (error) setError(''); if (hint) setHint(null) }} onBlur={() => { if (email) setHint(suggestEmail(email)) }} />
-        <Magnetic><Progress type="submit" className="btn--sun" state={state} busy={t.sending} done={t.done}>{t.button}</Progress></Magnetic>
+        <Magnetic reach={14} pull={0.08}><Progress type="submit" className="btn--sun" state={state} busy={t.sending} done={t.done}>{t.button}</Progress></Magnetic>
       </div>
       <div id={`${id}-say`} className="join-say" role={error ? 'alert' : 'status'}>
         {error && <p className="field-error">{error}</p>}
