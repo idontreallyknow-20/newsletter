@@ -59,6 +59,7 @@ export default async function Home({ lang }: { lang: Lang }) {
               <p className="sun-clock" aria-hidden="true"><b>7:00</b> <i>AM</i></p>
               {/* The still picture is of 7:00, so that is what it says until the live one starts at 2:41. */}
               <p className="sun-says">{t.clock.out}</p>
+              <button className="sun-play" type="button">{t.clock.play}</button>
               <a className="sun-skip" href="#today"><span>{latest && latest.date === torontoDate() ? t.toIssue : t.toLatest}{latest && <time dateTime={latest.date}>{dateText(latest.date, lang, { month: 'long', day: 'numeric' })}</time>}</span> <strong>{latest?.subject ?? ARTICLES[0].title}</strong></a>
             </div>
           </div>

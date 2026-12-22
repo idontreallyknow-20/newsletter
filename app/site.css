@@ -91,8 +91,7 @@ button, input { font: inherit; color: inherit; }
 .sun-canvas, .sun-still { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* The still picture is only fetched by people who will see it. */
 .sun-still { --dawn: url('/sky/dawn-wide.webp'); background: 50% 100% / cover no-repeat; }
-.sun[data-still] .sun-still { background-image: var(--dawn); }
-@media (prefers-reduced-motion: reduce) { .sun-still { background-image: var(--dawn); } }
+.sun[data-still]:not([data-held]) .sun-still { background-image: var(--dawn); }
 /* No script came to choose: show the picture after all. */
 @keyframes dawn { to { background-image: var(--dawn); } } .sun:not([data-live], [data-still]) .sun-still { animation: dawn 1ms 4s forwards; }
 .sun-canvas, .sun-cast { visibility: hidden; }
@@ -101,7 +100,7 @@ button, input { font: inherit; color: inherit; }
 .sun[data-live] { height: 300svh; }
 @media (max-width: 900px) { .sun[data-live] { height: 240svh; } }
 .sun[data-live] .sun-stage { position: sticky; top: 0; height: 100svh; }
-.sun[data-live] :is(.sun-canvas, .sun-cast) { visibility: visible; }
+:is(.sun[data-live], .sun[data-held]) :is(.sun-canvas, .sun-cast) { visibility: visible; }
 .sun[data-live] .sun-still { visibility: hidden; }
 .sun-stage { --wide: calc(100vw - 2 * var(--pad)); --top: max(68px, 4.25rem); --mark: calc(var(--wide) * .2565); --lead: .8; --rows: 1; }
 :lang(zh) .sun-stage { --mark: calc(var(--wide) * .17); --lead: 1.1; }
@@ -137,7 +136,9 @@ button, input { font: inherit; color: inherit; }
 .sun:is([data-live], [data-still]) .sun-clock { visibility: visible; }
 @media (prefers-reduced-motion: reduce) { .sun-clock { visibility: visible; } }
 @keyframes clock { to { visibility: visible; } } .sun:not([data-live], [data-still]) .sun-clock { animation: clock 1ms 4s forwards; }
-.sun[data-live] .sun-ground { background: none; }
+:is(.sun[data-live], .sun[data-held]) .sun-ground { background: none; }
+/* Only for a reader whose device asks for less motion: nothing moves until they press it. */
+.sun-play { display: none; } @media (prefers-reduced-motion: reduce) { .sun[data-held] .sun-says { display: none; } .sun[data-held] .sun-play { display: block; justify-self: start; min-height: 44px; padding: 0 16px; border: 2px solid var(--on-night); background: var(--night); color: var(--on-night); font: 600 1rem/1.2 var(--small); cursor: pointer; } .sun-play:hover { background: var(--on-night) !important; color: var(--night) !important; } }
 .sun-says { max-width: 44em; text-wrap: balance; font: 500 1rem/1.4 var(--small); }
 .sun-skip { display: block; padding: 10px 0; text-decoration: none; }
 [data-landed] .sun-skip { color: var(--ink); }
@@ -149,6 +150,8 @@ button, input { font: inherit; color: inherit; }
 :lang(zh) .sun-skip strong { line-height: 1.25; }
 @media (max-width: 700px) { :lang(zh) .head--front .head-mark { font-size: 2rem; } }
 @media (max-width: 640px) { .sun-still { --dawn: url('/sky/dawn-tall.webp'); } }
+/* A laptop with a short window: the form gives up a line so the street keeps its height. */
+@media (min-width: 901px) and (max-height: 800px) { .sun-words { padding-top: 14px; } .sun-form { padding: 10px; } .sun-form .join { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; align-items: end; } .sun-form .join > :is(.join-row, .join-say) { grid-column: 1 / -1; } .sun-form .join-note { margin: 0; font-size: .875rem; line-height: 1.35; text-align: right; } .sun-ground { padding-block: 4px; } .sun-skip { padding: 4px 0; } }
 @media (max-width: 900px) { .sun-ground { display: flex; flex-wrap: wrap; gap: 2px 14px; } .sun-says { flex: 1 1 9rem; } .sun-skip { flex: 1 0 100%; padding: 8px 0; } .sun-words { grid-template-columns: minmax(0, 1fr) minmax(0, 340px); } }
 @media (max-width: 640px) {
   .sun-stage { --top: max(54px, 3.375rem); --mark: calc(var(--wide) * .505); --lead: .76; --rows: 2; }
@@ -172,6 +175,7 @@ button, input { font: inherit; color: inherit; }
 .join-row input::placeholder { color: var(--muted); opacity: 1; }
 .join-row input:focus { outline: 3px solid var(--sun); outline-offset: -3px; }
 .join-row .btn { min-height: 52px; border-color: var(--ink); }
+@media (max-width: 360px) { .join-row input { flex-basis: 7rem; padding: 0 10px; } .join-row .btn { padding-inline: 12px; } }
 .join-row input[aria-invalid] { background: #fbe3dc; color: #171c2b; }
 .join-say:not(:empty) { padding-top: 8px; }
 .field-error { color: var(--sun-text); font-weight: 600; }
@@ -304,6 +308,7 @@ button, input { font: inherit; color: inherit; }
 .ed-line { position: absolute; z-index: 5; top: 0; bottom: 0; left: clamp(0px, var(--at), 100%); width: 4px; margin-left: -2px; background: var(--sun); pointer-events: none; }
 .ed-line i { position: absolute; top: calc(100% - 33px); left: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: var(--sun); }
 [data-only='zh'] .ed-line i { left: 34px; } [data-only='zh'] .ed-links span + span a { padding-left: 76px; } [data-only='en'] .ed-line i { left: auto; right: 6px; margin-right: 0; }
+@media (max-width: 400px) { .ed-line i { top: calc(100% - 104px); } }
 .ed-line i::before, .ed-line i::after { content: ''; position: absolute; top: 21px; border: 7px solid transparent; }
 .ed-line i::before { left: 8px; border-right-color: var(--on-sun); } .ed-line i::after { right: 8px; border-left-color: var(--on-sun); }
 .ed-stage:has(:focus-visible) { outline: 5px solid var(--on-sun); outline-offset: -5px; }

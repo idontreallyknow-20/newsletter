@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import type { Shot, Rest } from './carrier'
 import { FLIGHT, clamp, dawn, mix, ramp } from './dawn'
 import type { Sky } from './halftone'
-
+import type { Box } from './street'
 
 export interface Moment { at: number; text: string }
 
@@ -13,7 +13,8 @@ function clockParts(m: number) { const h = Math.floor(m / 60); return `${h % 12 
 /**
  * The top of the front page. It is a finished page without this file: this only
  * takes the picture away, prints a live one, and ties the clock and the street to
- * the scroll. The paper thrown at 7:00 lands under the latest headline, and opens
+ * the scroll. Anyone who asked for less motion, or whose window or machine can't
+ * carry the scroll, gets one print of 7:00 made for their window, and a button. The paper thrown at 7:00 lands under the latest headline, and opens
  * into the page below as that page comes up.
  */
 export default function Sunrise({ moments, sunrise, children }: { moments: Moment[]; sunrise: number; children: ReactNode }) {
@@ -22,16 +23,16 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
   useEffect(() => {
     const el = root.current!
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (reduce.matches || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) { el.dataset.still = ''; return }
+    if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) { el.dataset.still = ''; return }
     let stop = () => {}, gone = false
 
-    import('./halftone').then(({ printSky }) => {
+    const begin = (held: boolean, asked = false) => import('./halftone').then(({ printSky }) => {
       if (gone) return
       const canvas = el.querySelector('canvas')!
       const forced = new URLSearchParams(window.location.search).get('sky') === 'on' // for testing on a machine without a graphics card
-      const sky = printSky(canvas, forced)
+      const sky = printSky(canvas, forced || held)
       if (!sky) { el.dataset.still = ''; return }
-      el.dataset.live = ''
+      el.toggleAttribute('data-live', !held); el.toggleAttribute('data-still', held); el.toggleAttribute('data-held', held)
       const find = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!
       const stage = find('.sun-stage'), dot = find('.mark-day .dot'), ground = find('.sun-ground'), words = find('.sun-words'), clock = find('.sun-clock b'), half = find('.sun-clock i'), says = find('.sun-says'), skip = find('.sun-skip'), cast = find<HTMLCanvasElement>('.sun-cast')
       const front = document.querySelector<HTMLElement>('.front'), page = front?.querySelector<HTMLElement>('.front-in'), folds = front?.querySelectorAll<HTMLElement>('.front-fold')
@@ -39,26 +40,32 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       const caption = says.textContent // what the still picture shows
       const flips = [...el.querySelectorAll<HTMLElement>('[data-flip]')]
       const nav = document.querySelector<HTMLElement>('.head')
-      let W = 0, H = 0, R = 0, G = 0, low = 0, girth = 0, span = 1, dx = 0, dy = 0, dr = 0, tops: number[] = []
+      let W = 0, H = 0, R = 0, G = 0, low = 0, girth = 0, span = 1, still: Box[] = [], dx = 0, dy = 0, dr = 0, tops: number[] = []
       let want = 0, p = -1, frame = 0, spoke = -1
       let intro = performance.now(), lens = 0, lensTo = 0, px = 0, py = 0
       const day = dawn(moments[0].at, sunrise)
+      const instead = () => { stop(); if (!gone) begin(true) } // the print, when the live one can't run here
 
       const measure = () => {
         const s = stage.getBoundingClientRect(), d = dot.getBoundingClientRect()
-        const g = ground.offsetHeight, end = words.getBoundingClientRect().bottom, free = s.bottom - end - g
+        const g = ground.offsetHeight, end = words.getBoundingClientRect().bottom, free = Math.max(held ? 24 : 0, s.bottom - end - g)
         // The words don't fit on one screen: this reader gets the finished page, which grows with them.
-        if (free < 24 || el.offsetHeight - s.height < 200) return false
+        if (!held && (free < 24 || el.offsetHeight - s.height < 200)) return false
         // Where the form sits under the headline, the sun waits below it, over lower roofs.
         const stacked = s.width < 641, r = Math.max(48, stacked ? free * 0.6 : free - 12)
         low = stacked ? (end - s.top + free * 0.45) / s.height : 0
         girth = Math.min(s.width * 0.2, free * 0.42)
-        const fresh = Math.abs(s.width - W) > 1 || Math.abs(s.height - H) > 1 || Math.abs(r - R) > 8 || Math.abs(g - G) > 4
-        W = s.width; H = s.height; R = r; G = g
+        // As wide as the letters, not as the column.
+        const ink = document.createRange(); ink.selectNodeContents(find('.sun-title h1'))
+        const letters = [ink.getBoundingClientRect(), find('.sun-title p span').getBoundingClientRect()].filter(b => b.width), form = find('.sun-form').getBoundingClientRect()
+        const x0 = Math.min(...letters.map(b => b.left)), y0 = Math.min(...letters.map(b => b.top))
+        const quiet: Box[] = [[x0 - s.left, y0 - s.top, Math.max(...letters.map(b => b.right)) - x0, Math.max(...letters.map(b => b.bottom)) - y0], [form.left - s.left, form.top - s.top, form.width, form.height]]
+        const fresh = Math.abs(s.width - W) > 1 || Math.abs(s.height - H) > 1 || Math.abs(r - R) > 8 || Math.abs(g - G) > 4 || quiet.some((q, i) => q.some((v, j) => Math.abs(v - (still[i]?.[j] ?? -99)) > 8))
+        W = s.width; H = s.height; R = r; G = g; still = quiet
         span = Math.max(1, el.offsetHeight - H)
         dx = d.left + d.width / 2 - s.left; dy = d.top + d.height / 2 - s.top; dr = d.width / 2
         tops = flips.map(f => { const r = f.getBoundingClientRect(); return (r.top + r.height / 2 - s.top) / H })
-        if (fresh) sky.size(W, H, R, G)
+        if (fresh) sky.size(W, H, R, G, quiet)
         k = clamp(Math.min(free - 8, H * 0.145) / 71, 0.8, 3)
         top = Math.max(0, H - G - Math.max(R * 1.15, k * 96))
         const a = { left: skip.offsetLeft + s.left, top: ground.offsetTop + skip.offsetTop + s.top, right: skip.offsetLeft + skip.offsetWidth + s.left }, pad = W < 901 ? 0 : 20, x = a.left - s.left - (W < 901 ? 10 : pad)
@@ -132,7 +139,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         slowFrames = !forced && took > 40 && took < 1000 ? slowFrames + 1 : 0
         if (slowFrames >= 8) {
           slowFrames = 0
-          if (sky.ease()) { sky.size(W, H, R, G); measure() } else if (p < 0.02) { stop(); return }
+          if (sky.ease()) { sky.size(W, H, R, G, still); measure() } else if (p < 0.02) { instead(); return }
         }
         const gap = want - p, lgap = lensTo - lens
         p = Math.abs(gap) < 0.0004 ? want : p + gap * 0.16
@@ -147,7 +154,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         unfold()
         if (p !== want || y < span + 2) ask()
       }
-      const resize = () => { if (!measure()) { stop(); return } scroll(); ask() }
+      const resize = () => { if (!measure()) { instead(); return } scroll(); ask() }
       const move = (e: PointerEvent) => {
         if (e.pointerType !== 'mouse') return
         const r = stage.getBoundingClientRect()
@@ -158,7 +165,33 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       const out = () => { lensTo = 0; ask() }
       const lost = (e: Event) => { e.preventDefault(); delete el.dataset.live; el.dataset.still = ''; stopAll() }
 
-      if (!measure()) { delete el.dataset.live; el.dataset.still = ''; return }
+      if (held) {
+        // 7:00, with the paper in the air and the sun at the roofs.
+        const hold = () => {
+          measure(); p = day.seven + FLIGHT * 0.5
+          const big = low ? girth : Math.min(H * 0.105, W * 0.1)
+          sky.draw({ light: 0.06, soft: 0.24, lit: 0.92, glow: 1, sun: [W * (low ? 0.62 : 0.5), low ? H - G - R * 0.42 : H - G - Math.max(R * 0.8, big * 1.35), big], fade: 1, lens: 0, pointer: [0, 0], cell: 6.5 })
+          perform()
+        }
+        hold()
+        import('./carrier').then(({ company }) => { if (gone || !('held' in el.dataset)) return; crew = company(cast); hold() })
+        const seen = new ResizeObserver(hold), dark = (e: Event) => { e.preventDefault(); stop(); el.dataset.still = '' }
+        seen.observe(stage); document.fonts?.ready.then(() => !gone && 'held' in el.dataset && hold())
+        canvas.addEventListener('webglcontextlost', dark)
+        stop = () => { seen.disconnect(); canvas.removeEventListener('webglcontextlost', dark); cast.width = cast.height = 0; delete el.dataset.held }
+        return
+      }
+      if (!measure()) { delete el.dataset.live; begin(true); return }
+      // The button plays the whole morning by itself, until the reader takes over.
+      let playing = 0
+      const leave = () => cancelAnimationFrame(playing), hands = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+      if (asked) {
+        window.scrollTo({ top: 0, behavior: 'instant' })
+        const from = performance.now() + 500
+        const run = (now: number) => { const q = clamp((now - from) / 11000); window.scrollTo({ top: q * span, behavior: 'instant' }); if (q < 1) playing = requestAnimationFrame(run) }
+        playing = requestAnimationFrame(run)
+        hands.forEach(h => window.addEventListener(h, leave, { passive: true, once: true }))
+      }
       want = clamp(-el.getBoundingClientRect().top / span); p = want
       if (p > 0.02) intro = -1e9
       tick(performance.now()); unfold()
@@ -172,7 +205,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       stage.addEventListener('pointermove', move); stage.addEventListener('pointerleave', out)
       canvas.addEventListener('webglcontextlost', lost)
       const stopAll = () => {
-        cancelAnimationFrame(frame); clearInterval(beat); seen.disconnect()
+        leave(); hands.forEach(h => window.removeEventListener(h, leave)); cancelAnimationFrame(frame); clearInterval(beat); seen.disconnect()
         if (front && page) { delete front.dataset.fold; page.style.clipPath = '' }
         skip.style.transform = skip.style.visibility = ''
         cast.width = cast.height = 0; delete stage.dataset.landed; delete stage.dataset.flying; clock.textContent = '7:00'
@@ -184,10 +217,13 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       }
       stop = () => { canvas.removeEventListener('webglcontextlost', lost); stopAll(); delete el.dataset.live; el.dataset.still = '' }
     }).catch(() => { el.dataset.still = '' })
+    begin(reduce.matches)
 
-    const change = () => { if (reduce.matches) stop() }
+    const play = () => { stop(); begin(false, true) }, button = el.querySelector('.sun-play')
+    const change = () => { stop(); begin(reduce.matches) }
+    button?.addEventListener('click', play)
     reduce.addEventListener('change', change)
-    return () => { gone = true; reduce.removeEventListener('change', change); stop() }
+    return () => { gone = true; reduce.removeEventListener('change', change); button?.removeEventListener('click', play); stop() }
   }, [moments, sunrise])
 
   return <section ref={root} className="sun" aria-label="Daily Brief">{children}</section>

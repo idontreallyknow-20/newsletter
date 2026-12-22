@@ -8,10 +8,13 @@ function random(seed: number) {
 
 export interface House { x: number; w: number; h: number; door: number; smoke: number; roof: number }
 /** Where things stand, for whoever lives and passes there. */
-export interface Plan { u: number; floor: number; houses: House[]; desk: [number, number, number, number] }
+export interface Plan { u: number; floor: number; houses: House[]; desk: Box; quiet: Box[] }
+/** Left, top, width, height. */
+export type Box = [number, number, number, number]
 
-/** `room` is how much height the houses may use, so they never stand in front of the words above them. */
-export function drawStreet(w: number, h: number, room: number, ground: number, plan?: Plan): HTMLCanvasElement {
+/** `room` is how much height the houses may use, so they never stand in front of the words above them.
+ * Where they must, no window lights up behind the words (the first of `quiet`), and whoever is up at 2:41 lives clear of all of them. */
+export function drawStreet(w: number, h: number, room: number, ground: number, plan?: Plan, quiet: Box[] = []): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = w; c.height = h
   const g = c.getContext('2d')!
@@ -40,7 +43,9 @@ export function drawStreet(w: number, h: number, room: number, ground: number, p
   const houses: House[] = []
   let n = 0
   const count = Math.ceil(w / (u * 17)) + 1
-  const early = Math.max(1, Math.floor(count * 0.24)) // the house that is awake at 2:41
+  const early = Math.max(1, Math.floor(count * 0.24)) // the house that is awake at 2:41, or the next one with a clear window
+  const under = (b: Box, q: Box | undefined, m = u) => !!q && b[0] < q[0] + q[2] + m && b[0] + b[2] > q[0] - m && b[1] < q[1] + q[3] + m && b[1] + b[3] > q[1] - m
+  let up = -1
   for (let x = -u * 5; x < w + u * 4; n++) {
     const hw = u * (13 + r() * 5), hh = u * (15 + r() * 5), top = floor - hh, peak = top - u * (6 + r() * 3)
     const flip = r() < 0.5, bay = hw * 0.56
@@ -58,22 +63,24 @@ export function drawStreet(w: number, h: number, room: number, ground: number, p
     g.fillRect(cx - u * 0.25, top - u * 5.8, u * 2, u * 0.6)
 
     // Red stays under each pane, so the sashes are part of the house.
-    const wake = n === early ? 0 : 0.12 + r() * 0.88
-    const spots: [number, number, number, number][] = []
-    const writing = n === early
+    const desk: Box = [bx + bay * 0.13, top + u * 1.9, bay * 0.74, u * 5]
+    if (up < 0 && n >= early && desk[0] > 0 && desk[0] + desk[2] < w && !quiet.some(q => under(desk, q))) up = n
+    const writing = n === up, wake = writing || (up < 0 && n === early) ? 0 : 0.12 + r() * 0.88
+    const spots: Box[] = []
     for (let k = 0; k < 2; k++) {
       const wy = top + u * (2.2 + k * 6.6)
       // The one who is up writes at a wide window.
-      if (writing && k === 0) spots.push([bx + bay * 0.13, wy - u * 0.3, bay * 0.74, u * 5])
+      if (writing && k === 0) spots.push(desk)
       else spots.push([bx + bay * 0.16, wy, bay * 0.3, u * 3.6], [bx + bay * 0.54, wy, bay * 0.3, u * 3.6])
       const sx = flip ? bx + bay + (hw - bay) * 0.28 : x + (hw - bay) * 0.24
       if (k === 0) spots.push([sx, wy, (hw - bay) * 0.46, u * 3.2])
     }
     spots.push([bx + bay / 2 - u * 0.8, peak + u * 3.3, u * 1.6, u * 1.9])
-    spots.map(q => q.map(Math.round)).forEach(([a, b, ww, wh], i) => {
+    spots.map(q => q.map(Math.round) as Box).forEach(([a, b, ww, wh], i) => {
       const isDesk = writing && i === 0
       if (isDesk && plan) plan.desk = [a, b, ww, wh]
       const order = isDesk ? 0 : Math.min(0.94, wake * 0.86 + 0.14 + (i % 3) * 0.05 + r() * 0.16)
+      if (under([a, b, ww, wh], quiet[0], u * 0.6)) return
       g.globalCompositeOperation = 'source-over'
       const bar = Math.max(1, Math.round(u * 0.16)), cw = Math.round((ww - bar) / 2), ch = Math.round((wh - bar) / 2)
       g.fillStyle = `rgb(255,${Math.round(30 + order * 215)},0)`
@@ -85,7 +92,8 @@ export function drawStreet(w: number, h: number, room: number, ground: number, p
     x += hw + u * (r() < 0.32 ? 7 + r() * 6 : 1.6)
   }
 
-  if (plan) Object.assign(plan, { u, floor, houses })
+  if (plan) Object.assign(plan, { u, floor, houses, quiet })
+  if (plan && up < 0) plan.desk = [0, 0, 0, 0]
 
   g.globalCompositeOperation = 'lighter'
   g.strokeStyle = near; g.fillStyle = near; g.lineCap = 'round'

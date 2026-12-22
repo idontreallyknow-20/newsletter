@@ -1,7 +1,7 @@
 // The sky, printed live. Two inks, two screens of dots, no gradients: a press
 // has none. Night is ink over nearly all of the paper, and morning is the ink
 // letting go of it.
-import { drawStreet, type Plan } from './street'
+import { drawStreet, type Box, type Plan } from './street'
 
 const VERT = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'
 const FRAG = `
@@ -109,17 +109,17 @@ export function printSky(canvas: HTMLCanvasElement, anyway = false) {
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
   for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
   let dpr = 1, limit = 2
-  const plan: Plan = { u: 1, floor: 0, houses: [], desk: [0, 0, 0, 0] }
+  const plan: Plan = { u: 1, floor: 0, houses: [], desk: [0, 0, 0, 0], quiet: [] }
   return {
     /** The street as drawn, in canvas pixels; `scale()` of them to a CSS pixel. */
     plan, scale: () => dpr,
     gl,
-    size(w: number, h: number, room = h * 0.32, ground = h * 0.12) {
+    size(w: number, h: number, room = h * 0.32, ground = h * 0.12, quiet: Box[] = []) {
       // Two device pixels to a CSS pixel is as fine as a dot screen can show.
       dpr = Math.min(window.devicePixelRatio || 1, w * h > 1_600_000 ? 1.5 : 2, limit)
       canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr)
       gl.viewport(0, 0, canvas.width, canvas.height)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, drawStreet(canvas.width, canvas.height, room * dpr, ground * dpr, plan))
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, drawStreet(canvas.width, canvas.height, room * dpr, ground * dpr, plan, quiet.map(q => q.map(v => v * dpr) as Box)))
       gl.uniform2f(u('uRes'), canvas.width, canvas.height)
     },
     draw(s: Sky) {

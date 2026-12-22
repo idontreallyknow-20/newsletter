@@ -76,7 +76,7 @@
 @keyframes k-hand { from { opacity: 0; } }
 
 [data-motion='reduced'] :is([class^='k-'], [class*=' k-'], [class^='k-'] *) { transition: none !important; animation: none !important; scale: none !important; }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: .01ms !important; transition-delay: 0s !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
 /* Last, so it wins over the rules above: the chosen option and the switch use the reader's own colours. */
 @media (forced-colors: active) {
   .k-switch-track, .k-glide { border-color: ButtonText; }

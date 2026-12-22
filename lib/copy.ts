@@ -19,7 +19,7 @@ const en = {
   clock: {
     start: 'It’s still dark. Today’s story gets written.',
     preview: 'The finished issue goes to Joseph. He has until 7:00 to stop it.',
-    out: 'The issue lands, in English and Chinese.',
+    out: 'The issue lands, in English and Chinese.', play: 'Play the morning',
     sunrise: 'The sun comes up over Toronto.',
   },
   form: {
@@ -71,7 +71,7 @@ const zh: typeof en = {
   clock: {
     start: '天还没亮。今天这一期正在写。',
     preview: '写好的稿子发给Joseph。7点之前，他都可以叫停。',
-    out: '中英文两版同时送到。',
+    out: '中英文两版同时送到。', play: '看天亮的过程',
     sunrise: '多伦多日出。',
   },
   form: {

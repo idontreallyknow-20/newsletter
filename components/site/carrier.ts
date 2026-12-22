@@ -215,7 +215,8 @@ export function company(canvas: HTMLCanvasElement) {
       // Smoke, once a house is up: dots that grow, drift and thin out.
       houses.forEach((h, i) => {
         const up = step(p, 0.08 + ((i * 7) % 5) * 0.07, 0.2 + ((i * 7) % 5) * 0.07)
-        if (!up || i % 3 === 1) return
+        const q = plan.quiet[0], chimney = plan.floor - h.roof
+        if (!up || i % 3 === 1 || (q && h.smoke > q[0] - 9 * plan.u && h.smoke < q[0] + q[2] + plan.u && chimney > q[1] && chimney - 10 * plan.u < q[1] + q[3])) return
         g.fillStyle = PAPER
         for (let j = 0; j < 11; j++) {
           const a = ((j / 11 + t * 0.045 + i * 0.3) % 1), r = u * 0.75 * up * Math.sin(Math.PI * Math.min(1, a * 1.15 + 0.12)) * (0.7 + a * 0.5)
@@ -224,7 +225,7 @@ export function company(canvas: HTMLCanvasElement) {
       })
 
       // The one lit window: somebody at a desk, typing.
-      {
+      if (plan.desk[2]) {
         const [x, y, w, h] = plan.desk.map(v => v / dpr), tap = Math.floor(t * 6)
         g.save(); trace([x, y, x + w, y, x + w, y + h, x, y + h]); g.clip()
         const q = h / 20
@@ -243,7 +244,7 @@ export function company(canvas: HTMLCanvasElement) {
       const steps = floor - u * 0.4
 
       // The writer's cat, on the garden wall, who misses nothing.
-      const own = near(houses, h => h.door, plan.desk[0]), other = houses.filter(h => h !== home)
+      const own = near(houses, h => h.door, plan.desk[0] || W * dpr * 0.2), other = houses.filter(h => h !== home)
       const qx = (own === home ? near(other, h => h.door, home.door) : own).door / dpr, wh = u * 3.6
       cut(INK, [qx - u * 4.4, floor + 1, qx - u * 4.4, floor - wh, qx + u * 4.4, floor - wh, qx + u * 4.4, floor + 1], 0)
       carve(PAPER, Math.max(1, u * 0.16), [qx - u * 4.8, floor - wh, qx + u * 4.8, floor - wh])
