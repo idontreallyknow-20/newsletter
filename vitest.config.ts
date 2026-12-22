@@ -8,6 +8,7 @@ export default defineConfig({
     environment: 'node',
     testTimeout: 20_000,
     hookTimeout: 30_000,
+    setupFiles: ['./tests/setup-admin.ts'],
   },
   resolve: {
     alias: {

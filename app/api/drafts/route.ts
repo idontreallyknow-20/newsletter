@@ -10,9 +10,12 @@ import { ensureSchema } from '@/lib/ensure-schema'
 import { previewLate } from '@/lib/preview'
 import { isDay, rowId } from '@/lib/run'
 import { drafts } from '@/lib/schema'
+import { adminOnly } from '@/lib/admin-only'
 
 /** The newest drafts, without their text. Open one with /api/drafts/<id>. */
 export async function GET() {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     await ensureSchema()
     const rows = await db.select({ id: drafts.id, subject: drafts.subject, language: drafts.language, issueDate: drafts.issueDate, updatedAt: drafts.updatedAt, writtenBy: drafts.writtenBy, usedAt: drafts.usedAt })
@@ -36,6 +39,8 @@ const string = (v: unknown) => typeof v === 'string' ? v : null
  * Send now follows straight away.
  */
 export async function POST(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     const body = await req.json().catch(() => null)
     if (typeof body !== 'object' || body === null) return NextResponse.json({ error: 'Body must be a JSON object' }, { status: 400 })

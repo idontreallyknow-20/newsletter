@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { subscribers } from '@/lib/schema'
+import { adminOnly } from '@/lib/admin-only'
 
 /** Quoted, and with a leading ' where a spreadsheet would run the cell as a formula. */
 function cell(value: string | Date | number | null): string {
@@ -9,6 +10,8 @@ function cell(value: string | Date | number | null): string {
 }
 
 export async function GET() {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     const rows = await db.select().from(subscribers).orderBy(subscribers.createdAt, subscribers.id)
     const csv = [

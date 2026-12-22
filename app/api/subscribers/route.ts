@@ -6,10 +6,13 @@ import { db } from '@/lib/db'
 import { deliveries, subscribers } from '@/lib/schema'
 import { isValidEmail, normalizeEmail } from '@/lib/validate-email'
 import { oneLine } from '@/lib/settings'
+import { adminOnly } from '@/lib/admin-only'
 
 
 /** ?q= looks in names and addresses, ?status= narrows the list. byStatus always counts everyone. `refusedAt`: the mail service refused the address then, and it isn't tried since. */
 export async function GET(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     const { searchParams } = new URL(req.url)
     const limit = Math.max(1, whole(searchParams.get('limit'), 100, 500))
@@ -40,6 +43,8 @@ const HERE: Record<string, string> = {
 
 /** Add a reader by hand. Body: { email, name?, language?, frequency? }. */
 export async function POST(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     const body = await req.json().catch(() => null)
     const email = normalizeEmail(body?.email)

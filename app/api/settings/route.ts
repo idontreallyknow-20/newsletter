@@ -3,8 +3,11 @@ import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { settings } from '@/lib/schema'
 import { EDITABLE_SETTINGS } from '@/lib/settings'
+import { adminOnly } from '@/lib/admin-only'
 
 export async function GET() {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     const rows = await db.select().from(settings)
     const map: Record<string, string> = {}
@@ -20,6 +23,8 @@ export async function GET() {
 
 /** Saves the keys in lib/settings.ts and ignores any other. One bad value saves nothing, and is named. */
 export async function POST(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     const body = await req.json().catch(() => null)
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return NextResponse.json({ error: 'Body must be a JSON object' }, { status: 400 })

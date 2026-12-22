@@ -3,8 +3,11 @@ import { db } from '@/lib/db'
 import { drafts } from '@/lib/schema'
 import { eq } from 'drizzle-orm'
 import { rowId } from '@/lib/run'
+import { adminOnly } from '@/lib/admin-only'
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     const id = rowId((await params).id)
     if (!id) return NextResponse.json({ error: 'Invalid id' }, { status: 400 })
@@ -17,6 +20,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     const id = rowId((await params).id)
     if (!id) return NextResponse.json({ error: 'Invalid id' }, { status: 400 })

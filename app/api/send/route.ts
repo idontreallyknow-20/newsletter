@@ -16,6 +16,7 @@ import { createIssue, deliverIssue, findIssue, reviseUnsent, sameIssue, sameText
 import { isDay, rowId } from '@/lib/run'
 import { revalidateSite } from '@/lib/revalidate'
 import { oneLine } from '@/lib/settings'
+import { adminOnly } from '@/lib/admin-only'
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[]): T[] => {
   const chosen = Array.isArray(value) ? allowed.filter(a => value.includes(a)) : []
@@ -26,6 +27,8 @@ const audience = (frequencies: unknown) => Array.from(new Set(pick(frequencies, 
 
 /** How many readers a send would reach. ?languages=en&frequencies=daily,weekly, or ?date=YYYY-MM-DD (or today) for that day's issue. */
 export async function GET(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   const q = new URL(req.url).searchParams
   try {
     const asked = q.get('date'), day = asked === 'today' ? getIssueDate() : asked
@@ -54,6 +57,8 @@ const asks = (before: Before) => NextResponse.json({ error: `${wentOut(before)} 
  * send, which is how the page says that the owner was told.
  */
 export async function POST(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   const deadline = Date.now() + 52_000
   try {
     const body = await req.json().catch(() => null)

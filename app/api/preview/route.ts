@@ -17,6 +17,7 @@ import { closeDead, findIssue, tooLong } from '@/lib/send-issue'
 import { isDay } from '@/lib/run'
 import { progress, stopDay } from '@/lib/stop'
 import { getIssueDate, evaluateSend, runsLeft, SEND_REASON_TEXT, type SendBlockReason } from '@/lib/schedule'
+import { adminOnly } from '@/lib/admin-only'
 
 export interface PreviewItem {
   issueDate: string
@@ -49,6 +50,8 @@ export interface PreviewItem {
 
 /** Today's and upcoming issues: drafts in the database plus files on GitHub not yet imported. */
 export async function GET() {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     await ensureSchema()
     await closeDead()
@@ -123,6 +126,8 @@ const OUT = 'This issue already went out, so there is nothing left to stop.'
 
 /** Actions on one issue date: email the preview now, skip or unskip the day, import the GitHub file. */
 export async function POST(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   let body: { date?: string; action?: string }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Body must be JSON' }, { status: 400 }) }
   const issueDate = body.date || ''

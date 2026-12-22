@@ -3,9 +3,12 @@ import { writer } from '@/lib/byline'
 import { errorMessage, loadSettings, mailOwner, senderFrom } from '@/lib/cron'
 import { issueComposer, tooLong } from '@/lib/send-issue'
 import { oneLine } from '@/lib/settings'
+import { adminOnly } from '@/lib/admin-only'
 
 /** The real email, to the owner only, with links that really work for the owner's address. */
 export async function POST(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     const body = await req.json().catch(() => null)
     const subject = oneLine(body?.subject, 250)
