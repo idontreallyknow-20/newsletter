@@ -3,10 +3,13 @@
 // grow toward the light. The same numbers always give the same print.
 
 export const N = '#101a38', P = '#e6e8e4', O = '#f0431e', L = '#ffcf70'
+/** Ink that stays dark at night too, for what is drawn on a yellow or orange ground. */
+export const K = '#0f1a37'
+const WHITE = '#f4f5f2', NIGHT = `<style>@media(prefers-color-scheme:dark){[fill="${N}"]{fill:${P}}[stroke="${N}"]{stroke:${P}}[fill="${WHITE}"]{fill:${N}}[stroke="${WHITE}"]{stroke:${N}}}</style>`
 export const W = 240, H = 160
 
 const f = n => String(Math.round(n * 10) / 10).replace(/^(-?)0\./, '$1.')
-const pair = (x, y) => `${f(x)}${y < 0 && !f(y).startsWith('-0') ? '' : ' '}${f(y)}`
+const pair = (x, y) => `${f(x)}${f(y)[0] === '-' ? '' : ' '}${f(y)}`
 
 export function block(seed) {
   let s = seed * 7919
@@ -76,8 +79,8 @@ export function block(seed) {
       m = [old[0] * n[0] + old[2] * n[1], old[1] * n[0] + old[3] * n[1], old[0] * n[2] + old[2] * n[3], old[1] * n[2] + old[3] * n[3], ...on([x, y])]
       draw(b); m = old
     },
-    /** The light ink gets a dark edge from the key block, printed a hair low, so a white coat still shows on a white morning. */
-    svg: () => {
+    /** The light ink gets a dark edge from the key block, printed a hair low, so a white coat still shows on a white morning. `night` is for the pages people read: white a shade over the paper, and on a dark page the dark parts print light. */
+    svg: ({ w = W, h = H, night } = {}) => {
       let key = '', body = '', n = 0
       for (const o of out) {
         const light = o.c === P || o.c === L, stroke = o.extra?.includes('stroke=')
@@ -86,7 +89,8 @@ export function block(seed) {
         else if (light) { defs += `<path id="l${n}" d="${o.d}"${o.extra}/>`; body += `<use href="#l${n}" fill="${o.c}"/>`; key += `<use href="#l${n++}" fill="${N}"/>` }
         else body += `<path fill="${o.c}"${o.extra} d="${o.d}"/>`
       }
-      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${defs ? `<defs>${defs}</defs>` : ''}${key ? `<g stroke="${N}" stroke-width="1.7" stroke-linejoin="round" transform="translate(.55 .45)">${key}</g>` : ''}${body}</svg>`
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${night ? NIGHT : ''}${defs ? `<defs>${defs}</defs>` : ''}${key ? `<g stroke="${N}" stroke-width="${night ? 2.3 : 1.7}" stroke-linejoin="round" transform="translate(${night ? '.35 .3' : '.55 .45'})">${key}</g>` : ''}${body}</svg>`
+      return night ? svg.replaceAll(P, WHITE).replaceAll(`{fill:${WHITE}}`, `{fill:${P}}`).replaceAll(`{stroke:${WHITE}}`, `{stroke:${P}}`) : svg
     },
   }
   return b
