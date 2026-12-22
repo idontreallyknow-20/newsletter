@@ -2,25 +2,14 @@ import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { sql } from 'drizzle-orm'
 import { cookies } from 'next/headers'
-import { deriveSessionToken } from '@/lib/token'
-import { timingSafeEqual } from 'crypto'
+import { checkSession, COOKIE } from '@/lib/session'
+import { errorMessage } from '@/lib/errors'
 import { SCHEMA_STATEMENTS, DEFAULT_SETTINGS } from '@/lib/ensure-schema'
 
-function safeEqual(a: string, b: string) {
-  try {
-    const ab = Buffer.from(a), bb = Buffer.from(b)
-    if (ab.length !== bb.length) return false
-    return timingSafeEqual(ab, bb)
-  } catch { return false }
-}
-
 export async function GET() {
-  const stored = process.env.DASHBOARD_PASSWORD
-  if (!stored) return NextResponse.json({ error: 'Server not configured' }, { status: 500 })
-  const cookieStore = await cookies()
-  const session = cookieStore.get('nhq_session')
-  const expected = deriveSessionToken(stored)
-  if (!session?.value || !safeEqual(session.value, expected)) {
+  if (!process.env.DASHBOARD_PASSWORD) return NextResponse.json({ error: 'Server not configured' }, { status: 500 })
+  // On a new database there is no table to look the session up in yet, and this is what makes it.
+  if (await checkSession((await cookies()).get(COOKIE)?.value) === 'out') {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -36,8 +25,7 @@ export async function GET() {
       await db.execute(statement)
       results.push('ok')
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      results.push(`error: ${msg}`)
+      results.push(`error: ${errorMessage(err)}`)
     }
   }
   const hasError = results.some(r => r.startsWith('error'))

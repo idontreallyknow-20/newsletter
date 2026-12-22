@@ -9,10 +9,13 @@ export const AUTHOR_FULL_NAME = 'Joseph Wah Sing Leung'
 
 // Joseph's personal hub site. Every project links back to it, and the Person
 // entity uses the hub's @id so search engines merge both sites into one person.
-export const HUB_URL = 'https://josephleung-site.vercel.app'
+export const HUB_URL = 'https://joseph-leung.vercel.app'
+// The earlier hub, kept in sameAs so old links still tie to the same person.
+export const OLD_HUB_URL = 'https://josephleung-site.vercel.app'
 export const PERSON_ID = `${HUB_URL}/#joseph`
-export const AUTHOR_DESCRIPTION = 'Joseph Leung is the founder and writer of Daily Brief (dailybriefhq.com), a morning newsletter on economics and AI. He is a Grade 11 student in Richmond Hill, Ontario, and a retired national-level chess player who won the Canadian national team championship three times.'
-export const SITE_DESCRIPTION = 'Daily Brief (dailybriefhq) is a morning newsletter on economics and AI, written before school by Joseph Leung, a Grade 11 student and three-time national team chess champion in Richmond Hill, Ontario. Free, in English and Chinese.'
+export const AUTHOR_DESCRIPTION = 'Joseph Leung is the founder of Daily Brief (dailybriefhq.com), a morning newsletter on economics and AI. He is a Grade 11 student in Richmond Hill, Ontario, and a retired national-level chess player who won the Canadian national team championship three times. His team placed in the top 12 at the Rotman Boardroom case competition, and he is co-founder and CEO of NerfChess.'
+export const SITE_DESCRIPTION = 'Daily Brief is a free morning newsletter that explains one story in economics or AI in plain words, with its main sources named. In English and Chinese, between 7:00 and 8:00 AM Toronto time. Run by Joseph Leung.'
+export const SITE_DESCRIPTION_ZH = 'Daily Brief是一份免费的晨间通讯，每天早上用大白话讲清楚一条经济或AI新闻，并写明主要来源。中英双语，多伦多时间早上7点到8点之间发出。由Joseph Leung创办。'
 
 // Public chess records. Linked from the About page and the Person entity so a
 // search for the name resolves to one person.
@@ -34,6 +37,7 @@ export const PROFILE_LINKS = {
 // name to one entity, so keep this list in step with the hub site.
 export const SAME_AS: string[] = [
   HUB_URL,
+  OLD_HUB_URL,
   PROFILE_LINKS.linkedin,
   PROFILE_LINKS.github,
   CHESS_PROFILES.fide.url,
@@ -46,7 +50,7 @@ export const SAME_AS: string[] = [
 
 export const KNOWS_ABOUT = [
   'Economics', 'Artificial intelligence', 'Macroeconomics', 'Monetary policy', 'Canadian economy',
-  'Semiconductors', 'Labour markets', 'Housing markets', 'Chess',
+  'Semiconductors', 'Labour markets', 'Housing markets', 'Chess', 'Business case competitions',
 ]
 
 export function personJsonLd() {
@@ -61,7 +65,7 @@ export function personJsonLd() {
     url: HUB_URL,
     image: `${SITE_URL}/joseph.jpg`,
     description: AUTHOR_DESCRIPTION,
-    jobTitle: 'Founder, Daily Brief',
+    jobTitle: ['Founder, Daily Brief', 'Co-founder and CEO, NerfChess'],
     birthDate: '2010',
     identifier: [
       { '@type': 'PropertyValue', propertyID: 'FIDE ID', value: CHESS_PROFILES.fide.id, url: CHESS_PROFILES.fide.url },
@@ -75,12 +79,15 @@ export function personJsonLd() {
     nationality: { '@type': 'Country', name: 'Canada' },
     knowsAbout: KNOWS_ABOUT,
     knowsLanguage: ['en', 'zh'],
-    award: ['Three-time Canadian national team chess champion'],
+    award: ['Three-time Canadian national team chess champion', 'Top 12, Rotman Boardroom case competition'],
     alumniOf: { '@type': 'EducationalOrganization', name: 'York Region District School Board' },
     sameAs: [...SAME_AS, `${SITE_URL}/about`],
     worksFor: { '@id': `${SITE_URL}/#publication` },
   }
 }
+
+/** The picture shown when a page is shared, at an address that stays the same. */
+export const shareImage = (lang: 'en' | 'zh', slug: string | null, alt: string) => ({ url: `/share/${lang === 'zh' ? 'zh/' : ''}${slug ?? 'daily-brief'}.png`, width: 1200, height: 630, type: 'image/png', alt })
 
 export function publicationJsonLd() {
   return {
@@ -90,7 +97,7 @@ export function publicationJsonLd() {
     name: SITE_NAME,
     alternateName: [SITE_HANDLE, 'Daily Brief HQ', 'dailybriefhq.com', 'Daily Brief by Joseph Leung'],
     url: SITE_URL,
-    logo: `${SITE_URL}/opengraph-image`,
+    logo: `${SITE_URL}/share/daily-brief.png`,
     founder: { '@id': PERSON_ID },
     description: SITE_DESCRIPTION,
   }
@@ -112,23 +119,26 @@ export function websiteJsonLd() {
   }
 }
 
-export function articleJsonLd(a: { slug: string; title: string; description: string; datePublished: string; section: string; wordCount?: number }) {
+export function articleJsonLd(a: { path: string; title: string; description: string; datePublished: string; section: string; wordCount?: number; lang: 'en' | 'zh'; image: string; ai?: boolean }) {
   return {
     '@context': 'https://schema.org',
     '@type': 'NewsArticle',
-    '@id': `${SITE_URL}/issues/${a.slug}`,
+    '@id': `${SITE_URL}${a.path}`,
     headline: a.title,
     description: a.description,
     datePublished: a.datePublished,
     dateModified: a.datePublished,
     articleSection: a.section,
-    wordCount: a.wordCount,
-    inLanguage: 'en',
+    wordCount: a.lang === 'en' ? a.wordCount : undefined,
+    inLanguage: a.lang === 'zh' ? 'zh-CN' : 'en-CA',
     isAccessibleForFree: true,
-    mainEntityOfPage: `${SITE_URL}/issues/${a.slug}`,
-    image: [`${SITE_URL}/issues/${a.slug}/opengraph-image`],
-    author: { '@id': PERSON_ID, '@type': 'Person', name: AUTHOR_NAME, url: HUB_URL },
-    publisher: { '@id': `${SITE_URL}/#publication`, '@type': 'Organization', name: SITE_NAME, logo: { '@type': 'ImageObject', url: `${SITE_URL}/opengraph-image` } },
+    mainEntityOfPage: `${SITE_URL}${a.path}`,
+    image: [`${SITE_URL}${a.image}`],
+    // When AI drafted it, the publication signs it. The page says Joseph was sent the draft, not that he edited it.
+    ...(a.ai
+      ? { author: { '@id': `${SITE_URL}/#publication`, '@type': 'Organization', name: SITE_NAME, url: SITE_URL } }
+      : { author: { '@id': PERSON_ID, '@type': 'Person', name: AUTHOR_NAME, url: HUB_URL } }),
+    publisher: { '@id': `${SITE_URL}/#publication`, '@type': 'Organization', name: SITE_NAME, logo: { '@type': 'ImageObject', url: `${SITE_URL}/share/daily-brief.png` } },
   }
 }
 

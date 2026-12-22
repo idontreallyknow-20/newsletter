@@ -51,8 +51,12 @@ describe('recipientFrequenciesFor', () => {
     expect(recipientFrequenciesFor(daily, '2026-09-08')).toEqual(['daily', 'both'])
     expect(recipientFrequenciesFor({ schedule_frequency: 'weekdays', schedule_day: '5' }, '2026-09-11')).toEqual(['daily', 'weekly', 'both']) // Friday
   })
-  it('weekly schedule targets weekly and both readers', () => {
-    expect(recipientFrequenciesFor({ schedule_frequency: 'weekly' }, '2026-09-07')).toEqual(['weekly', 'both'])
+  it('once a week there is one issue, so every reader gets it', () => {
+    expect(recipientFrequenciesFor({ schedule_frequency: 'weekly' }, '2026-09-07')).toEqual(['daily', 'weekly', 'both'])
+  })
+  it('weekdays with a weekend for the weekly: Friday stands in, or weekly readers would never hear from us', () => {
+    const got = ['07', '08', '09', '10', '11'].map(d => recipientFrequenciesFor({ schedule_frequency: 'weekdays', schedule_day: '0' }, `2026-09-${d}`).includes('weekly'))
+    expect(got).toEqual([false, false, false, false, true])
   })
   it('weeklyDay tolerates garbage', () => {
     expect(weeklyDay({ schedule_day: '9' })).toBe(1)
@@ -94,6 +98,13 @@ describe('nextSendLabel', () => {
     const on = { autosend_enabled: 'true', schedule_frequency: 'daily' }
     expect(nextSendLabel(on, new Date('2026-09-07T09:00:00Z'))).toBe('Today, about 7:00 AM Toronto')   // 5 AM EDT
     expect(nextSendLabel(on, new Date('2026-09-07T13:00:00Z'))).toBe('Tomorrow, about 7:00 AM Toronto') // 9 AM EDT
+  })
+  it('knows what is out, what you stopped, and what a later run can still take', () => {
+    const on = { autosend_enabled: 'true', schedule_frequency: 'daily' }, seven20 = new Date('2026-09-07T11:20:00Z'), five = new Date('2026-09-07T09:00:00Z')
+    expect(nextSendLabel(on, seven20, { waiting: true })).toBe('Today, with the next run this morning')
+    expect(nextSendLabel(on, new Date('2026-09-07T14:20:00Z'), { waiting: true })).toBe('Tomorrow, about 7:00 AM Toronto')
+    expect(nextSendLabel(on, five, { stopped: ['2026-09-07'] })).toBe('Tomorrow, about 7:00 AM Toronto')
+    expect(nextSendLabel(on, five, { out: ['2026-09-07'], stopped: ['2026-09-08'] })).toBe('Wednesday, about 7:00 AM Toronto')
   })
   it('skips the weekend on weekdays frequency', () => {
     const wk = { autosend_enabled: 'true', schedule_frequency: 'weekdays' }

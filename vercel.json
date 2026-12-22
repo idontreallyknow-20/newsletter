@@ -1,13 +1,9 @@
 {
   "crons": [
-    {
-      "path": "/api/cron/generate",
-      "schedule": "0 9 * * *"
-    },
-    {
-      "path": "/api/cron/send",
-      "schedule": "0 11 * * *"
-    }
+    { "path": "/api/cron/generate", "schedule": "0 9 * * *" },
+    { "path": "/api/cron/send", "schedule": "0 11 * * *" },
+    { "path": "/api/cron/send", "schedule": "0 12 * * *" },
+    { "path": "/api/cron/send", "schedule": "0 13 * * *" }
   ],
   "git": {
     "deploymentEnabled": {

@@ -6,6 +6,8 @@ const nextConfig = {
   htmlLimitedBots: /.*/,
   async headers() {
     return [
+      // Their address carries a stamp of the drawing, so a changed one is a new address.
+      { source: '/art/:file', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
       {
         source: '/(.*)',
         headers: [
@@ -18,7 +20,7 @@ const nextConfig = {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+              `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}` /* only the dev server evaluates code */,
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: https:",
               "font-src 'self' data:",

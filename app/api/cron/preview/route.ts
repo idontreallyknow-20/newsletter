@@ -2,13 +2,16 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 import { NextResponse } from 'next/server'
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { drafts, sentEmails } from '@/lib/schema'
+import { sentEmails } from '@/lib/schema'
 import { cronAuthorized, loadSettings, logRun, notifyOwner, errorMessage } from '@/lib/cron'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { queuedFromGitHub } from '@/lib/queue'
+import { aiDrafts } from '@/lib/byline'
+import { draftFor, kept, placeAiDraft } from '@/lib/drafts'
 import { sendOwnerPreview } from '@/lib/preview'
+import { isDay } from '@/lib/run'
 import { getIssueDate } from '@/lib/schedule'
 
 /**
@@ -21,7 +24,7 @@ async function handle(req: Request) {
   if (!cronAuthorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const url = new URL(req.url)
   const issueDate = url.searchParams.get('date') || getIssueDate()
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(issueDate)) return NextResponse.json({ error: 'date must be YYYY-MM-DD' }, { status: 400 })
+  if (!isDay(issueDate)) return NextResponse.json({ error: 'date must be YYYY-MM-DD' }, { status: 400 })
 
   let s: Record<string, string> = {}
   try {
@@ -34,6 +37,13 @@ async function handle(req: Request) {
       return NextResponse.json({ skipped: true, reason: 'already_sent', issueDate })
     }
 
+    const leaveOut = async (own: boolean) => {
+      await logRun({ job: 'generate', issueDate, status: 'skipped', message: own ? 'You wrote this one yourself, so the AI draft was left out' : 'AI drafts are off, so the new file was left out' })
+      return NextResponse.json({ skipped: true, reason: own ? 'owner_wrote_it' : 'ai_drafts_off', issueDate })
+    }
+    const own = kept(await draftFor(issueDate, 'en'))
+    if (own || !aiDrafts(s)) return leaveOut(own)
+
     const en = await queuedFromGitHub(issueDate, 'en')
     if (!en) {
       await logRun({ job: 'generate', issueDate, status: 'error', message: `queue/${issueDate}.en.json not found or invalid on GitHub` })
@@ -41,18 +51,11 @@ async function handle(req: Request) {
     }
     const zh = await queuedFromGitHub(issueDate, 'zh')
 
-    // The committed file is the source of truth for that day. Replace whatever
-    // draft is there (a Compose draft the 5 AM job stamped, an older commit),
-    // but keep a skip the owner already recorded.
-    for (const [language, issue] of [['en', en], ['zh', zh]] as const) {
-      if (!issue) continue
-      const [existing] = await db.select({ id: drafts.id }).from(drafts)
-        .where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, language))).limit(1)
-      if (existing) await db.update(drafts).set({ ...issue, updatedAt: new Date() }).where(eq(drafts.id, existing.id))
-      else await db.insert(drafts).values({ ...issue, language, issueDate })
-    }
+    // The committed file replaces an older AI draft and keeps a skip the owner
+    // recorded. It asks again whether the owner wrote one: GitHub took a while.
+    if (!await placeAiDraft(issueDate, en, zh)) return leaveOut(true)
 
-    const { to } = await sendOwnerPreview({ settings: s, issueDate, issue: en })
+    const { to } = await sendOwnerPreview({ settings: s, issueDate, issue: { ...en, writtenBy: 'ai' } })
     await logRun({
       job: 'generate', issueDate, status: 'ok',
       message: `Queue commit picked up, preview sent to ${to}`,

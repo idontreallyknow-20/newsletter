@@ -1,42 +1,30 @@
 import { NextResponse } from 'next/server'
-import { db } from '@/lib/db'
-import { settings } from '@/lib/schema'
-import { buildEmailHtml, sendToRecipients } from '@/lib/email'
-import { signEmailToken } from '@/lib/token'
-import { markdownToHtml } from '@/lib/markdown'
-import { getIssueDate } from '@/lib/schedule'
+import { writer } from '@/lib/byline'
+import { errorMessage, loadSettings, mailOwner, senderFrom } from '@/lib/cron'
+import { issueComposer, tooLong } from '@/lib/send-issue'
+import { oneLine } from '@/lib/settings'
 
+/** The real email, to the owner only, with links that really work for the owner's address. */
 export async function POST(req: Request) {
   try {
-    const { subject, bodyMarkdown, previewText, language } = await req.json()
-    if (!subject || !bodyMarkdown) {
-      return NextResponse.json({ error: 'Subject and body are required' }, { status: 400 })
-    }
+    const body = await req.json().catch(() => null)
+    const subject = oneLine(body?.subject, 250)
+    const bodyMarkdown = typeof body?.bodyMarkdown === 'string' ? body.bodyMarkdown : ''
+    if (!subject || !bodyMarkdown.trim()) return NextResponse.json({ error: 'Subject and body are required' }, { status: 400 })
+    const s = await loadSettings()
+    const { ownerEmail } = senderFrom(s)
+    if (!ownerEmail) return NextResponse.json({ error: 'Owner email not configured in Settings' }, { status: 400 })
 
-    const settingRows = await db.select().from(settings)
-    const s: Record<string, string> = {}
-    for (const row of settingRows) { if (row.value) s[row.key] = row.value }
-
-    const fromName = s.from_name || 'Newsletter'
-    const fromEmail = s.from_email || process.env.FROM_EMAIL || ''
-    const ownerEmail = s.owner_email || process.env.OWNER_EMAIL || ''
-    const newsletterName = s.newsletter_name || 'Newsletter'
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'
-
-    if (!ownerEmail) {
-      return NextResponse.json({ error: 'Owner email not configured in Settings' }, { status: 400 })
-    }
-
-    const bodyHtml = markdownToHtml(bodyMarkdown)
-    const emailSecret = process.env.EMAIL_TOKEN_SECRET || process.env.DASHBOARD_PASSWORD || ''
-    const token = signEmailToken(ownerEmail, emailSecret)
-    const unsubscribeUrl = `${baseUrl}/api/unsubscribe?email=${encodeURIComponent(ownerEmail)}&token=${token}`
-    const html = buildEmailHtml({ newsletterName, subject, issueDate: getIssueDate(), language: language === 'zh' ? 'zh' : 'en', bodyHtml, unsubscribeUrl, siteUrl: baseUrl, previewText: previewText || undefined })
-
-    await sendToRecipients({ to: [ownerEmail], subject: `[TEST] ${subject}`, html, fromName, fromEmail, unsubscribeUrl })
-
-    return NextResponse.json({ success: true, sentTo: ownerEmail })
-  } catch {
-    return NextResponse.json({ error: 'Test send failed' }, { status: 500 })
+    const zh = body.language === 'zh', previewText = oneLine(body.previewText, 200) || null
+    const mail = issueComposer(s, {
+      subject, previewText, bodyMarkdown, slug: null, issueDate: null, writtenBy: writer(zh && body.englishBy !== undefined ? body.englishBy : body.writtenBy), writtenByZh: writer(body.writtenBy), sentAt: new Date(),
+      subjectZh: zh ? subject : null, previewTextZh: zh ? previewText : null, bodyMarkdownZh: zh ? bodyMarkdown : null,
+    })({ email: ownerEmail, language: zh ? 'zh' : 'en' })
+    await mailOwner(s, { ...mail, subject: `[TEST] ${subject}` })
+    const kb = tooLong(mail.html)
+    return NextResponse.json({ success: true, sentTo: ownerEmail, ...(kb ? { warning: `This issue is ${kb} KB. Gmail cuts emails off at about 100 KB.` } : {}) })
+  } catch (err) {
+    console.error('[send-test] failed:', errorMessage(err))
+    return NextResponse.json({ error: `Test send failed. ${errorMessage(err)}` }, { status: 502 })
   }
 }

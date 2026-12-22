@@ -13,7 +13,8 @@ describe('buildEmailHtml', () => {
   })
 
   it('includes the body html', () => {
-    expect(buildEmailHtml(base)).toContain('<p>Hello world</p>')
+    // The paragraph carries inline styles, because some mail apps drop <style>.
+    expect(buildEmailHtml(base)).toMatch(/<p [^>]*style="[^"]+"[^>]*>Hello world<\/p>/)
   })
 
   it('includes the unsubscribe link', () => {
