@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
+import { getArticle } from '@/lib/articles'
 import { dailyIssue, dailyIssues } from '@/lib/archive'
 import { coverMap } from '@/lib/cover-map'
 import { Daily, type Neighbour } from '@/components/site/IssuePage'
@@ -17,11 +18,12 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const issue = await dailyIssue(slug)
   if (!issue?.hasZh) return {}
   const description = describe(issue, 'zh')
-  return { title: issue.subjectZh!, description, alternates: pair('zh', `/issues/${slug}`, `/zh/issues/${slug}`), openGraph: { title: issue.subjectZh!, description, type: 'article', publishedTime: issue.sentAt.toISOString(), siteName: 'Daily Brief', locale: 'zh_CN', images: [shareImage('zh', slug, issue.subjectZh!)] } }
+  return { title: issue.subjectZh!, description, alternates: pair('zh', `/issues/${slug}`, `/zh/issues/${slug}`), openGraph: { title: issue.subjectZh!, description, type: 'article', url: `/zh/issues/${slug}`, publishedTime: issue.sentAt.toISOString(), siteName: 'Daily Brief', locale: 'zh_CN', images: [shareImage('zh', slug, issue.subjectZh!)] } }
 }
 
 export default async function IssuePage(props: Props) {
   const { slug } = await props.params
+  if (getArticle(slug)) redirect(`/issues/${slug}`) // the long reads exist in English only
   const [issue, every] = await Promise.all([dailyIssue(slug), dailyIssues()])
   if (!issue?.hasZh) redirect('/zh/lost') // a 404 with something on it, see lib/public-paths.ts
   const all = every.filter(x => x.hasZh), i = all.findIndex(x => x.slug === slug)
