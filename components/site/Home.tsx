@@ -1,5 +1,6 @@
 import { dailyIssues } from '@/lib/archive'
 import { COPY, SKY, at, dateText, torontoDate, type Lang } from '@/lib/copy'
+import { coverMap } from '@/lib/cover-map'
 import { localMinutes, sunriseMinutes } from '@/lib/sun'
 import { ARTICLES } from '@/lib/articles'
 import Editions from './Editions'
@@ -62,7 +63,7 @@ export default async function Home({ lang }: { lang: Lang }) {
             </div>
           </div>
         </Sunrise>
-        <FrontPage lang={lang} issues={issues} />
+        <FrontPage lang={lang} issues={issues} cover={coverMap(all).get(latest?.slug ?? ARTICLES[0].slug)} />
         <Run lang={lang} issues={all} lead={latest?.slug} />
         <LongReads lang={lang} />
         {all.some(i => i.hasZh) && <Editions lang={lang} issue={all.find(i => i.hasZh)!} />}

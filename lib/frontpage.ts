@@ -67,6 +67,8 @@ const HAN = /[\u4e00-\u9fff]/
 const said = (figure: string) => figure.replace(/(\d)\s(?=[万亿])/, '$1').replace(/^(\d{1,4}),(\d)00\d?$/, (_, a, b) => `${a}${b === '0' ? '' : `.${b}`}万`.replace(/^(\d+)(?:\.(\d))?万$/, (__, n, d) => `${(Number(n) + Number(d ?? 0) / 10) / 10}万`)).replace(/%(?:上调|下调|升|降|加|减)到/, '%到')
 
 const LOOSE = /(?:^|\s)(?:by|to|at|of|on|in|for|from|above|below|over|under|about|roughly|almost|nearly|just|only|another|more than|less than|fewer than|around|a|an|the|with|is|are|was|were|and|some|as much as|still)$/i
+/** "its policy rate" says nothing without the line before it. */
+const owned = (label: string) => (/^(?:its|their|his|her)\s/i.test(label) ? null : label)
 /** The words that say what a figure counts, three to six of them where the sentence allows it, in the order they were printed. */
 export function figureLabel(sentence: string, figure: string): string | null {
   const at = sentence.indexOf(figure)
@@ -83,12 +85,15 @@ export function figureLabel(sentence: string, figure: string): string | null {
   const before = strip(sentence.slice(0, at).split(/[,;:()“”"]|\s(?:that|which|while|because|when|where|with|and (?=the|its|their|it)|but|(?:said|says|reported|wrote|noted|found|announced)(?: on \w+)?)\s/i).at(-1)!.replace(/^\s*that\s/, ''))
   const after = sentence.slice(at + figure.length).split(/[,;:()“”"]|\.(?:\s|$)|\s(?:that|which|while|because|when|where|but|as|(?<!between \w+ )and)\s/i)[0].trim()
   const n = (t: string) => t.split(/\s+/).filter(Boolean).length, whole = `${before} ${after}`.trim()
+  // "The US lost 6,000 jobs in November" is read under its figure as "jobs the US lost in November".
+  const done = /^(\w.*\s(?:lost|added|shed|cut|created|built|sold|gained|bought|hired|gave out))$/.exec(before), thing = /^([a-z]+)(?:\s(.*))?$/.exec(after)
+  if (done && thing && n(whole) <= 8 && !LOOSE.test(` ${thing[1]}`)) return `${thing[1]} ${done[1].replace(/^(?:The|A|Its)\b/, w => w.toLowerCase())} ${thing[2] ?? ''}`.trim()
   if (n(whole) <= 6) return n(whole) > 1 ? whole : null
   if (n(after) >= 3 && n(after) <= 6 && !/^(?:on|in|from|to|at|over|between|by|for|of|since|after|or|than|per)\b/i.test(after)) return after
-  if (n(before) >= 2 && n(before) <= 6) return before
+  if (n(before) >= 2 && n(before) <= 6) return owned(before)
   // Too long: keep the end of it, from the word that opens the last noun.
   const tail = /\b(?:the|its|their|a|an|this|his|her)\s(?:[\w'’-]+\s?){1,5}$/i.exec(before)?.[0].trim()
-  return tail && n(tail) >= 2 ? tail : null
+  return tail && n(tail) >= 2 ? owned(tail) : null
 }
 
 const DOWN = /\b(?:fell|falls?|falling|drop\w*|los[et]\w*|losses|down|slid|slipped|shrank|lower|cools?)\b|跌|降|减少|回落|流失/, UP = /\b(?:rose|rises?|up|jump\w*|add(?:ed|s)|gain\w*|grew|grows|hike\w*|rais\w+|climb\w*)\b|涨|增|升|加息|回暖/

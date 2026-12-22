@@ -1,5 +1,7 @@
 import { ARTICLES, type Article } from '@/lib/articles'
+import { coverMap } from '@/lib/cover-map'
 import { COPY, SKY, dateText, isoDate, type Lang } from '@/lib/copy'
+import Art from './art/Art'
 
 /** The one number each piece starts from, taken from its own chart. */
 export function headline(a: Article): { value: string; label: string; short: string } {
@@ -16,7 +18,7 @@ export default function LongReads({ lang }: { lang: Lang }) {
   const t = COPY[lang].long, s = SKY[lang]
   const day = (a: Article) => dateText(isoDate(a.date), 'en', { month: 'short', day: 'numeric' })
   if (lang === 'zh') return <section className="long long--one" id="long"><a href="/issues?show=long" hrefLang="en">{s.english}</a></section>
-  const [a, ...rest] = ARTICLES, h = headline(a)
+  const [a, ...rest] = ARTICLES, h = headline(a), art = coverMap([])
   return (
     <section className="long" id="long" aria-labelledby="long-h">
       <div className="long-head"><h2 id="long-h">{t.title}</h2><p>{t.body}</p></div>
@@ -29,7 +31,7 @@ export default function LongReads({ lang }: { lang: Lang }) {
         </a>
         <div>
           <h3>{s.others}</h3>
-          <ol className="long-list">{rest.map(r => <li key={r.slug}><a href={`/issues/${r.slug}`}><strong>{r.title}</strong><span>{day(r)}</span></a></li>)}</ol>
+          <ol className="long-list">{rest.map(r => { const cover = art.get(r.slug); return <li key={r.slug}><a href={`/issues/${r.slug}`}><span className="long-pic" aria-hidden="true">{cover && <Art cover={cover} />}</span><strong>{r.title}</strong><span className="long-day">{day(r)}</span></a></li> })}</ol>
         </div>
       </div>
     </section>

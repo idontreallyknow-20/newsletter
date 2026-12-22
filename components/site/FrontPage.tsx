@@ -1,18 +1,25 @@
 import { Fragment, type ReactNode } from 'react'
 import type { DailyIssue } from '@/lib/archive'
-import { COPY, at, dateText, type Lang } from '@/lib/copy'
+import { COPY, at, dateText, isoDate, type Lang } from '@/lib/copy'
+import type { Cover } from '@/lib/covers'
 import { frontPage } from '@/lib/frontpage'
 import { ARTICLES } from '@/lib/articles'
 import { minutes } from '@/lib/reading'
 import Phrases from './Phrases'
+import Sky, { skyOn } from './Sky'
 
 /** The sheet that was folded under the carrier's arm: Sunrise opens it on the way down. */
 function Sheet({ label, children }: { label: string; children: ReactNode }) {
   return <section className="front" id="today" aria-label={label}><div className="front-in">{children}<i className="front-fold" aria-hidden="true" /><i className="front-fold" aria-hidden="true" /></div></section>
 }
 
+/** The issue's own picture under that morning's sky, moving as the page goes by. The headline beside it is the link that is read out. */
+function Picture({ href, date, cover }: { href: string; date: string; cover?: Cover }) {
+  return cover ? <a className="lead-pic" href={href} tabIndex={-1} aria-hidden="true"><Sky sky={skyOn(date)} date={date} cover={cover} /></a> : null
+}
+
 /** The latest issue, printed in front of you, as far as its first section. */
-export default function FrontPage({ lang, issues }: { lang: Lang; issues: DailyIssue[] }) {
+export default function FrontPage({ lang, issues, cover }: { lang: Lang; issues: DailyIssue[]; cover?: Cover }) {
   const t = COPY[lang].front
   const page = frontPage(issues)
   if (!page) {
@@ -21,6 +28,7 @@ export default function FrontPage({ lang, issues }: { lang: Lang; issues: DailyI
       <Sheet label={a.title}>
         <p className="folio"><span>{t.noDaily}</span></p>
         <h2 className="lead-h" lang="en-CA"><a href={`/issues/${a.slug}`}>{a.title}</a></h2>
+        <Picture href={`/issues/${a.slug}`} date={isoDate(a.date)} cover={cover} />
         <div className="lead-body" lang="en-CA"><p className="p-intro">{a.intro}</p><a className="btn btn--sun" href={`/issues/${a.slug}`}>{t.read}</a></div>
       </Sheet>
     )
@@ -32,6 +40,7 @@ export default function FrontPage({ lang, issues }: { lang: Lang; issues: DailyI
     <Sheet label={lead.subject}>
       <p className="folio"><span>Daily Brief</span><span>{dateText(lead.date, lang)}</span></p>
       <h2 className="lead-h"><a href={href}><Phrases text={lead.subject} lang={lang} /></a></h2>
+      <Picture href={href} date={lead.date} cover={cover} />
       <div className="lead-body">
         <p className="p-intro">{lead.intro}</p>
         {first && <div className="p-cols"><h3>{first.heading}</h3>{first.paragraphs.map((p, i) => <Fragment key={i}><p>{p}</p></Fragment>)}</div>}

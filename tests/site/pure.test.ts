@@ -68,6 +68,11 @@ describe('the figure and the words beside it', () => {
   it('prints no figure that has nothing to do with the headline', () => {
     expect(pick('Nvidia’s new plan: keep owning the chips it ships', 'Also on Thursday, the House voted against the rule for the $1.15 trillion defence bill, Stars and Stripes reported.')).toBeNull()
   })
+  it('reads as a phrase under its figure, and drops one that leans on another line', () => {
+    expect(figureLabel('The US lost 6,000 jobs in November.', '6,000')).toBe('jobs the US lost in November')
+    expect(figureLabel('Canada added 24,000 jobs in November.', '24,000')).toBe('jobs Canada added in November')
+    expect(figureLabel('Yesterday the Bank of Canada quietly raised its policy rate to 2.75% and left the door open to more of the same.', '2.75%')).toBe(null)
+  })
   it('never turns a fall into a rise by cutting the verb', () => { expect(figureLabel('Gasoline was up 30.9% from a year earlier.', '30.9%')).toMatch(/up/) })
 })
 
