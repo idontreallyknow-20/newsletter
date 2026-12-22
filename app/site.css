@@ -141,13 +141,15 @@ button, input { font: inherit; color: inherit; }
 .sun-says { max-width: 44em; text-wrap: balance; font: 500 1rem/1.4 var(--small); }
 .sun-skip { display: block; padding: 10px 0; text-decoration: none; }
 [data-landed] .sun-skip { color: var(--ink); }
+/* While the paper passes behind the headline, each letter is the opposite of what is under it. */
+[data-flying] :is(.sun-clock, .sun-says), [data-flying]:not([data-landed]) .sun-skip { mix-blend-mode: difference; } [data-flying]:not([data-landed]) .sun-skip strong { text-decoration-color: currentColor; }
 .word { white-space: nowrap; }
 .sun-skip span { display: flex; justify-content: space-between; gap: 16px; font: 600 .9375rem/1.2 var(--small); }
 .sun-skip strong { display: block; margin-top: 4px; font: 750 clamp(1.5rem, 2.5vw, 3.75rem)/1 var(--head); font-stretch: 50%; text-wrap: balance; text-decoration: underline; text-decoration-color: var(--sun); text-decoration-thickness: 3px; text-underline-offset: 4px; }
 :lang(zh) .sun-skip strong { line-height: 1.25; }
 @media (max-width: 700px) { :lang(zh) .head--front .head-mark { font-size: 2rem; } }
 @media (max-width: 640px) { .sun-still { --dawn: url('/sky/dawn-tall.webp'); } }
-@media (max-width: 900px) { .sun-ground { display: flex; flex-wrap: wrap; gap: 2px 14px; } .sun-says { flex: 1 1 9rem; } .sun-skip { flex: 1 0 100%; padding: 8px 0; } .sun[data-live] .sun-clock { background: var(--night); } .sun-words { grid-template-columns: minmax(0, 1fr) minmax(0, 340px); } }
+@media (max-width: 900px) { .sun-ground { display: flex; flex-wrap: wrap; gap: 2px 14px; } .sun-says { flex: 1 1 9rem; } .sun-skip { flex: 1 0 100%; padding: 8px 0; } .sun-words { grid-template-columns: minmax(0, 1fr) minmax(0, 340px); } }
 @media (max-width: 640px) {
   .sun-stage { --top: max(54px, 3.375rem); --mark: calc(var(--wide) * .505); --lead: .76; --rows: 2; }
   :lang(zh) .sun-stage { --top: max(62px, 3.875rem); --mark: calc(var(--wide) * .243); --lead: 1.1; }

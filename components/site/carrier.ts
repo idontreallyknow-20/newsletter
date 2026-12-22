@@ -249,7 +249,7 @@ export function company(canvas: HTMLCanvasElement) {
       carve(PAPER, Math.max(1, u * 0.16), [qx - u * 4.8, floor - wh, qx + u * 4.8, floor - wh])
       for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) { const y = floor - wh + (1.3 + r * 1.2) * u, x = qx + (c * 2.8 - 3.9 + r * 1.1) * u; carve(PAPER, Math.max(0.7, u * 0.09), [x, y, x + u * 1.7, y]) }
 
-      const car = step(p / (seven - 0.14), 0.06, 0.6), van = step(p / (seven - 0.14), 0.5, 1.04)
+      const car = step(p / (seven - 0.14), 0.06, 0.6), van = step(p / (seven - 0.14), 0.46, 0.92)
       const kc = u * 0.4 // the far lane
       const q = clamp((p - seven) / 0.2, -1, 1), far = W * 0.5 + k * 40
       const rx = path(q)
@@ -271,11 +271,11 @@ export function company(canvas: HTMLCanvasElement) {
       if (out > 0.1) inside(mix(door, door + dw * 0.45, ramp(out, 0.1, 0.24)), steps, hs, () => neighbour(step(out, 0.22, 0.86), took))
 
       if (car > 0 && car < 1) { const x = mix(-kc * 64, W + kc * 64, car); inside(x, floor, kc, () => streetcar(x / kc / 4.6)) }
+      // Three bags have been out since last night. The truck stops for them, then goes.
+      const stop = W * 0.52, load = step(van, 0.38, 0.7) * 3
+      for (let i = 0; i < 3; i++) { const z = clamp(load - i); if (z < 1) inside(mix(stop + kc * (50 + i * 9), stop + kc * 38, z), floor - (arc(z) * 16 + z * 14) * kc, kc, bag, -z * 2) }
       if (van > 0 && van < 1) {
-        // Stops for three bags, then goes.
-        const stop = W * 0.52, x = van < 0.36 ? mix(W + kc * 48, stop, 1 - (1 - van / 0.36) ** 2) : van > 0.72 ? mix(stop, -kc * 48, ((van - 0.72) / 0.28) ** 2) : stop
-        const load = step(van, 0.38, 0.7) * 3
-        for (let i = 0; i < 3; i++) { const z = clamp(load - i); if (z < 1) inside(mix(stop + kc * (50 + i * 9), stop + kc * 38, z), floor - (arc(z) * 16 + z * 14) * kc, kc, bag, -z * 2) }
+        const x = van < 0.36 ? mix(W + kc * 48, stop, 1 - (1 - van / 0.36) ** 2) : van > 0.72 ? mix(stop, -kc * 48, ((van - 0.72) / 0.28) ** 2) : stop
         inside(x, floor, kc, () => truck(x / kc / 5.6, t, load % 1))
       }
 
@@ -291,7 +291,7 @@ export function company(canvas: HTMLCanvasElement) {
         // It opens to a folded broadsheet in the air, faces the reader, then lies down flat.
         const w = mix(k * 17, rest.w, big), h = mix(mix(k * 6, w * 0.66, ramp(z, 0, 0.35)), rest.h, ramp(z, 0.62, 1))
         const drop = step(p, seven + FLIGHT, seven + FLIGHT + 0.035), hop = drop < 1 ? arc(drop) * Math.min(12, rest.h * 0.12) : 0
-        const x = mix(from[0], cx, e) + arc(z) * k * 30, y = mix(from[1], cy, z ** 2.9) - arc(z) * k * 13 - hop
+        const x = mix(from[0], cx, e) + arc(z) * k * 30, y = mix(from[1], cy, z ** 3.6) - arc(z) * k * 13 - hop
         g.save(); g.translate(x, y)
         sheet(w, h, -5.9 * (1 - z) ** 1.6 - 0.1 * (1 - z) + (drop < 1 ? Math.sin(drop * 9) * (1 - drop) * 0.022 : 0), (1 - clamp(z / 0.62)) ** 1.3 * 6.283, 1 - step(z, 0.86, 0.97))
         g.restore()

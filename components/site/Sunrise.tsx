@@ -109,7 +109,8 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         flips.forEach((f, i) => { const day = tops[i] > line; if ((f.dataset.flip === 'day') !== day) f.dataset.flip = day ? 'day' : 'night' })
         if (nav) { const d = line < 0.04 ? 'day' : 'night'; if (nav.dataset.sky !== d) nav.dataset.sky = d }
         stage.dataset.sun = dock > 0.995 ? 'docked' : 'free'
-        stage.toggleAttribute('data-landed', p > day.seven + FLIGHT * 0.93)
+        const down = p > day.seven + FLIGHT * 0.95
+        stage.toggleAttribute('data-landed', down); stage.toggleAttribute('data-flying', p > day.seven + FLIGHT * 0.6 && p < day.seven + FLIGHT + 0.036)
         const t = clockParts(minutes)
         if (clock.textContent !== t) { clock.textContent = t; half.textContent = minutes < 720 ? 'AM' : 'PM' }
         let k = 0
@@ -174,7 +175,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         cancelAnimationFrame(frame); clearInterval(beat); seen.disconnect()
         if (front && page) { delete front.dataset.fold; page.style.clipPath = '' }
         skip.style.transform = skip.style.visibility = ''
-        cast.width = cast.height = 0; delete stage.dataset.landed; clock.textContent = '7:00'
+        cast.width = cast.height = 0; delete stage.dataset.landed; delete stage.dataset.flying; clock.textContent = '7:00'
         window.removeEventListener('scroll', scroll); document.removeEventListener('visibilitychange', ask)
         stage.removeEventListener('pointermove', move); stage.removeEventListener('pointerleave', out)
         stage.style.removeProperty('--line'); delete stage.dataset.sun
