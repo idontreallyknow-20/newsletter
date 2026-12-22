@@ -623,6 +623,11 @@ mark { background: var(--lamp); color: #101a38; }
 .page-p, .lost > p { margin-top: clamp(16px, 2.4vw, 40px); max-width: 34em; font-size: clamp(1.125rem, 1.5vw, 1.375rem); line-height: 1.5; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .page--join .join { max-width: 620px; margin-top: 28px; } .page--join .page-p + p:has(.btn) { margin-top: 24px; }
+/* A form and its piece of the street, which stands on the footer. */
+main:is(.page--join, .simple--cut) { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 36vw, 900px); column-gap: clamp(24px, 4vw, 72px); padding-bottom: 0; }
+.page--join { grid-template-rows: auto 1fr; } .page--join > h1 { grid-column: 1 / -1; } .page--join > div { padding-bottom: clamp(40px, 5vw, 80px); }
+.cut { align-self: end; width: 100%; height: auto; }
+@media (max-width: 860px) { main:is(.page--join, .simple--cut) { grid-template-columns: minmax(0, 1fr); } .cut { width: calc(100% + 2 * var(--pad)); max-width: none; margin: 0 calc(-1 * var(--pad)); } }
 /* Somebody who pressed 中文 on a page there is no Chinese of lands on #english, and only they see why they are here. */
 .only-en { scroll-margin-top: 100vh; } .only-en:not(:target) { display: none; }
 .page--join .field-error { margin-top: 18px; }
@@ -648,7 +653,7 @@ mark { background: var(--lamp); color: #101a38; }
 @media (max-width: 700px) { .gloss > div { grid-template-columns: minmax(0, 1fr); } }
 
 .simple { padding: clamp(28px, 5vw, 88px) var(--pad) clamp(56px, 8vw, 120px); min-height: 70svh; }
-.panel { max-width: 40rem; }
+.panel { max-width: 40rem; } .simple--cut > .panel { padding-bottom: clamp(40px, 5vw, 80px); }
 .panel h1 { font-size: clamp(min(2.75rem, 15vw), 7vw, 6rem); line-height: .9; }
 .panel .copy { margin-top: 16px; font-size: 1.1875rem; overflow-wrap: anywhere; }
 .panel form { margin-top: 24px; } .panel .field-error { margin-top: 14px; }
@@ -725,7 +730,7 @@ mark { background: var(--lamp); color: #101a38; }
 @media print { .scene-sky, .rail { display: none !important; } .issue-top { --ink: #000; background: none; color: #000; display: block; padding: 0; } .issue-top .folio { color: #000; } .read { display: block; padding: 0; } .read .prose { width: auto; } }
 @media print {
   :root, :root:not(:has(.sun)) { --paper: #fff; --sheet: #fff; --ink: #000; --text: #000; --muted: #444; --rule: #999; --hair: #ccc; --sun-text: #b3300d; color-scheme: light; }
-  .jump, .head, .foot, .acts, .aloud, .find, .turn, .issue-join, .reading, .sun, .close, .lost-pic { display: none !important; } .lost { min-height: 0; background: none; color: #000; } .lost > p:not(.row) { background: none; } body { background: #fff; color: #000; } .issue-top h1 { font-size: 40pt; } }
+  .jump, .head, .foot, .acts, .aloud, .find, .turn, .issue-join, .reading, .sun, .close, .lost-pic, .cut { display: none !important; } .lost { min-height: 0; background: none; color: #000; } .lost > p:not(.row) { background: none; } body { background: #fff; color: #000; } .issue-top h1 { font-size: 40pt; } }
 /* What is pale on night blue is ink on paper, since most printers leave the blue out. */
 @media print { .p-watch, .days a, .days a time, .ed-zh, .ed-links span + span { background: #fff; color: #000; } .p-watch { border: 2px solid #000; } .p-watch h3, .ed-zh .when, .ed-links span + span a { color: #000; } }
 @media print { .arch-tools, .arch-clock { display: none !important; } .wall-month { content-visibility: visible; --cols: 4; } .wall-month > h2 { break-after: avoid; } :is(.wall, .arch) li { break-inside: avoid; } .wall [data-lead] { grid-area: auto; } [data-lead] .sheet-text { display: none; } .sheet-card { border: 1px solid #000; } .arch-kind, .sheet-card, .sheet-card .sky, .sheet-ground, .sheet-card :is(.sheet-n, .big-n, .sheet-when, small, strong) { background: #fff; color: #000; text-shadow: none; } }
