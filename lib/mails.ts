@@ -76,7 +76,7 @@ export function welcomeEmail(s: Settings, reader: MailReader): OutgoingEmail {
   const when = weekly ? `You get one issue a week, on ${day}, at about 7:00 AM Toronto time.` : 'Issues land at about 7:00 AM Toronto time.'
   const what = `is Joseph Leung’s morning brief on economics and AI: a story or two, with the hard words explained where they come up.`
   const ask = 'One question for you: what about money or AI have you been meaning to understand? Hit reply. It goes to Joseph.'
-  const set = `You are set to ${weekly ? 'the weekly issue' : 'every issue'}, in English.`
+  const set = `You get ${weekly ? 'the weekly issue' : 'every issue'}, in English.`
   return assemble(s, reader, {
     subject: `Welcome to ${name}`, preview: 'You are on the list. Start with this one.', headline: 'You’re on the list.',
     html: `<p>${safe} ${what}</p><p>${when}</p><p>While you wait for the first one, read this:</p>${card}${replyTo ? `<p>${ask}</p>` : ''}<p>${set} ${a(links.preferences, 'Change that')}.</p>`,

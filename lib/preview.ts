@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { drafts } from '@/lib/schema'
 import { sendEmail } from '@/lib/email'
-import { buildEmailHtml, buildEmailText, escapeHtml } from '@/lib/email-template'
+import { buildEmailHtml, buildEmailText, escapeHtml, formatIssueDate } from '@/lib/email-template'
 import { markdownToHtml } from '@/lib/markdown'
 import { markdownToText } from '@/lib/email-text'
 import { signAction } from '@/lib/secret'
@@ -14,7 +14,7 @@ import { getIssueDate, sendWindow } from '@/lib/schedule'
 
 /** When this goes out, said so it is true at the moment the preview is sent. */
 export function sendTimeNote(issueDate: string, now = new Date()): string {
-  if (issueDate !== getIssueDate(now)) return `This goes to subscribers at about 7:00 AM Toronto on ${issueDate} unless you stop it.`
+  if (issueDate !== getIssueDate(now)) return `This goes to subscribers at about 7:00 AM Toronto on ${formatIssueDate(issueDate)} unless you stop it.`
   const window = sendWindow(now)
   if (window === 'too_early') return 'This goes to subscribers at about 7:00 AM Toronto today unless you stop it.'
   if (window === 'open') return 'It is past 7:00 AM, so this goes out within the hour, or not at all after 9:00 AM. Skip it now if you do not want it sent.'
@@ -24,8 +24,8 @@ export function sendTimeNote(issueDate: string, now = new Date()): string {
 export function previewBanner(opts: { issueDate: string; skipUrl: string; previewUrl: string; alreadySent?: boolean; warnings?: string[] }) {
   const { issueDate, skipUrl, previewUrl, alreadySent, warnings = [] } = opts
   const note = alreadySent
-    ? `This is what went out on ${issueDate}.`
-    : `<strong>Preview for ${issueDate}.</strong> ${sendTimeNote(issueDate)}`
+    ? `This is what went out on ${formatIssueDate(issueDate)}.`
+    : `<strong>Preview for ${formatIssueDate(issueDate)}.</strong> ${sendTimeNote(issueDate)}`
   const font = "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;"
   return `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="band" bgcolor="#0E1526" style="background:#0E1526;padding:18px 20px;${font}font-size:16px;line-height:1.5;color:#F4F5F2;">

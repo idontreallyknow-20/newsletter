@@ -45,6 +45,12 @@ describe('odd issues', () => {
     const html = mail('Lead **term**\n\n## H\n\n- one\n\n> q\n\n[l](https://a.test)').replace(/<style>[\s\S]*<\/style>/, '')
     for (const tag of ['p', 'h2', 'ul', 'li', 'strong', 'blockquote', 'a']) expect(html).not.toMatch(new RegExp(`<${tag}(?![^>]*style=)[ >]`))
   })
+  it('no tag ever gets two style attributes, buttons included', async () => {
+    process.env.EMAIL_TOKEN_SECRET = w.SECRET
+    const { confirmEmail, welcomeEmail } = await import('@/lib/mails')
+    const r = { email: 'a@example.com', language: 'en', frequency: 'daily' } as const
+    for (const html of [confirmEmail({}, r).html, welcomeEmail({}, r).html, mail('[l](https://a.test "t") ![i](https://a.test/i.png)')]) expect(html).not.toMatch(/<[^>]*\sstyle="[^>]*\sstyle="/)
+  })
   it('a long real issue stays far under the size where Gmail cuts', () => {
     expect(emailBytes(mail((w.BODY + '\n\n').repeat(8), { mailingAddress: 'PO Box 1', previewText: 'x' }))).toBeLessThan(MAX_EMAIL_BYTES / 2)
   })

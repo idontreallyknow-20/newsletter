@@ -135,15 +135,18 @@ function styleBody(html: string, language: EmailLanguage): string {
       if (tag === 'h2' && first) style = style.replace('margin:36px', 'margin:0').replace(/padding:18px 0 0;border-top:[^;]+;/, '')
       if (tag !== 'strong' && tag !== 'em') first = false
       if (align) style = style.replace('text-align:left', `text-align:${align}`)
-      return `<${tag} class="t-${tag}" style="${style}">`
+      // Lets a right-to-left paragraph start from the right.
+      const dir = tag === 'p' || tag === 'h2' || tag === 'li' ? ' dir="auto"' : ''
+      return `<${tag} class="t-${tag}"${dir} style="${style}">`
     })
-    .replace(/<a href=/g, `<a class="t-a" style="color:${SUN_TEXT};text-decoration:underline;" href=`)
-    .replace(/<img src=/g, `<img style="display:block;max-width:100%;height:auto;margin:0 0 20px;font-family:${sans};font-size:14px;color:${MUTED};" src=`)
+    // Only bare links. A button brings its own style, and a second style attribute would be ignored or worse.
+    .replace(/<a (href="[^"]*"(?: title="[^"]*")?)>/g, `<a class="t-a" style="color:${SUN_TEXT};text-decoration:underline;" $1>`)
+    .replace(/<img src=/g, `<img class="t-img" style="display:block;max-width:100%;height:auto;margin:0 0 20px;font-family:${sans};font-size:14px;color:${MUTED};" src=`)
 }
 
 /** The sun. Outlook on Windows cannot draw a circle, so it gets a coloured full stop. */
 function sun(px: number): string {
-  return `<span style="color:${SUN};"><!--[if mso]>.<![endif]--><!--[if !mso]><!--><span style="display:inline-block;width:${px}px;height:${px}px;border-radius:50%;background:${SUN};margin:0 ${Math.round(px / 4)}px;font-size:0;line-height:0;">&nbsp;</span><!--<![endif]--></span>`
+  return `<span style="color:${SUN};"><!--[if mso]>.<![endif]--><!--[if !mso]><!--><span style="display:inline-block;width:${px}px;height:${px}px;border-radius:50%;overflow:hidden;vertical-align:baseline;background:${SUN};margin:0 ${Math.round(px / 4)}px;font-size:0;line-height:0;">&nbsp;</span><!--<![endif]--></span>`
 }
 
 export function buildEmailHtml(opts: EmailTemplateOptions): string {
@@ -208,7 +211,7 @@ export function buildEmailHtml(opts: EmailTemplateOptions): string {
       .sheet { background: ${NIGHT} !important; }
       .band { background: #1B2742 !important; }
       .headline, .wordmark, .t-body, .t-p, .t-h1, .t-h2, .t-h3, .t-ul, .t-ol, .t-li, .t-strong, .t-table, .t-th, .t-foot, .t-ink { color: #F4F5F2 !important; }
-      .t-muted, .t-muted p { color: #B4BAC4 !important; }
+      .t-muted, .t-muted p, .t-img { color: #B4BAC4 !important; }
       .t-a { color: #FF8A66 !important; }
       .t-h2, .t-td, .t-hr, .rule { border-color: #3A4662 !important; }
       .t-th, .rule-ink { border-color: #F4F5F2 !important; }
@@ -269,7 +272,7 @@ ${banner ? `
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td class="rule-ink t-muted" style="border-top:3px solid ${INK};padding:18px 0 0;${small}">
-                    <p style="margin:0 0 10px;">${escapeHtml(t.who(rawName, author))} ${escapeHtml(t.how(firstName))}</p>${opts.replies ? `
+                    <p style="margin:0 0 10px;">${escapeHtml(t.who(rawName, author))}${zh ? '' : ' '}${escapeHtml(t.how(firstName))}</p>${opts.replies ? `
                     <p style="margin:0 0 10px;">${escapeHtml(t.reply(firstName))}</p>` : ''}
                     <p style="margin:0 0 6px;">${escapeHtml(opts.reason ?? t.reason(rawName))}</p>
                     <div>${opts.readOnlineUrl ? footLink(opts.readOnlineUrl, t.readOnline) : ''}${opts.preferencesUrl ? footLink(opts.preferencesUrl, t.preferences) : ''}${footLink(opts.unsubscribeUrl, t.unsubscribe)}</div>
@@ -302,7 +305,7 @@ export function buildEmailText(opts: Omit<EmailTemplateOptions, 'bodyHtml' | 'ba
     opts.subject,
     opts.bodyText,
     '* * *',
-    `${t.who(name, author)} ${t.how(firstName)}`,
+    `${t.who(name, author)}${language === 'zh' ? '' : ' '}${t.how(firstName)}`,
     opts.replies ? t.reply(firstName) : '',
     opts.reason ?? t.reason(name),
     [
