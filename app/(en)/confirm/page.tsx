@@ -30,11 +30,12 @@ export default async function ConfirmPage(props: { searchParams: Promise<{ t?: s
   const [{ row }, { issues, next }] = await Promise.all([grant ? soon(() => find(grant.email), { row: undefined, broken: true }) : { row: undefined }, press()])
   const left = q.done && row && row.status !== 'active' && row.status !== 'pending'
   const on = !left && ((q.done && was) || row?.status === 'active'), already = on && !q.done
-  const has = { weekly: (row?.frequency ?? was?.frequency) === 'weekly', zh: (row?.language ?? was?.language) === 'zh' }
+  const asks = !on && !left && grant
+  // Until the button is pressed the record still holds what they had before they left. The link holds what they asked for now.
+  const now = asks ? was : row ?? was, has = { weekly: now?.frequency === 'weekly', zh: now?.language === 'zh' }
   const date = next(has.weekly)
   const last = zh ? issues.filter(i => i.hasZh).map(i => ({ ...i, subject: i.subjectZh!, body: i.bodyZh! }))[0] : issues[0]
   const entry = last ? dailyEntry(lang, last, coverMap(issues)) : longEntry(lang, ARTICLES[0], coverMap(issues))
-  const asks = !on && !left && grant
   const preferences = grant ? `${readerLinks(grant.email, '').preferences}${q.page ? `&page=${lang}` : ''}` : zh ? '/preferences?lang=zh' : '/preferences'
 
   return (

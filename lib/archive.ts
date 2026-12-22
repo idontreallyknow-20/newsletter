@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { sentEmails } from '@/lib/schema'
 import { writer, type Writer } from '@/lib/byline'
-import { printed } from '@/lib/printed'
+import { printed, relabelled } from '@/lib/printed'
 import { corrected, published } from '@/lib/site-copy'
 
 // Daily issues readers can see: the ones that went out on a date. Test sends and
@@ -26,11 +26,12 @@ export interface DailyIssue {
 // Text pasted from a document can carry control characters, which break the feed for every reader app.
 const visible = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
 const clean = (s: string) => printed(visible(s))
+const text = (s: string, by: Writer) => (by === 'ai' ? relabelled(clean(s)) : clean(s))
 type Row = Pick<typeof sentEmails.$inferSelect, 'issueDate' | 'slug' | 'subject' | 'subjectZh' | 'bodyMarkdown' | 'bodyMarkdownZh' | 'previewText' | 'previewTextZh' | 'writtenBy' | 'writtenByZh' | 'sentAt' | 'bodyHtml' | 'siteCopy'>
 function toIssue(r: Row): DailyIssue {
   return {
     date: r.issueDate!, slug: r.slug!, subject: clean(r.subject), subjectZh: r.subjectZh && clean(r.subjectZh),
-    hasZh: Boolean(r.subjectZh && r.bodyMarkdownZh), body: clean(r.bodyMarkdown ?? ''), bodyZh: r.bodyMarkdownZh && clean(r.bodyMarkdownZh),
+    hasZh: Boolean(r.subjectZh && r.bodyMarkdownZh), body: text(r.bodyMarkdown ?? '', writer(r.writtenBy)), bodyZh: r.bodyMarkdownZh && text(r.bodyMarkdownZh, writer(r.writtenByZh)),
     previewText: r.previewText && visible(r.previewText), previewTextZh: r.previewTextZh && visible(r.previewTextZh),
     writtenBy: writer(r.writtenBy), writtenByZh: writer(r.writtenByZh),
   }

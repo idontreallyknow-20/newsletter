@@ -19,8 +19,10 @@ const MONTH = new RegExp(`^(?:(\\d{1,2})月|${MONTHS.map(m => `(${m})`).join('|'
 const monthOf = (w: string) => { const m = MONTH.exec(w); return m ? Number(m[1]) || m.slice(2).findIndex(Boolean) + 1 : 0 }
 /** Names an issue prints one way and readers type another, in either language. A hyphen stands for the space. */
 const NAMES = [
-  ['nvidia', '英伟达', '辉达'], ['inflation', '通胀', '通货膨胀'], ['macklem', '麦克勒姆'], ['ai', 'artificial-intelligence', '人工智能'], ['cpi', '消费者物价指数', '消费者价格指数'],
+  ['nvidia', 'nvda', '英伟达', '辉达'], ['inflation', '通胀', '通货膨胀'], ['macklem', '麦克勒姆'], ['ai', 'artificial-intelligence', '人工智能'], ['cpi', '消费者物价指数', '消费者价格指数'],
   ['boc', 'bank-of-canada', '加拿大央行', '加拿大银行', '加央行'], ['fed', 'federal-reserve', '美联储', '联储'], ['statcan', 'statistics-canada', '加拿大统计局'], ['huawei', '华为'], ['trump', '特朗普', '川普'],
+  ['tsla', 'tesla', '特斯拉'], ['goog', 'googl', 'google', 'alphabet', '谷歌'], ['msft', 'microsoft', '微软'], ['amzn', 'amazon', '亚马逊'], ['aapl', 'apple', '苹果'], ['tsm', 'tsmc', '台积电'],
+  ['央行', 'central-bank', 'bank-of-canada', 'federal-reserve'], ['china', 'chinese', '中国'], ['chip', 'chips', '芯片'], ['tariff', 'tariffs', '关税'], ['home-prices', 'home-price', 'house-prices', 'house-price', '房价'], ['unemployment', 'jobless', '失业', '失业率'],
   ['gpt', 'chatgpt', 'chat-gpt'], ['data-centre', 'data-center', 'data-centres', 'data-centers', '数据中心'],
 ]
 const names = (w: string) => NAMES.find(n => n.includes(w)) ?? [w]
