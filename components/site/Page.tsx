@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
 import { fonts } from '@/app/fonts'
 import { COPY, type Lang } from '@/lib/copy'
-import { SITE_DESCRIPTION, SITE_DESCRIPTION_ZH, SITE_NAME, SITE_URL, AUTHOR_NAME, HUB_URL, personJsonLd, publicationJsonLd, websiteJsonLd } from '@/lib/seo'
+import { SITE_DESCRIPTION, SITE_DESCRIPTION_ZH, SITE_NAME, SITE_URL, AUTHOR_NAME, HUB_URL, personJsonLd, publicationJsonLd, websiteJsonLd, shareImage } from '@/lib/seo'
 import { TRAVEL } from '@/lib/travel'
 import '@/app/site.css'
 import '@/app/kit.css'
@@ -35,7 +35,7 @@ export function siteMetadata(lang: Lang): Metadata {
     title: { default: title, template: `%s | ${SITE_NAME}` },
     description, applicationName: SITE_NAME, publisher: SITE_NAME, creator: AUTHOR_NAME,
     authors: [{ name: AUTHOR_NAME, url: HUB_URL }],
-    openGraph: { siteName: SITE_NAME, type: 'website', locale: lang === 'zh' ? 'zh_CN' : 'en_CA', title, description },
+    openGraph: { siteName: SITE_NAME, type: 'website', locale: lang === 'zh' ? 'zh_CN' : 'en_CA', title, description, images: [shareImage(lang, null, title)] },
     twitter: { card: 'summary_large_image' },
     robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
     category: 'news',

@@ -1,9 +1,9 @@
 import { L, N, O, P } from './cut.mjs'
-import { lamp, pushing, running, waiting, walking } from './people.mjs'
+import { pushing, running, waiting, walking } from './people.mjs'
 
 // Each picture is 240 by 160. The roofs of the street cover the last 34, and
 // the top left stays quiet, because that is where a small sheet prints its
-// figure. `move` is the one part that goes somewhere.
+// figure. `move` is the one part that goes somewhere; how far is in lib/covers.ts.
 
 export const SCENES = {
   gate: {
@@ -28,7 +28,6 @@ export const SCENES = {
       for (let i = 0; i < 7; i++) { const x = 137 + i * 7.3; b.poly([[x - 1.5, 52], [x + 1.5, 52], [x + 1.5, 112], [x, 117], [x - 1.5, 112]], P, 0.25) }
       for (let i = 0; i < 5; i++) b.rect(134, 54 + i * 13, 50, 2.6, P, 0.25)
     },
-    under: true, to: [0, 9, 0],
   },
 
   ship: {
@@ -47,7 +46,6 @@ export const SCENES = {
       b.comb(222, 97, 218, 117, 6, -26, 2, 1); b.comb(30, 104, 34, 117, 4, 17, 0, 0.9)
       b.line('216,98 216,110 212,113 220,113 216,110', 1.4, P, false)
     },
-    to: [-9, 0, 0],
   },
 
   balloon: {
@@ -61,12 +59,11 @@ export const SCENES = {
       b.dots([...seam(-1), ...seam(-0.5).reverse()], 4.4, 0.6, 3.2, N); b.comb(cx + 41, 26, cx + 27, 66, 9, -12, 2, 1, N)
       b.soft([[cx - 11, 83], [cx, 86], [cx + 11, 83], [cx + 9, 88], [cx, 90], [cx - 9, 88]], N)
       for (const x of [-9, -3, 3, 9]) b.line([[cx + x, 87], [cx + x * 0.86, 103]], 0.9, P, false)
-      b.poly([[cx - 10, 102], [cx + 10, 102], [cx + 8, 117], [cx - 8, 117]], O); b.rect(cx - 11, 100.6, 22, 3, N, 0.2)
+      b.poly([[cx - 10, 102], [cx + 10, 102], [cx + 8, 117], [cx - 8, 117]], P); b.rect(cx - 11, 100.6, 22, 3, N, 0.2)
       for (let i = 0; i < 4; i++) b.gouge(cx - 8, 106 + i * 3, cx + 8, 106 + i * 3, 0.6, N)
       b.oval(cx - 4, 96, 2.5, 2.9, N); b.soft([[cx - 8, 101], [cx - 6, 98], [cx - 1, 98], [cx, 101]], N); b.oval(cx + 4.4, 97, 2.3, 2.7, N); b.poly([[cx + 1.4, 95.4], [cx + 7.4, 95.4], [cx + 5, 92.4], [cx + 3, 92.4]], N, 0.1)
       b.poly([[cx - 1.6, 90], [cx + 1.6, 90], [cx, 84]], L, 0.1)
     },
-    to: [-5, 9, 0],
   },
 
   bank: {
@@ -80,7 +77,6 @@ export const SCENES = {
       b.rect(60, 135, 180, 25, N); b.rect(159, -4, 1.6, 18, N, 0.1)
     },
     move(b) { b.at(120, 124, 0.62, q => walking(q, { k: N, arm: '12,-22', step: 6 })); b.rect(127, 107, 9, 7, O, 0.2) },
-    to: [7, -9, 0],
   },
 
   queue: {
@@ -94,7 +90,6 @@ export const SCENES = {
       const q = [[14, P, 'toque', O], [48, N, 'brim', O], [82, O, 'hair', P], [115, N, 'toque', P], [148, P, 'hood', O], [180, N, 'brim', O]]
       q.forEach(([x, k, hat, scarf], i) => b.at(x, 131 + (i % 2), 1.08 + (i % 3) * 0.05, d => waiting(d, { k, hat, scarf, bag: i === 2 })))
     },
-    to: [3, 0, 0],
   },
 
   pump: {
@@ -111,7 +106,6 @@ export const SCENES = {
       // the nozzle, hung on the side away from the hose
       b.poly([[117, 58], [131, 58], [131, 67], [127, 68], [125, 86], [118, 86], [119, 68], [108, 70], [97, 82], [93, 79], [103, 64]], N); b.poly([[119, 60], [129, 60], [129, 64], [110, 67], [98, 79], [96, 78.6], [106, 65]], P, 0.2)
     },
-    to: [0, 0, -14], from: [130, 62],
   },
 
   streetcar: {
@@ -135,7 +129,6 @@ export const SCENES = {
       for (const x of [122, 142, 200, 220]) { b.oval(x, 125, 8, 8, N); b.oval(x, 125, 3, 3, P) }
       for (const y of [78, 92, 108]) b.gouge(94, y, 78 - b.r() * 9, y + b.j(1), 1.2, P)
     },
-    to: [4, 0, 0],
   },
 
   loaf: {
@@ -155,7 +148,6 @@ export const SCENES = {
         q.line('6,-34 12,-31 17,-32', 4, N)
       }, { flip: true })
     },
-    to: [-5, 0, 0],
   },
 
   peaks: {
@@ -180,7 +172,6 @@ export const SCENES = {
         q.soft('-6,-42! -14,-42 -17,-34 -15,-24 -8,-24!', N); q.gouge(-14, -34, -8, -34, 1, P); q.line('17,-42 20,6', 1.5, P, false)
       }, { turn: -8 })
     },
-    to: [4, -8, 0],
   },
 
   racks: {
@@ -201,7 +192,6 @@ export const SCENES = {
     move(b) {
       for (let i = 0; i < 6; i++) for (let k = 0; k < 5; k++) if ((i * 3 + k * 2) % 5 <= 1) b.rect(135.5 + k * 12, 21.4 + i * 17, 8.6, 6.8, L, 0.2)
     },
-    fade: true, to: [0, 0, 0],
   },
 
   ledgers: {
@@ -216,7 +206,6 @@ export const SCENES = {
       book(118, 67, 100, 15, O); book(108, 53, 92, 14, N); book(116, 37, 94, 16, P); book(106, 24, 88, 13, O)
       b.poly([[136, 24], [124, 9], [152, 4], [180, 12], [170, 24]], P); b.gouge(132, 13, 152, 9, 1, N); b.gouge(137, 18, 164, 13, 1, N)
     },
-    to: [0, 0, -4], from: [166, 82],
   },
 
   vault: {
@@ -233,7 +222,6 @@ export const SCENES = {
       for (let i = 0; i < 5; i++) b.at(172, 66, 1, q => { q.poly([[-2.2, 0], [2.2, 0], [1.8, -27], [-1.8, -27]], P, 0.2); q.oval(0, -28, 4, 4, P) }, { turn: i * 72 })
       b.oval(172, 66, 9, 9, P); b.oval(172, 66, 4, 4, N)
     },
-    to: [0, 0, 72], from: [172, 66],
   },
 
   bridge: {
@@ -255,7 +243,6 @@ export const SCENES = {
       b.soft('148,91! 148,69! 158,68! 164,71 168,80! 172,82! 172,91!', O); b.poly([[155, 71], [161.6, 71.4], [165.6, 79.6], [155, 79.6]], L, 0.2); b.oval(171, 87, 1.8, 1.8, L)
       for (const x of [106, 118, 154, 165]) { b.oval(x, 92, 4.6, 4.6, N); b.oval(x, 92, 1.6, 1.6, P) }
     },
-    to: [8, 0, 0],
   },
 
   crane: {
@@ -275,7 +262,6 @@ export const SCENES = {
       for (const y of [110, 115]) { b.gouge(84, y, 104, y, 0.9, N); b.gouge(124, y, 152, y, 0.9, N) }
       b.poly([[80, 119], [156, 119], [148, 126], [132, 124], [116, 128], [98, 124], [86, 126]], N)
     },
-    to: [0, 0, -5], from: [118, 24],
   },
 
   ladder: {
@@ -296,7 +282,6 @@ export const SCENES = {
         q.soft('-6,-43! -15,-42 -18,-32 -16,-20 -8,-19!', O); q.gouge(-15, -32, -8, -32, 1.2, N)
       })
     },
-    to: [0, -6, 0],
   },
 
   island: {
@@ -314,7 +299,6 @@ export const SCENES = {
       // one chip, crated and roped down
       b.rect(58, 85, 22, 17, N); b.rect(62, 89, 14, 9, P, 0.2); for (let i = 0; i < 4; i++) { b.rect(60.6 + i * 5, 81.6, 2.4, 4, P, 0.1) }
     },
-    to: [-6, 0, 0],
   },
 
   clock: {
@@ -330,7 +314,6 @@ export const SCENES = {
     move(b) {
       b.at(170, 66, 1, q => { q.poly([[-3.4, 11], [3.4, 11], [2.6, -50], [0, -55], [-2.6, -50]], O, 0.25) }, { turn: 250 }); b.oval(170, 66, 5.4, 5.4, O); b.oval(170, 66, 2, 2, P)
     },
-    to: [0, 0, 11], from: [170, 66],
   },
 
   tap: {
@@ -344,24 +327,22 @@ export const SCENES = {
       b.poly([[103, 109], [150, 109], [144, 133], [109, 133]], N); b.rect(101, 107, 51, 4, P, 0.3); b.comb(108, 114, 112, 129, 4, 14, 0, 1.2)
     },
     move(b) { b.soft('126,84! 131,91 132.6,97 126,102 119.4,97 121,91', P); b.gouge(123, 94, 125, 99, 1.2, N) },
-    to: [0, 6, 0],
   },
 
   coaster: {
     still(b) {
-      const rail = [[-8, 124], [26, 119], [62, 104], [96, 70], [122, 43], [142, 35], [160, 44], [178, 71], [196, 94], [216, 96], [248, 82]]
+      const rail = [[-8, 126], [26, 121], [62, 108], [96, 78], [122, 52], [142, 44], [160, 53], [178, 78], [196, 99], [216, 101], [248, 88]]
       const y = x => { for (let i = 1; i < rail.length; i++) if (x <= rail[i][0]) { const [a, c] = [rail[i - 1], rail[i]]; return a[1] + (c[1] - a[1]) * (x - a[0]) / (c[0] - a[0]) } return 80 }
       for (let x = 14; x < 240; x += 16) { b.line([[x, y(x) + 2], [x, 160]], 2.2, N, false); if (x < 226) for (let k = Math.max(y(x), y(x + 16)) + 6; k < 128; k += 20) { b.line([[x, k], [x + 16, k + 18]], 1.2, N, false); b.line([[x + 16, k], [x, k + 18]], 1.2, N, false); b.line([[x, k], [x + 16, k]], 1.4, N, false) } }
       b.line(rail, 7, N); b.line(rail.map(([x, v]) => [x, v - 1.4]), 3, P)
     },
     move(b) {
-      const car = (x, y, turn, c) => b.at(x, y, 1, q => {
+      const car = (x, y, turn, c) => b.at(x, y, 0.9, q => {
         q.soft('-7,-8! -6.4,-17 0,-20 6.4,-17 7,-8!', c); q.line('-4,-16 -10,-24 -10.6,-34', 3.4, c); q.line('4,-16 10,-24 11.4,-34', 3.4, c); q.oval(0, -25, 4.8, 5.4, c === P ? N : P); q.soft('-5.2,-26! -4,-31.6 0,-33 4.4,-31.4 5.2,-26!', O)
         q.soft('-14,-12! 13,-12! 16,-7 14,-1 -13,-1 -16,-7', O); q.gouge(-11, -6.6, 11, -6.6, 1.4, P); q.oval(-7, 0, 2.6, 2.6, N); q.oval(7, 0, 2.6, 2.6, N)
       }, { turn })
-      car(112, 51, -45, N); car(141, 31.6, 0, P); car(168, 51.6, 57, N)
+      car(113, 59, -43, N); car(141, 41, 0, P); car(167, 60, 56, N)
     },
-    to: [0, 0, 0], ride: true,
   },
 
   factory: {
@@ -375,6 +356,5 @@ export const SCENES = {
       ;[[116, P, 'brim'], [92, N, 'toque'], [64, O, 'toque'], [38, P, 'hood']].forEach(([x, k, hat], i) => b.at(x, 132, 0.78 + i * 0.06, q => walking(q, { k, hat, arm: '10,-20', step: 8 }), { flip: true }))
     },
     move(b) { b.soft('203,8 196,1 186,1 178,-7 160,-4 150,-14 176,-18 196,-14 208,-4 209,7', P); b.soft('224,0 219,-7 208,-10 204,-18 226,-18 231,-1', P) },
-    to: [-6, -2, 0],
   },
 }

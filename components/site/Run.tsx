@@ -1,14 +1,14 @@
 import type { DailyIssue } from '@/lib/archive'
 import { COPY, SKY, at, dateText, torontoDate, type Lang } from '@/lib/copy'
-import { issueNumber } from '@/lib/frontpage'
+import { coverMap } from '@/lib/cover-map'
 import { addDays, calendar } from '@/lib/run'
 import { localMinutes } from '@/lib/sun'
 import Tilt from '../kit/Tilt'
 import Countdown from './Countdown'
 import Phrases from './Phrases'
-import { Big } from './Sky'
+import Art from './art/Art'
 
-/** The last few weeks, edge to edge: every morning's figure, with the empty mornings left empty. `lead` is the issue already printed above. */
+/** The last few weeks, edge to edge: every morning's picture, with the empty mornings left empty. `lead` is the issue already printed above. */
 export default function Run({ lang, issues, lead }: { lang: Lang; issues: DailyIssue[]; lead?: string }) {
   const t = COPY[lang].run, s = SKY[lang]
   const today = torontoDate(), hour = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', hour: 'numeric', hourCycle: 'h23' }).format(new Date()))
@@ -16,7 +16,7 @@ export default function Run({ lang, issues, lead }: { lang: Lang; issues: DailyI
   const next = hour >= 12 || issues[0]?.date === today ? addDays(today, 1) : today
   const { days, missed } = calendar(issues.map(i => i.date), today, next)
   if (!days.length) return null
-  const by = new Map(issues.map(i => [i.date, i]))
+  const by = new Map(issues.map(i => [i.date, i])), art = coverMap(issues)
   const short = (d: string) => dateText(d, lang, { month: 'short', day: 'numeric' })
   return (
     <section className="run" aria-labelledby="run-h">
@@ -32,11 +32,11 @@ export default function Run({ lang, issues, lead }: { lang: Lang; issues: DailyI
           const n = Number(d.date.slice(8)), long = dateText(d.date, lang, { weekday: 'long', month: 'long', day: 'numeric' })
           const when = <time dateTime={d.date}><span className="sr">{long}</span><span aria-hidden="true" className="day-n">{n}</span><span aria-hidden="true" className="day-long">{short(d.date)}</span></time>
           if (issue) {
-            const figure = issueNumber(zh ? { ...issue, body: issue.bodyZh! } : issue)?.figure, here = issue.slug === lead
+            const cover = art.get(issue.slug), here = issue.slug === lead
             return (
               <li key={d.date} data-kind="issue" data-here={here || undefined}>
                 <Tilt max={5}><a href={here ? '#today' : at(zh ? 'zh' : 'en', `/issues/${issue.slug}`)}>
-                  {when}{figure && <Big figure={figure} />}<span className="day-title">{here ? s.above : <Phrases text={(zh ? issue.subjectZh : issue.subject) ?? ''} lang={lang} />}</span>
+                  {when}<span className="day-sky" aria-hidden="true">{cover && <Art cover={cover} />}</span><span className="day-title">{here ? s.above : <Phrases text={(zh ? issue.subjectZh : issue.subject) ?? ''} lang={lang} />}</span>
                 </a></Tilt>
               </li>
             )

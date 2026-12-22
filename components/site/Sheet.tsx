@@ -8,7 +8,7 @@ export default function Sheet({ entry: e, lang, lead }: { entry: Entry; lang: La
   return (
     <Tilt max={lead ? 3 : 6}>
       <a className="sheet-card" href={e.href} lang={e.lang}>
-        <Sky sky={e.sky} date={e.date} className="sheet-sky">{e.figure && <Big figure={e.figure} />}</Sky>
+        <Sky sky={e.sky} date={e.date} cover={e.cover} className="sheet-sky">{e.figure && <Big figure={e.figure} label={e.label} className="sheet-n" />}</Sky>
         <span className="sheet-ground">
           <span className="sheet-when"><time dateTime={e.date}>{dateText(e.date, lang, { month: 'short', day: 'numeric' })}</time>{e.kind === 'long' && <span>{COPY[lang].issue.long}</span>}</span>
           <strong>{e.title}</strong>

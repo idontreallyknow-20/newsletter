@@ -105,7 +105,7 @@ const zh: typeof en = {
     share: '分享', copy: '复制链接', copied: '已复制', email: '用邮件发送', native: '更多方式', older: '上一期', newer: '下一期', other: 'English', otherLong: '阅读英文版', inThis: '本期内容', figure: '图表', wrong: '发现错误？', wrongBody: '回复任意一期邮件，这里就会改正。',
     comma: '，', end: '这一期到这里。',
   },
-  archive: { title: '往期', body: '发出过的每一期，从新到旧。每一张画的都是那天早上7点，多伦多的天空。', view: '显示方式', wall: '墙', list: '列表', search: '搜索', searchLabel: '搜索往期', clear: '清除', all: '全部', daily: '日报', long: '长文', kept: '收藏', none: '没有找到', noneBody: '换个短一点的词，或者试试公司名、国家名。', noneKept: '你还没有收藏。在任意一期按下爱心，就会出现在这里。', count: (n: number) => `${n}期` },
+  archive: { title: '往期', body: '发出过的每一期，从新到旧。每一张画的都是那天早上7点，多伦多的天空。', view: '显示方式', wall: '大图', list: '列表', search: '搜索', searchLabel: '搜索往期', clear: '清除', all: '全部', daily: '日报', long: '长文', kept: '收藏', none: '没有找到', noneBody: '换个短一点的词，或者试试公司名、国家名。', noneKept: '你还没有收藏。在任意一期按下爱心，就会出现在这里。', count: (n: number) => `${n}期` },
   words: { title: '名词解释', body: '每个词的解释，都是当天那一期的原话。', from: '出自' },
   lost: { title: '找不到这一页', body: '往期里没有这一页，链接可能不完整。', home: '回到首页', archive: '搜索往期' },
   sub: { title: '订阅下一期', body: '大约在多伦多时间早上7点送到。一个话题，大约三分钟，主要来源都会写明。' },

@@ -86,6 +86,9 @@ export function personJsonLd() {
   }
 }
 
+/** The picture shown when a page is shared, at an address that stays the same. */
+export const shareImage = (lang: 'en' | 'zh', slug: string | null, alt: string) => ({ url: `/share/${lang === 'zh' ? 'zh/' : ''}${slug ?? 'daily-brief'}.png`, width: 1200, height: 630, type: 'image/png', alt })
+
 export function publicationJsonLd() {
   return {
     '@context': 'https://schema.org',
@@ -94,7 +97,7 @@ export function publicationJsonLd() {
     name: SITE_NAME,
     alternateName: [SITE_HANDLE, 'Daily Brief HQ', 'dailybriefhq.com', 'Daily Brief by Joseph Leung'],
     url: SITE_URL,
-    logo: `${SITE_URL}/opengraph-image`,
+    logo: `${SITE_URL}/share/daily-brief.png`,
     founder: { '@id': PERSON_ID },
     description: SITE_DESCRIPTION,
   }
@@ -135,7 +138,7 @@ export function articleJsonLd(a: { path: string; title: string; description: str
     ...(a.ai
       ? { author: { '@id': `${SITE_URL}/#publication`, '@type': 'Organization', name: SITE_NAME, url: SITE_URL }, editor: { '@id': PERSON_ID, '@type': 'Person', name: AUTHOR_NAME, url: HUB_URL } }
       : { author: { '@id': PERSON_ID, '@type': 'Person', name: AUTHOR_NAME, url: HUB_URL } }),
-    publisher: { '@id': `${SITE_URL}/#publication`, '@type': 'Organization', name: SITE_NAME, logo: { '@type': 'ImageObject', url: `${SITE_URL}/opengraph-image` } },
+    publisher: { '@id': `${SITE_URL}/#publication`, '@type': 'Organization', name: SITE_NAME, logo: { '@type': 'ImageObject', url: `${SITE_URL}/share/daily-brief.png` } },
   }
 }
 

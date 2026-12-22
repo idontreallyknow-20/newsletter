@@ -5,7 +5,8 @@ import type { DailyIssue } from '@/lib/archive'
 
 export interface Section { heading: string; paragraphs: string[] }
 export interface Cut { text: string; slug: string; date: string }
-export interface NumberCut extends Cut { figure: string }
+/** `label` is the few words around the figure in its own sentence, with the figure lifted out. */
+export interface NumberCut extends Cut { figure: string; label: string | null }
 export interface WordCut extends Cut { term: string; meaning: string }
 export interface FrontPage {
   lead: DailyIssue & { intro: string; sections: Section[] }
@@ -51,7 +52,7 @@ export function sentences(text: string): string[] {
   return out
 }
 
-const FIGURE = /\d+(?:\.\d+)?%?(?: to |到)\d+(?:\.\d+)?%|\d[\d,]*(?:\.\d+)?[万亿]+(?:美元|加元|元)?|(?:US\$|C\$|CA\$|\$)\s?\d[\d,]*(?:\.\d+)?(?:\s(?:million|billion|trillion))?|\d[\d,]*(?:\.\d+)?%|\b\d{1,3}(?:,\d{3})+\b/g
+const FIGURE = /\d+(?:\.\d+)?%?(?: to |(?:上调|下调|升|降|加|减)?到)\d+(?:\.\d+)?%|\d[\d,]*(?:\.\d+)?\s?[万亿]+(?:美元|加元|元)?|\d{4,}(?=[人个]|\s?(?:美元|加元))|(?:US\$|C\$|CA\$|\$)\s?\d[\d,]*(?:\.\d+)?(?:\s(?:million|billion|trillion))?|\d[\d,]*(?:\.\d+)?%|\b\d{1,3}(?:,\d{3})+\b/g
 
 /** The figure a sentence is about, or null when it has none or too many to say which. */
 export function mainFigure(sentence: string): string | null {
@@ -60,16 +61,71 @@ export function mainFigure(sentence: string): string | null {
   return all[0] ?? null
 }
 
-/** The figure to print big for an issue, with the sentence it comes from: one that stands alone, or else the first that names one. */
+const HAN = /[\u4e00-\u9fff]/
+
+/** 24,000 beside 7.8万 looks like two kinds of number, so Chinese pages print both the Chinese way. */
+const said = (figure: string) => figure.replace(/(\d)\s(?=[万亿])/, '$1').replace(/^(\d{1,4}),(\d)00\d?$/, (_, a, b) => `${a}${b === '0' ? '' : `.${b}`}万`.replace(/^(\d+)(?:\.(\d))?万$/, (__, n, d) => `${(Number(n) + Number(d ?? 0) / 10) / 10}万`)).replace(/%(?:上调|下调|升|降|加|减)到/, '%到')
+
+const LOOSE = /(?:^|\s)(?:by|to|at|of|on|in|for|from|above|below|over|under|about|roughly|almost|nearly|just|only|another|more than|less than|fewer than|around|a|an|the|with|is|are|was|were|and|some|as much as|still)$/i
+/** The words that say what a figure counts, three to six of them where the sentence allows it, in the order they were printed. */
+export function figureLabel(sentence: string, figure: string): string | null {
+  const at = sentence.indexOf(figure)
+  if (at < 0) return null
+  if (HAN.test(sentence)) {
+    let before = sentence.slice(0, at).split(/[，。；：（）“”]/).at(-1)!.trim(), after = sentence.slice(at + figure.length).split(/[，。；：（）“”、]/)[0].replace(/^\s?多?(?:个|张|名|家|人(?!数))/, '').trim()
+    before = before.replace(/^.*(?:把|其中)/, '').replace(/^.*了(?=.{4})/, '').replace(/(?:将近|大约|大概|超过|高达|接近|约|近|了|从|到|在|为|是|至|一共|一下子)+$/, '').trim()
+    const rest = after
+    if (/^(?:是|，|以|左右|和|至|到)/.test(after) || after.length > 8) after = ''
+    const whole = before + after
+    return whole.length > 1 && whole.length <= 18 ? whole : before.length > 1 && before.length <= 18 ? before : rest.length > 1 && rest.length <= 12 ? rest : null
+  }
+  const strip = (t: string) => { let v = t.trim(); while (LOOSE.test(v) || LOOSE.test(` ${v}`)) v = v.replace(LOOSE, '').trim(); return v }
+  const before = strip(sentence.slice(0, at).split(/[,;:()“”"]|\s(?:that|which|while|because|when|where|with|and (?=the|its|their|it)|but|(?:said|says|reported|wrote|noted|found|announced)(?: on \w+)?)\s/i).at(-1)!.replace(/^\s*that\s/, ''))
+  const after = sentence.slice(at + figure.length).split(/[,;:()“”"]|\.(?:\s|$)|\s(?:that|which|while|because|when|where|but|as|(?<!between \w+ )and)\s/i)[0].trim()
+  const n = (t: string) => t.split(/\s+/).filter(Boolean).length, whole = `${before} ${after}`.trim()
+  if (n(whole) <= 6) return n(whole) > 1 ? whole : null
+  if (n(after) >= 3 && n(after) <= 6 && !/^(?:on|in|from|to|at|over|between|by|for|of|since|after|or|than|per)\b/i.test(after)) return after
+  if (n(before) >= 2 && n(before) <= 6) return before
+  // Too long: keep the end of it, from the word that opens the last noun.
+  const tail = /\b(?:the|its|their|a|an|this|his|her)\s(?:[\w'’-]+\s?){1,5}$/i.exec(before)?.[0].trim()
+  return tail && n(tail) >= 2 ? tail : null
+}
+
+const DOWN = /\b(?:fell|falls?|falling|drop\w*|los[et]\w*|losses|down|slid|slipped|shrank|lower|cools?)\b|跌|降|减少|回落|流失/, UP = /\b(?:rose|rises?|up|jump\w*|add(?:ed|s)|gain\w*|grew|grows|hike\w*|rais\w+|climb\w*)\b|涨|增|升|加息|回暖/
+/** 1 when a line moves the way the headline does, -1 when it moves the other way. */
+const agrees = (title: string, line: string) => { const w = (t: string) => Number(UP.test(t)) - Number(DOWN.test(t)); return w(title) * w(line) }
+
+/**
+ * The figure to print big for an issue, with the sentence it comes from. The
+ * figure the headline names comes first, then one from a sentence about what
+ * the headline is about, then one that stands alone. An issue whose only figure is about something
+ * else prints none.
+ */
 export function issueNumber(issue: DailyIssue): NumberCut | null {
-  const own = numbersIn(issue)[0]
-  if (own) return own
   const { intro, sections } = parseIssue(issue.body)
+  const zh = HAN.test(issue.body), title = (zh ? issue.subjectZh ?? issue.subject : issue.subject) ?? ''
+  const about = zh
+    ? [...new Set((title.match(/[\u4e00-\u9fff]{2,}|[A-Za-z]{2,}/g) ?? []).filter(w => !/^(?:新计划|自己)$/.test(w)).flatMap(w => (HAN.test(w) ? Array.from({ length: w.length - 1 }, (_, i) => w.slice(i, i + 2)) : [w])))]
+    : [...new Set((title.toLowerCase().match(/\bai\b|[a-z]{3,}/g) ?? []).filter(w => !/^(?:the|and|its|for|are|was|will|with|after|what|you|set|this|from|than|them|they|who|how|not|but|out|one|should|today|new|day|week|month|year|plan)$/.test(w)).map(w => (/^los/.test(w) ? 'los' : w.slice(0, 4))))]
+  let best: NumberCut | null = null, top = -Infinity, k = 0
   for (const text of [...intro, ...sections.flatMap(s => s.paragraphs)].flatMap(p => sentences(plain(p)))) {
     const figure = mainFigure(text)
-    if (figure) return { figure, text, slug: issue.slug, date: issue.date }
+    if (!figure) continue
+    const words = text.toLowerCase().match(/[a-z]+/g) ?? [], hits = about.filter(a => (zh ? text.includes(a) : words.some(w => (a === 'ai' ? w === a : w.startsWith(a))))).length
+    const clause = text.split(/[,，；;](?!\d{3})/).find(c => c.includes(figure)) ?? text, way = agrees(title, clause)
+    if (!hits && way <= 0 && !title.includes(figure) && title.length > 12) continue
+    const forecast = /今天|今早|明天|预计|预测|预期|将会|会(?!议)/.test(clause) || /\b(?:this morning|today|expects?|forecasts?|will|if you|your|you)\b/i.test(clause) || /^(?:If|如果)/.test(text)
+    const label = figureLabel(text, figure)
+    const score = (title.includes(figure) ? 9 : 0) + Math.min(hits, 3) * 2 + (alone(text) ? 3 : 0) + (label ? 1 : 0) + way * 2 - (forecast ? 4 : 0) - k++ * 0.6
+    if (score > top) { top = score; best = { figure: zh ? said(figure) : figure, label, text, slug: issue.slug, date: issue.date } }
   }
-  return null
+  return best
+}
+
+/** A line that leans on the one before it makes no sense on its own. Neither does one about "this morning" a week later, or one that was still a forecast. */
+function alone(s: string): boolean {
+  const [min, max] = HAN.test(s) ? [18, 90] : [50, 190]
+  return s.length >= min && s.length <= max && !/^(?:这|那|它|他|她|其中|但|而|所以|如果)/.test(s) && !/今天|今早|明天|昨天|预计|预测|预期|将会|会在/.test(s) && !/\b(?:this morning|today|tomorrow|yesterday|expects?|expected|forecasts?|will)\b/i.test(s) && !/^(?:That|This|These|Those|It|He|She|They|Its|His|Her|And|But|So|Here|Both|If|Revisions)\b/.test(s)
 }
 
 /** The web pages an issue links to, each once, in the order it names them. */
@@ -78,21 +134,6 @@ export function sourcesIn(body: string): { label: string; href: string; host: st
   for (const [, label, href] of body.matchAll(/(?<!!)\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g)) {
     if (!URL.canParse(href) || out.some(x => x.href === href)) continue
     out.push({ label: plain(label), href, host: new URL(href).hostname.replace(/^www\./, '') })
-  }
-  return out
-}
-
-function numbersIn(issue: DailyIssue): NumberCut[] {
-  const { intro, sections } = parseIssue(issue.body)
-  const out: NumberCut[] = []
-  for (const p of [...intro, ...sections.flatMap(s => s.paragraphs)]) {
-    for (const s of sentences(plain(p))) {
-      const figure = mainFigure(s)
-      // A line that leans on the one before it makes no sense on its own.
-      // Neither does one about "this morning" a week later, or one that was still a forecast.
-      const [min, max] = /[\u4e00-\u9fff]/.test(s) ? [18, 90] : [50, 190]
-      if (figure && s.length >= min && s.length <= max && !/^(?:这|那|它|他|她|其中|但|而|所以|如果)/.test(s) && !/今天|今早|明天|昨天|预计|预测|预期|将会|会在/.test(s) && !/\b(?:this morning|today|tomorrow|yesterday|expects?|expected|forecasts?|will)\b/i.test(s) && !/^(?:That|This|These|Those|It|He|She|They|Its|His|Her|And|But|So|Here|Both|If|Revisions)\b/.test(s)) out.push({ figure, text: s, slug: issue.slug, date: issue.date })
-    }
   }
   return out
 }

@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 import { COPY, SKY, dateText, type Lang } from '@/lib/copy'
 import { asked, excerpt, fold, instead, loadIndex, matcher, pieces, type Index } from '@/lib/find'
 import { addDays } from '@/lib/run'
+import type { Cover } from '@/lib/covers'
 import { kept } from '@/lib/kept'
 import Glide from '../kit/Glide'
 import { still } from '../kit/motion'
@@ -12,7 +13,7 @@ import Search from '../kit/Search'
 import Sheet from './Sheet'
 import type { SkyFacts } from './Sky'
 
-export interface Entry { slug: string; href: string; date: string; kind: 'daily' | 'long'; title: string; text: string; lang?: 'en'; terms: string; figure: string | null; sky: SkyFacts }
+export interface Entry { slug: string; href: string; date: string; kind: 'daily' | 'long'; title: string; text: string; lang?: 'en'; terms: string; figure: string | null; label: string | null; cover: Cover | null; sky: SkyFacts }
 type Show = 'all' | 'daily' | 'long' | 'kept'
 type View = 'wall' | 'list'
 
@@ -109,10 +110,10 @@ function Wall({ entries, lang, whole }: { entries: Entry[]; lang: Lang; whole: b
   return months.map((m, i) => {
     const after = months[i - 1]?.at(-1)?.date, quiet = whole && after && addDays(m[0].date, 35) < after
     return (
-      <section key={m[0].date.slice(0, 7)} className="wall-month">
+      <section key={m[0].date.slice(0, 7)} className="wall-month" style={{ ['--k' as string]: m.length + (whole && !i ? 3 : 0) }}>
         {quiet && <p className="wall-gap"><span>{SKY[lang].gap(day(addDays(m[0].date, 1), m[0].date.slice(0, 4) !== after.slice(0, 4)), day(addDays(after, -1)))}</span></p>}
         <h2><span>{dateText(m[0].date, lang, { month: 'long', year: 'numeric' })}</span><small>{COPY[lang].archive.count(m.length)}</small></h2>
-        <ol className="wall">{m.map((e, k) => { const lead = whole && !i && !k; return <li key={e.slug} data-lead={lead || undefined} style={{ ['--vt' as string]: `s-${e.slug}` }}><Sheet entry={e} lang={lang} lead={lead} /></li> })}</ol>
+        <ol className="wall" data-whole={whole && !i ? '' : undefined}>{m.map((e, k) => { const lead = whole && !i && !k; return <li key={e.slug} data-lead={lead || undefined} style={{ ['--vt' as string]: `s-${e.slug}` }}><Sheet entry={e} lang={lang} lead={lead} /></li> })}</ol>
       </section>
     )
   })
