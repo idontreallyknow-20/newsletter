@@ -90,7 +90,7 @@ describe('an address nobody has', () => {
     const files = (['(en)', '(zh)', '(admin)', 'feed.xml', 'search.json'] as const).flatMap(d => readdirSync(`app/${d}`, { recursive: true, encoding: 'utf8' }).map(f => `/${d}/${f}`)).filter(f => /\/(?:page|route|opengraph-image)\.tsx?$/.test(f) && !/\blost\b/.test(f))
     const paths = files.map(f => f.replace(/\/\([a-z]+\)/, '').replace(/\/(?:page|route)\.tsx?$/, '').replace(/\.tsx?$/, '-1x1kc8').replace('[slug]', 'some-issue') || '/')
     expect(paths.length).toBeGreaterThan(20)
-    expect([...paths, '/joseph.jpg', '/robots.txt', '/_next/static/x.js', '/_vercel/insights/script.js', '/issues/'].filter(p => !isAdminPath(p) && lostPage(p))).toEqual([])
+    expect([...paths, '/joseph.jpg', '/robots.txt', '/_next/static/x.js', '/_vercel/insights/script.js', '/issues/', ...readdirSync('public').map(f => `/${f}`).filter(f => f.includes('.'))].filter(p => !isAdminPath(p) && lostPage(p))).toEqual([])
   })
 })
 
