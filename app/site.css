@@ -141,7 +141,7 @@ button, input { font: inherit; color: inherit; }
 @keyframes clock { to { visibility: visible; } } .sun:not([data-live], [data-still]) .sun-clock { animation: clock 1ms 4s forwards; }
 :is(.sun[data-live], .sun[data-held]) .sun-ground { background: none; }
 /* Only for a reader whose device asks for less motion and can run it: nothing moves until they press it. */
-.sun-play { display: none; } @media (prefers-reduced-motion: reduce) { [data-play] .sun-play { display: block; justify-self: start; min-height: 44px; padding: 0 16px; border: 2px solid var(--on-night); background: var(--night); color: var(--on-night); font: 600 1rem/1.2 var(--small); white-space: nowrap; cursor: pointer; } .sun-play:hover { background: var(--on-night) !important; color: var(--night) !important; } }
+.sun-play { display: none; } @media (prefers-reduced-motion: reduce) { [data-play] .sun-play { display: block; justify-self: start; min-height: 44px; padding: 0 16px; border: 2px solid var(--on-night); background: var(--night); color: var(--on-night); font: 600 1rem/1.2 var(--small); white-space: nowrap; cursor: pointer; } @media (max-width: 900px) { [data-play] .sun-play { margin-bottom: 10px; } } .sun-play:hover { background: var(--on-night) !important; color: var(--night) !important; } }
 @media (min-width: 1401px) { [data-play] .sun-ground { grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 37vw); } } @media (max-width: 1400px) { [data-play] .sun-says { display: none; } }
 .sun-says { max-width: 44em; text-wrap: balance; font: 500 1rem/1.4 var(--small); }
 .sun-skip { display: block; padding: 10px 0; text-decoration: none; }
