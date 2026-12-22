@@ -2,10 +2,11 @@ import type { Metadata } from 'next'
 import Footer from '@/components/site/Footer'
 import Header from '@/components/site/Header'
 import ResubscribeButton from '@/components/ResubscribeButton'
+import { inChinese, twin } from '@/lib/reader-page'
 import { verifyReaderGrant } from '@/lib/secret'
 
-type Params = { t?: string; lang?: string }
-const chinese = ({ t, lang }: Params) => lang === 'zh' || (typeof t === 'string' && verifyReaderGrant(t)?.language === 'zh')
+type Params = { t?: string; lang?: string; page?: string }
+const chinese = (q: Params) => inChinese(q, q.lang === 'zh' || (typeof q.t === 'string' && verifyReaderGrant(q.t)?.language === 'zh'))
 export async function generateMetadata(props: { searchParams: Promise<Params> }): Promise<Metadata> {
   return { title: chinese(await props.searchParams) ? '已退订' : 'Unsubscribed', robots: { index: false, follow: true } }
 }
@@ -17,7 +18,7 @@ export default async function UnsubscribedPage(props: { searchParams: Promise<Pa
 
   return (
     <>
-      <Header lang={zh ? 'zh' : 'en'} />
+      <Header lang={zh ? 'zh' : 'en'} twin={twin('/unsubscribed', q, zh)} />
       <main className="simple" id="main" lang={zh ? 'zh-CN' : undefined}>
         <div className="panel">
           <h1>{zh ? '你已退订。' : 'You’re off the list.'}</h1>

@@ -90,6 +90,7 @@ describe('the sign-up form fits a phone', () => {
   // Both were cut off or squeezed to nothing: a grid column grows to its content unless told not to.
   it('the closing form cannot be wider than the page', () => expect(css).toMatch(/\.close \{[^}]*grid-template-columns: minmax\(0, 1fr\)/))
   it('the button drops under the box when there is no room to type', () => { expect(css).toMatch(/\.join-row \{[^}]*flex-wrap: wrap/); expect(css).toMatch(/\.join-row input \{ flex: 1000 1 11rem/) })
+  it('the confirmation is never laid out in the form’s two columns, and the note has 8rem or a row to itself', () => { expect(css).not.toMatch(/\.sun-form \.join (?:\{|>)/); expect(css).toMatch(/\.sun-form \.join:not\(\.join--done\) \{[^}]*flex-wrap: wrap/); expect(css).toMatch(/\.sun-form [^{]*\.join-note \{ flex: 1 1 8rem/) })
   it('forced colours are set after the switch rules they must beat', () => { const kit = readFileSync('app/kit.css', 'utf8'); expect(kit.indexOf('forced-colors')).toBeGreaterThan(kit.lastIndexOf('.k-switch:active')) })
 })
 
@@ -113,7 +114,6 @@ describe('what the public pages claim', () => {
   it('the answer to a sign-up is true for every address', () => { expect(COPY.en.form.okTitle + COPY.en.form.okBody).not.toMatch(/You’re on the list\./); expect(COPY.zh.form.okTitle + COPY.zh.form.okBody).not.toMatch(/订阅成功/) })
   it('Chinese has one spacing rule and one Nvidia', () => {
     expect(said('zh')).not.toMatch(/[\u4e00-\u9fff] [0-9]|[0-9] [\u4e00-\u9fff]/)
-  it('the confirmation is never laid out in the form’s two columns, and the note has 8rem or a row to itself', () => { expect(css).not.toMatch(/\.sun-form \.join (?:\{|>)/); expect(css).toMatch(/\.sun-form \.join:not\(\.join--done\) \{[^}]*flex-wrap: wrap/); expect(css).toMatch(/\.sun-form [^{]*\.join-note \{ flex: 1 1 8rem/) })
     expect(printed('Nvidia 的 AI 芯片卖了 35 亿')).toBe('英伟达的AI芯片卖了35亿')
     expect(printed('见 [报道](https://x.test/Nvidia-chips)')).toContain('https://x.test/Nvidia-chips')
     expect(printed('Nvidia sells chips')).toBe('Nvidia sells chips')
@@ -123,5 +123,43 @@ describe('what the public pages claim', () => {
       const { generateMetadata } = await load()
       expect((await generateMetadata({ searchParams: Promise.resolve({ lang: 'zh' }) })).title).toBe(title)
     }
+  })
+  it('nothing calls Joseph the writer of issues AI drafted', () => { expect(JSON.stringify(personJsonLd())).toContain('is the founder of Daily Brief'); expect(readFileSync('lib/seo.ts', 'utf8')).not.toMatch(/founder and writer/) })
+  it('every page is shared under its own name', async () => {
+    const pages = { '/issues': () => import('@/app/(en)/issues/page'), '/words': () => import('@/app/(en)/words/page'), '/subscribe': () => import('@/app/(en)/subscribe/page'), '/privacy': () => import('@/app/(en)/privacy/page'), '/zh/issues': () => import('@/app/(zh)/zh/issues/page'), '/zh/words': () => import('@/app/(zh)/zh/words/page'), '/zh/subscribe': () => import('@/app/(zh)/zh/subscribe/page'), '/zh/privacy': () => import('@/app/(zh)/zh/privacy/page') }
+    for (const [url, load] of Object.entries(pages)) {
+      const { metadata: m } = await load() as { metadata: Metadata }
+      expect(m.openGraph).toMatchObject({ title: m.title, description: m.description, url, siteName: 'Daily Brief', locale: url.startsWith('/zh') ? 'zh_CN' : 'en_CA', images: [{ url: url.startsWith('/zh') ? '/share/zh/daily-brief.png' : '/share/daily-brief.png' }] })
+    }
+  })
+})
+
+describe('the pages a signed link opens', () => {
+  const show = async (path: 'preferences' | 'unsubscribe' | 'confirm' | 'unsubscribed', q: Record<string, string>) => {
+    const { default: Page } = await ({ preferences: () => import('@/app/(en)/preferences/page'), unsubscribe: () => import('@/app/(en)/unsubscribe/page'), confirm: () => import('@/app/(en)/confirm/page'), unsubscribed: () => import('@/app/(en)/unsubscribed/page') })[path]() as { default: (p: { searchParams: Promise<Record<string, string>> }) => Promise<ReactNode> }
+    const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve(q) }))
+    return { html, h1: /<h1>(.*?)<\/h1>/.exec(html)![1], twin: new URL(/<a href="([^"]*)" hrefLang="(?:zh-CN|en-CA)"/.exec(html)![1].replace(/&amp;/g, '&'), 'https://x.test') }
+  }
+  it('say which language they are in, from the first link to the last', async () => {
+    const { html } = await show('preferences', { lang: 'zh' })
+    expect(html).toMatch(/^<a class="jump" href="#main" lang="zh-CN">/); expect(html).toContain(COPY.zh.skip); expect(html).not.toContain(COPY.en.skip)
+    for (const tag of ['header', 'main', 'footer']) expect(html).toMatch(new RegExp(`<${tag}[^>]* lang="zh-CN"`))
+  })
+  it('switch language in place and keep the reader’s link, both ways', async () => {
+    process.env.EMAIL_TOKEN_SECRET = w.SECRET
+    const { signReader, signReaderGrant } = await import('@/lib/secret')
+    await w.addReader('li+news@example.com', { language: 'zh' })
+    const link = { email: 'li+news@example.com', token: signReader('li+news@example.com') }, t = signReaderGrant({ email: 'li+news@example.com', language: 'zh', frequency: 'daily', purpose: 'confirm', exp: Date.now() + 1e6 })
+    for (const [path, q, zh, en] of [['preferences', { ...link, freq: 'weekly' }, '订阅设置', 'Email preferences'], ['unsubscribe', link, '要退订吗？', 'Leave the list?'], ['confirm', { t }, '请确认你的邮箱', 'Confirm your address'], ['unsubscribed', { t, lang: 'zh' }, '你已退订。', 'You’re off the list.']] as const) {
+      const a = await show(path, q), b = await show(path, Object.fromEntries(a.twin.searchParams)), c = await show(path, Object.fromEntries(b.twin.searchParams))
+      expect([path, a.h1, b.h1, c.h1]).toEqual([path, zh, en, zh])
+      expect(a.twin.pathname).toBe(`/${path}`); expect(Object.fromEntries(b.twin.searchParams)).toMatchObject(q)
+    }
+  })
+  it('reading the settings in English does not pick English for the emails', async () => {
+    process.env.EMAIL_TOKEN_SECRET = w.SECRET
+    const { signReader } = await import('@/lib/secret')
+    await w.addReader('li@example.com', { language: 'zh' })
+    expect((await show('preferences', { email: 'li@example.com', token: signReader('li@example.com'), page: 'en' })).html).toMatch(/<input type="radio" name="lang" checked="" value="zh"|<input type="radio" name="lang" value="zh" checked=""/)
   })
 })

@@ -1,15 +1,15 @@
 import type { Metadata } from 'next'
 import Footer from '@/components/site/Footer'
 import Header from '@/components/site/Header'
-import { linkedReader } from '@/lib/reader-page'
+import { inChinese, linkedReader, twin } from '@/lib/reader-page'
 
 export const dynamic = 'force-dynamic'
 export async function generateMetadata(props: { searchParams: Promise<Params> }): Promise<Metadata> {
   const q = await props.searchParams, { row } = await linkedReader(q)
-  return { title: (row ? row.language === 'zh' : q.lang === 'zh') ? '订阅设置' : 'Email preferences', robots: { index: false, follow: true } }
+  return { title: inChinese(q, row ? row.language === 'zh' : q.lang === 'zh') ? '订阅设置' : 'Email preferences', robots: { index: false, follow: true } }
 }
 
-type Params = { email?: string | string[]; token?: string | string[]; freq?: string; lang?: string; updated?: string; error?: string }
+type Params = { email?: string | string[]; token?: string | string[]; freq?: string; lang?: string; page?: string; updated?: string; error?: string }
 
 function Choice({ name, value, label, sub, checked, lang }: { name: string; value: string; label: string; sub: string; checked: boolean; lang?: string }) {
   return (
@@ -25,7 +25,7 @@ function Choice({ name, value, label, sub, checked, lang }: { name: string; valu
 export default async function PreferencesPage(props: { searchParams: Promise<Params> }) {
   const q = await props.searchParams
   const { reader, row, broken } = await linkedReader(q)
-  const zh = row ? row.language === 'zh' : q.lang === 'zh'
+  const zh = inChinese(q, row ? row.language === 'zh' : q.lang === 'zh')
   const onList = row?.status === 'active' || row?.status === 'pending'
   const asked = !q.updated && (q.freq !== undefined || q.lang !== undefined)
   const weekly = (!q.updated && q.freq ? q.freq : row?.frequency) === 'weekly'
@@ -33,7 +33,7 @@ export default async function PreferencesPage(props: { searchParams: Promise<Par
 
   return (
     <>
-      <Header lang={zh ? 'zh' : 'en'} />
+      <Header lang={zh ? 'zh' : 'en'} twin={twin('/preferences', q, zh)} />
       <main className="simple" id="main" lang={zh ? 'zh-CN' : undefined}>
         <div className="panel">
           {broken ? (
@@ -64,7 +64,7 @@ export default async function PreferencesPage(props: { searchParams: Promise<Par
                 </fieldset>
                 <button className="btn btn--sun" type="submit">{zh ? '保存' : 'Save'}</button>
               </form>
-              <p className="copy"><a href={`/unsubscribe?email=${encodeURIComponent(reader.email)}&token=${encodeURIComponent(reader.token)}`}>{zh ? '退订' : 'Unsubscribe'}</a></p>
+              <p className="copy"><a href={`/unsubscribe?email=${encodeURIComponent(reader.email)}&token=${encodeURIComponent(reader.token)}${q.page ? `&page=${zh ? 'zh' : 'en'}` : ''}`}>{zh ? '退订' : 'Unsubscribe'}</a></p>
             </>
           ) : reader ? (
             <>

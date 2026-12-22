@@ -1,28 +1,28 @@
 import type { Metadata } from 'next'
 import Footer from '@/components/site/Footer'
 import Header from '@/components/site/Header'
-import { linkedReader } from '@/lib/reader-page'
+import { inChinese, linkedReader, twin } from '@/lib/reader-page'
 
 export const dynamic = 'force-dynamic'
 export async function generateMetadata(props: { searchParams: Promise<Params> }): Promise<Metadata> {
   const q = await props.searchParams, { row } = await linkedReader(q)
-  return { title: q.lang === 'zh' || row?.language === 'zh' ? '退订' : 'Unsubscribe', robots: { index: false, follow: true } }
+  return { title: inChinese(q, q.lang === 'zh' || row?.language === 'zh') ? '退订' : 'Unsubscribe', robots: { index: false, follow: true } }
 }
 
-type Params = { email?: string | string[]; token?: string | string[]; lang?: string; error?: string }
+type Params = { email?: string | string[]; token?: string | string[]; lang?: string; page?: string; error?: string }
 
 /** The Unsubscribe link in every email opens this. Nothing changes until the button is pressed. */
 export default async function UnsubscribePage(props: { searchParams: Promise<Params> }) {
   const q = await props.searchParams
   // Leaving must work even when reading the row does not, so a database error still shows the button.
   const { reader, row, broken } = await linkedReader(q)
-  const zh = q.lang === 'zh' || row?.language === 'zh'
+  const zh = inChinese(q, q.lang === 'zh' || row?.language === 'zh')
   const onList = broken || row?.status === 'active' || row?.status === 'pending'
-  const link = reader ? `email=${encodeURIComponent(reader.email)}&token=${encodeURIComponent(reader.token)}` : ''
+  const link = reader ? `email=${encodeURIComponent(reader.email)}&token=${encodeURIComponent(reader.token)}${q.page ? `&page=${zh ? 'zh' : 'en'}` : ''}` : ''
 
   return (
     <>
-      <Header lang={zh ? 'zh' : 'en'} />
+      <Header lang={zh ? 'zh' : 'en'} twin={twin('/unsubscribe', q, zh)} />
       <main className="simple" id="main" lang={zh ? 'zh-CN' : undefined}>
         <div className="panel">
           {!reader ? (
