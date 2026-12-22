@@ -55,7 +55,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       const find = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!
       const stage = find('.sun-stage'), dot = find('.mark-day .dot'), ground = find('.sun-ground'), words = find('.sun-words'), clock = find('.sun-clock b'), half = find('.sun-clock i'), says = find('.sun-says'), skip = find('.sun-skip'), cast = find<HTMLCanvasElement>('.sun-cast')
       const page = front?.querySelector<HTMLElement>('.front-in'), folds = front?.querySelectorAll<HTMLElement>('.front-fold')
-      let crew: { draw(s: Shot, dpr: number): void } | undefined, beat = 0, t = 0, top = 0, k = 1, rest: Rest = { x: 0, y: 0, w: 0, h: 0 }, crease = 0, folded = '', slid = 0
+      let crew: { draw(s: Shot, dpr: number): void } | undefined, beat = 0, t = 0, top = 0, k = 1, rest: Rest = { x: 0, y: 0, w: 0, h: 0 }, lid = rest, crease = 0, folded = '', slid = 0
       const caption = says.textContent, risen = clockParts(sunrise) // what the still picture shows
       const flips = [...el.querySelectorAll<HTMLElement>('[data-flip]')]
       const nav = document.querySelector<HTMLElement>('.head')
@@ -88,6 +88,9 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       // On a phone the sun waits below the form, and the form gets taller while somebody signs up.
       const wait = (s: DOMRect, end: number, free: number) => { low = s.width < 641 ? (end - s.top + free * 0.45) / s.height : 0; girth = Math.max(28, Math.min(s.width * 0.2, free * 0.42)) }
 
+      // Where the form is now, which changes while somebody types.
+      const cover = () => { const s = stage.getBoundingClientRect(), f = find('.sun-form').getBoundingClientRect(); lid = { x: f.left - s.left, y: f.top - s.top, w: f.width, h: f.height } }
+
       const measure = () => {
         const s = stage.getBoundingClientRect(), d = dot.getBoundingClientRect()
         const g = ground.offsetHeight, end = words.getBoundingClientRect().bottom, free = Math.max(held ? 24 : 0, spare())
@@ -109,6 +112,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         const set = document.createRange(); set.selectNodeContents(find('.sun-title h1').lastChild!)
         rows = [...set.getClientRects(), ...find('.sun-title p span').getClientRects()].map(b => [b.top - s.top, b.bottom - s.top])
         if (fresh) sky.size(W, H, R, G, quiet)
+        cover()
         k = clamp(Math.min(free - 8, H * 0.145) / 71, 0.8, 3)
         top = Math.max(0, H - G - Math.max(R * 1.15, k * 96))
         const a = { left: skip.offsetLeft + s.left, top: ground.offsetTop + skip.offsetTop + s.top, right: skip.offsetLeft + skip.offsetWidth + s.left }, pad = W < 901 ? 0 : 20, x = a.left - s.left - (W < 901 ? 10 : pad)
@@ -119,15 +123,15 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         if (front && page) crease = page.querySelector('h2')!.getBoundingClientRect().bottom - front.getBoundingClientRect().top + 14
         return true
       }
-      const perform = () => crew?.draw({ p: held ? Math.max(p, day.seven + FLIGHT * 1.4) : p, seven: day.seven, light: day.light(p), t, W, top, k, plan: sky.plan, rest: slid ? { ...rest, y: rest.y + slid } : rest }, sky.scale())
+      const perform = () => crew?.draw({ p: held ? Math.max(p, day.seven + FLIGHT * 1.4) : p, seven: day.seven, light: day.light(p), t, W, top, k, plan: sky.plan, rest: slid && W > 900 ? { ...rest, y: rest.y + slid } : rest, lid }, sky.scale())
 
       // The paper in the corner is the page below, folded. It opens as it comes up.
       const unfold = () => {
         if (!front || !page || !folds) return
         const seen = window.innerHeight - front.getBoundingClientRect().top, wide = ramp(seen, 0, H * 0.42), lag = ramp(seen, H * 0.05, H * 0.5), down = ramp(seen, Math.min(crease, H * 0.6), Math.min(crease, H * 0.6) + H * 0.24)
-        // The folded end is drawn down into the open sheet, so the headline is never there twice.
+        // The folded end is drawn down into the open sheet, so the headline is never there twice. Where it lies under the clock and not beside it, the whole street goes down with it, or its place would be left empty.
         const slip = ramp(seen, H * 0.06, H * 0.3) * (rest.h + 4)
-        if (slip !== slid) { slid = slip; skip.style.transform = slip ? `translateY(${slip.toFixed(1)}px)` : ''; skip.style.visibility = slip > rest.h ? 'hidden' : ''; perform() }
+        if (slip !== slid) { slid = slip; const by = slip ? `translateY(${slip.toFixed(1)}px)` : '', under = W < 901; stage.style.transform = under ? by : ''; skip.style.transform = under ? '' : by; skip.style.visibility = !under && slip > rest.h ? 'hidden' : ''; if (!under) perform() }
         const open = seen <= 0 ? 'shut' : down >= 1 ? '' : `${wide.toFixed(4)} ${down.toFixed(4)}`
         if (open === folded) return
         folded = open
@@ -270,7 +274,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       // Smoke, a tail, somebody typing: eight pictures a second, and only while they can be seen.
       beat = window.setInterval(() => { if (crew && !document.hidden && !frame && -el.getBoundingClientRect().top < span + H * 0.8) { t += 0.125; perform() } }, 125)
       // The answer to a sign-up is taller than the form. Where it still pushes the clock off the screen, the finished page grows with it.
-      const spoken = () => { const free = spare(); if (free >= 0) { wait(stage.getBoundingClientRect(), words.getBoundingClientRect().bottom, free); ask() } else if (!words.querySelector('form')?.contains(document.activeElement)) instead(true) }
+      const spoken = () => { cover(); perform(); const free = spare(); if (free >= 0) { wait(stage.getBoundingClientRect(), words.getBoundingClientRect().bottom, free); ask() } else if (!words.querySelector('form')?.contains(document.activeElement)) instead(true) }
       const blur = (e: FocusEvent) => { if (!words.contains(e.relatedTarget as Node | null)) spoken() }
       const seen = new ResizeObserver(e => (e.some(x => x.target !== words) ? resize() : spoken())); seen.observe(words); seen.observe(stage); seen.observe(el) // the stage has a least height, so a window dragged short may change only the section
       document.fonts?.ready.then(() => !gone && resize())
@@ -281,7 +285,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       const stopAll = () => {
         leave(); hands.forEach(h => window.removeEventListener(h, leave)); cancelAnimationFrame(frame); clearInterval(beat); seen.disconnect()
         if (front && page) { delete front.dataset.fold; page.style.clipPath = '' }
-        skip.style.transform = skip.style.visibility = ''
+        stage.style.transform = skip.style.transform = skip.style.visibility = ''
         undress()
         window.removeEventListener('scroll', scroll); document.removeEventListener('visibilitychange', ask)
         words.removeEventListener('focusout', blur); stage.removeEventListener('pointermove', move); stage.removeEventListener('pointerleave', out)

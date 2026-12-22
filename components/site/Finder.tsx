@@ -25,13 +25,14 @@ export default function Finder({ lang }: { lang: Lang }) {
     return () => window.removeEventListener('keydown', key)
   }) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { asked, issues, words, others } = useMemo(() => {
-    if (!index) return { asked: [], issues: [], words: [], others: [] }
-    if (!q.trim()) return { asked: [], issues: index.issues.slice(0, 5).map(i => ({ ...i, line: null })), words: [], others: [] }
+  const { asked, issues, words, others, found } = useMemo(() => {
+    if (!index) return { asked: [], issues: [], words: [], others: [], found: 0 }
+    if (!q.trim()) return { asked: [], issues: index.issues.slice(0, 5).map(i => ({ ...i, line: null })), words: [], others: [], found: 0 }
     const r = search(index, q, lang, d => dateText(d, lang))
-    return { asked: r.words, issues: r.issues.slice(0, 8), words: r.terms.slice(0, 5), others: r.issues.length + r.terms.length ? [] : instead(index) }
+    return { asked: r.words, issues: r.issues.slice(0, 8), words: r.terms, others: r.issues.length + r.terms.length ? [] : instead(index), found: r.issues.length }
   }, [index, q, lang])
-  const total = issues.length + words.length, at_ = Math.min(on, Math.max(0, total - 1))
+  // Past the eighth, the archive shows them all under the same words. That row is one of the list, so the arrows reach it too.
+  const rows = issues.length + Number(found > issues.length), total = rows + words.length, at_ = Math.min(on, Math.max(0, total - 1))
 
   // Enter pressed while the list was still on its way opens the first result once it is here.
   useEffect(() => { if (index && early.current) { early.current = false; if (q.trim()) list.current?.querySelector('a')?.click() } }, [index]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -61,8 +62,8 @@ export default function Finder({ lang }: { lang: Lang }) {
             <button type="button" onClick={() => dialog.current?.close()}>{t.close}</button>
           </div>
           <div id="find-list" ref={list} className="find-list" role="listbox" aria-label={t.label}>
-            {issues.length > 0 && <div role="group" aria-label={q ? t.issues : t.latest}><p aria-hidden="true">{q ? t.issues : t.latest}</p>{issues.map((i, n) => <a key={i.href} href={i.href} {...row(n)}><time>{dateText(i.date, lang, { month: 'short', day: 'numeric' })}</time><strong>{i.title}</strong>{i.figure && <span>{i.figure}</span>}{i.line && <small>{pieces(i.line, asked).map((p, k) => k % 2 ? <mark key={k}>{p}</mark> : p)}</small>}</a>)}</div>}
-            {words.length > 0 && <div role="group" aria-label={t.words}><p aria-hidden="true">{t.words}</p>{words.map((w, n) => <a key={w.term} href={w.href} className="find-word" {...row(issues.length + n)}><strong>{w.term}</strong><span>{w.meaning}</span></a>)}</div>}
+            {issues.length > 0 && <div role="group" aria-label={q ? t.issues : t.latest}><p aria-hidden="true">{found ? COPY[lang].archive.count(found) : t.latest}</p>{issues.map((i, n) => <a key={i.href} href={i.href} {...row(n)}><time>{dateText(i.date, lang, { month: 'short', day: 'numeric' })}</time><strong>{i.title}</strong>{i.figure && <span>{i.figure}</span>}{i.line && <small>{pieces(i.line, asked).map((p, k) => k % 2 ? <mark key={k}>{p}</mark> : p)}</small>}</a>)}{rows > issues.length && <a href={`${at(lang, '/issues')}?q=${encodeURIComponent(q.trim())}`} className="find-rest" {...row(issues.length)}>{t.rest(found)}</a>}</div>}
+            {words.length > 0 && <div role="group" aria-label={t.words}><p aria-hidden="true">{t.words}</p>{words.map((w, n) => <a key={w.term} href={w.href} className="find-word" {...row(rows + n)}><strong>{w.term}</strong><span>{w.meaning}</span></a>)}</div>}
           </div>
           <p className="find-say" role="status">{failed ? t.fail : !index ? t.wait : q.trim() && !total ? t.none(q.trim()) : ''}{failed && <> <a href={at(lang, '/issues')}>{t.all}</a></>}</p>
           {others.length > 0 && <p className="find-other">{t.instead} {others.map(o => <button key={o} type="button" className="btn btn--line" onClick={() => { setQ(o); setOn(0); input.current?.focus() }}>{o}</button>)}</p>}

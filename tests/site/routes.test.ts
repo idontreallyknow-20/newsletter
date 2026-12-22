@@ -77,7 +77,7 @@ describe('an address nobody has', () => {
       expect([path, r.status, r.headers.get('x-middleware-rewrite') && new URL(r.headers.get('x-middleware-rewrite')!).pathname]).toEqual([path, 404, page])
     }
   })
-  it('an issue’s address with a stray ending goes to the issue, and a long read in Chinese to the English one', async () => {
+  it('an issue’s address with a stray ending goes to the issue, and an explainer in Chinese to the English one', async () => {
     const { middleware } = await import('@/middleware'), { NextRequest } = await import('next/server')
     const go = async (path: string) => { const r = await middleware(new NextRequest(w.BASE + path)); return [path, r.status, r.headers.get('location')?.replace(w.BASE, '') ?? null] }
     for (const end of ['.', '%20', ')', ',', ').', '%E3%80%82', '%', ';']) expect(await go(`/issues/rates-hold${end}`)).toEqual([`/issues/rates-hold${end}`, 308, '/issues/rates-hold'])

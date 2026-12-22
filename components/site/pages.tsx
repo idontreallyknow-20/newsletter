@@ -5,6 +5,7 @@ import { coverMap } from '@/lib/cover-map'
 import { wordsIn } from '@/lib/frontpage'
 import Archive, { type Entry } from './Archive'
 import { dailyEntry, longEntry } from './entry'
+import Cut from './Cut'
 import Footer from './Footer'
 import Header from './Header'
 import SkyClock from './SkyClock'
@@ -23,7 +24,7 @@ export async function ArchivePage({ lang }: { lang: Lang }) {
   return (
     <>
       <Header lang={lang} here="archive" twin={other(lang, '/issues')} />
-      <main id="main" className="page page--arch"><div className="arch-top"><h1 className="page-h">{t.title}</h1><p className="page-p">{t.body}</p></div><Archive lang={lang} entries={entries} clock={<SkyClock lang={lang} />} /></main>
+      <main id="main" className="page page--arch"><div className="arch-top"><h1 className="page-h">{t.title}</h1>{t.onlyEn && <p id="english" className="page-p only-en">{t.onlyEn}</p>}</div><Archive lang={lang} entries={entries} clock={<SkyClock lang={lang} />} /></main>
       <Footer lang={lang} />
     </>
   )
@@ -58,10 +59,13 @@ export function SubscribePage({ lang, state }: { lang: Lang; state?: 'done' | 'c
       <Header lang={lang} here="subscribe" twin={other(lang, '/subscribe')} />
       <main id="main" className="page page--join">
         <h1 className="page-h">{ok ? (state === 'confirm' ? t.form.confirmTitle : t.form.okTitle) : t.sub.title}</h1>
-        <p className="page-p">{ok ? (state === 'confirm' ? t.form.confirmBody : t.form.okBody) : t.sub.body}</p>
-        {state === 'bad' && <p className="field-error" role="alert">{t.form.bad}</p>}
-        {state === 'fail' && <p className="field-error" role="alert">{t.form.failPage}</p>}
-        {ok ? <p><a className="btn btn--sun" href={at(lang, '/issues')}>{t.nav.archive}</a></p> : <SubscribeForm lang={lang} id="join-page" />}
+        <div>
+          <p className="page-p">{ok ? (state === 'confirm' ? t.form.confirmBody : t.form.okBody) : t.sub.body}</p>
+          {state === 'bad' && <p className="field-error" role="alert">{t.form.bad}</p>}
+          {state === 'fail' && <p className="field-error" role="alert">{t.form.failPage}</p>}
+          {ok ? <p><a className="btn btn--sun" href={at(lang, '/issues')}>{t.nav.archive}</a></p> : <SubscribeForm lang={lang} id="join-page" />}
+        </div>
+        <Cut of="door" />
       </main>
       <Footer lang={lang} />
     </>

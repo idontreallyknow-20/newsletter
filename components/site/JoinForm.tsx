@@ -63,7 +63,7 @@ export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: st
     return (
       <div ref={after} tabIndex={-1} className="join join--done" role="status">
         <p className="join-ok">{confirm ? t.confirmTitle : t.okTitle}</p>
-        <p className="join-typed">{t.typed}{lang === 'zh' ? '' : ' '}<strong>{normalizeEmail(email)}</strong>{lang === 'zh' ? '。' : '. '}<span>{t.wrong}{lang === 'zh' ? '' : ' '}<button type="button" className="link" onClick={() => { again.current = true; setState('idle') }}>{t.change}</button></span></p>
+        <p className="join-typed">{t.typed}{lang === 'zh' ? '' : ' '}<strong>{normalizeEmail(email)}</strong>{lang === 'zh' ? '。' : '. '}<span><button type="button" className="link" onClick={() => { again.current = true; setState('idle') }}>{t.change}</button></span></p>
         {!confirm && first && <p className="join-pick">{t.okPick(zh, freq === 'weekly' ? day : null)}</p>}
         <p>{confirm ? t.confirmBody : t.okBody}</p>
         {latest && <p>{t.okLink} <a href={latest.href}>{latest.title}</a></p>}

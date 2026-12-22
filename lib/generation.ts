@@ -91,7 +91,7 @@ Format, exactly:
 2. Blank line.
 3. One or two sentences, no heading, that tell the reader why this matters to them today.
 4. Two or three sections, each starting with a ## heading in sentence case, each 100 to 160 words.
-5. A final ## The takeaway section of three or four sentences: what this changes, or what to watch next. No advice about buying, selling or investing.
+5. A final ## What to watch section of three or four sentences: what this changes, or what comes next and when. No advice about buying, selling or investing.
 
 Body length 500 to 650 words. Output only the SUBJECT line and the body, nothing else, no preamble.`
 }
@@ -102,7 +102,7 @@ export function translationPrompt(subject: string, markdown: string): string {
 Rules:
 - Keep the voice of the original and its plain, direct tone. If the English has no "I", the Chinese has no 我
 - Keep proper nouns and widely used terms in English where Chinese media would (AI, GDP, Fed, IMF, etc.)
-- Preserve all markdown formatting (## headings, **bold**, bullet points)
+- Preserve all markdown formatting (## headings, **bold**, bullet points). ## What to watch is ## 接下来看什么
 - Sound natural to a native Chinese reader, not word for word
 - First line must be: SUBJECT: [translated subject]
 - Then a blank line, then the translated body

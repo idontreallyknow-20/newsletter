@@ -9,7 +9,6 @@ import { issueSystemPrompt, issueUserPrompt, translationPrompt } from '@/lib/gen
 import { returnTo } from '@/lib/return-to'
 import { settingsWarnings } from '@/lib/settings'
 import type { DailyIssue } from '@/lib/archive'
-import { COPY, SKY } from '@/lib/copy'
 import { covers, fitting, SCENES, type Cover } from '@/lib/covers'
 import { coverMap } from '@/lib/cover-map'
 import { ARTICLES } from '@/lib/articles'
@@ -270,10 +269,11 @@ describe('the morning on the front page', () => {
 })
 
 describe('the Chinese title face', () => {
-  it('holds every character the titles use', () => {
-    const cut = new Set(readFileSync('app/fonts/song.txt', 'utf8')), t = COPY.zh
-    const titles = [t.run.title, t.editions.title, t.who.title, t.close.title, t.archive.title, SKY.zh.english, '每天早上7点'].join('')
-    expect([...new Set(titles)].filter(c => /[^\x00-\x7f]/.test(c) && !cut.has(c))).toEqual([])
+  // The opening is the only thing set in it. The other titles use the reader's own Songti, so a new word there needs no new font.
+  it('is asked for by the opening alone, and holds every character of it', () => {
+    expect(readFileSync('app/site.css', 'utf8').split('\n').filter(l => l.includes('--f-song')).map(l => l.split(' {')[0])).toEqual([':lang(zh) .mark'])
+    const cut = new Set(readFileSync('app/fonts/song.txt', 'utf8')), [, first, second] = /className=\{`mark \$\{className\}`\} aria-hidden="true"><span>([\u4e00-\u9fff]+)<\/span><span>([^<]+)</.exec(readFileSync('components/site/Home.tsx', 'utf8'))!
+    expect(first + second).toBe('每天早上7点'); expect([...first + second].filter(c => c > '\x7f' && !cut.has(c))).toEqual([])
   })
 })
 

@@ -7,7 +7,7 @@ import type { Plan } from './street'
 const PAPER = '#E6E8E4', INK = '#101A38', HOT = '#F0431E', LAMP = '#FFCF70'
 type P = [number, number]
 export interface Rest { x: number; y: number; w: number; h: number }
-export interface Shot { p: number; seven: number; light: number; t: number; W: number; top: number; k: number; plan: Plan; rest: Rest }
+export interface Shot { p: number; seven: number; light: number; t: number; W: number; top: number; k: number; plan: Plan; rest: Rest; lid: Rest }
 
 const arc = (t: number) => 4 * t * (1 - t)
 const step = (v: number, a: number, b: number) => clamp((v - a) / (b - a))
@@ -204,7 +204,7 @@ export function company(canvas: HTMLCanvasElement) {
 
   return {
     draw(s: Shot, dpr: number) {
-      const { p, seven, t, W, top, k, plan, rest } = s, u = plan.u / dpr, floor = plan.floor / dpr
+      const { p, seven, t, W, top, k, plan, rest, lid } = s, u = plan.u / dpr, floor = plan.floor / dpr
       const dark = 1 - clamp((s.light + 0.1) / 0.5)
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height)
       g.setTransform(dpr, 0, 0, dpr, 0, -top * dpr); g.lineJoin = 'round'; g.lineCap = 'butt'
@@ -255,7 +255,9 @@ export function company(canvas: HTMLCanvasElement) {
       const q = clamp((p - seven) / 0.2, -1, 1), far = W * 0.5 + k * 40
       const rx = path(q)
       const watch = car > 0 && car < 1 ? mix(-far, far, car) : van > 0 && van < 1 ? W / 2 - qx : rx - qx
-      inside(qx, floor - wh, Math.min(Math.max(u * 0.31, 1.6), k * 1.4), () => cat(t, clamp(watch / 90, -1, 1)))
+      // While the form is open over the wall, the cat has gone in. Half of one would show.
+      const size = Math.min(Math.max(u * 0.31, 1.6), k * 1.4)
+      if (qx + size * 9 < lid.x || qx - size * 9 > lid.x + lid.w || floor - wh - size * 22 > lid.y + lid.h) inside(qx, floor - wh, size, () => cat(t, clamp(watch / 90, -1, 1)))
 
       // A door opens a while after the paper lands on its step.
       const out = step(p, seven + 0.13, Math.min(1, seven + 0.36)), open = ramp(out, 0, 0.16), dw = u * 3, dh = u * 6.8

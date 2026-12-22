@@ -86,7 +86,8 @@ export default function Listen({ lang }: { lang: Lang }) {
     <>
       <button ref={play} type="button" className="btn btn--line" onClick={toggle}>
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">{state === 'on' ? <path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z" fill="currentColor" /> : <path d="M3 1.5 14 8 3 14.5z" fill="currentColor" />}</svg>
-        {state === 'on' ? t.pause : state === 'paused' ? t.resume : t.play}
+        {/* All three words are there, as wide as the longest, so the buttons beside it stay where they are. */}
+        <span className="k-heart-text">{([['off', t.play], ['on', t.pause], ['paused', t.resume]] as const).map(([is, word]) => <span key={is} data-show={state === is || undefined} aria-hidden={state !== is}>{word}</span>)}</span>
       </button>
       {state !== 'off' && (
         <div className="aloud" role="group" aria-label={t.now}>

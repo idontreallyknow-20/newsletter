@@ -6,7 +6,7 @@ export default function Lost({ lang }: { lang: Lang }) {
   const t = COPY[lang].lost
   return (
     <>
-      <Header lang={lang} />
+      <Header lang={lang} twin={home(lang === 'zh' ? 'en' : 'zh')} />
       <main id="main" className="lost">
         <h1 className="page-h">{t.title}</h1>
         <p>{t.body}</p>

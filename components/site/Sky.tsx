@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { preload } from 'react-dom'
 import { moonAt } from '@/lib/moon'
 import { sunriseMinutes } from '@/lib/sun'
+import { unbroken } from '@/lib/find'
 import type { Cover } from '@/lib/covers'
 import Art from './art/Art'
 
@@ -66,5 +67,5 @@ export function Big({ figure, label, className = '' }: { figure: string; label?:
   const han = (l: string) => l.replace(/[\u4e00-\u9fff]/g, 'xx').length
   const wide = Math.max(3, ...lines.map((l, i) => (unit(l, i) ? (/^[万亿]/.test(l) ? han(l) * 0.62 : 0) : han(l))))
   const n = <b className={`big-n ${label ? '' : className}`} style={label ? undefined : { ['--n' as string]: wide }}>{lines.map((l, i) => <span key={l} data-unit={unit(l, i) ? '' : undefined}>{unit(l, i) ? l : l.split(/([\u4e00-\u9fff]+)/).map((p, k) => (k % 2 ? <i key={k}>{p}</i> : p))}</span>)}</b>
-  return label ? <span className={`big ${className}`} data-lines={lines.length} style={{ ['--n' as string]: wide }}>{n}<small><span>{label}</span></small></span> : n
+  return label ? <span className={`big ${className}`} data-lines={lines.length} style={{ ['--n' as string]: wide }}>{n}<small><span>{unbroken(label)}</span></small></span> : n
 }
