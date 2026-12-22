@@ -32,8 +32,8 @@ export async function seed(pg, { readers = 24 } = {}) {
     const zh = issues.find(i => i.date === en.date && i.language === 'zh')
     await pg.query(`INSERT INTO drafts (subject, body_markdown, language, issue_date, preview_sent_at) VALUES ($1,$2,'en',$3,now())`, [en.subject, en.bodyMarkdown, en.date])
     if (zh) await pg.query(`INSERT INTO drafts (subject, body_markdown, language, issue_date) VALUES ($1,$2,'zh',$3)`, [zh.subject, zh.bodyMarkdown, en.date])
-    await pg.query(`INSERT INTO sent_emails (subject, body_markdown, slug, issue_date, sent_at, recipient_count, status) VALUES ($1,$2,$3,$4,$5,$6,'sent') ON CONFLICT DO NOTHING`,
-      [en.subject, en.bodyMarkdown, slugify(en.subject), en.date, `${en.date}T11:04:00Z`, 21])
+    await pg.query(`INSERT INTO sent_emails (subject, body_markdown, slug, issue_date, sent_at, recipient_count, status, subject_zh, body_markdown_zh) VALUES ($1,$2,$3,$4,$5,$6,'sent',$7,$8) ON CONFLICT DO NOTHING`,
+      [en.subject, en.bodyMarkdown, slugify(en.subject), en.date, `${en.date}T11:04:00Z`, 21, zh?.subject ?? null, zh?.bodyMarkdown ?? null])
   }
   const last = issues.filter(i => i.language === 'en').at(-1)
   if (last) {

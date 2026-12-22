@@ -4,22 +4,30 @@ How the daily send works, how to configure it, and what each page does. For a qu
 
 ## How a morning works
 
-Everything is keyed by the **issue date**, the calendar day in `America/Toronto`. The cron jobs never check the clock. They ask the database whether today's step is done.
+Everything is keyed by the **issue date**, the calendar day in `America/Toronto`. The cron jobs ask the database whether today's step is done, so running one twice does nothing. The send also waits for 7:00 AM in Toronto.
 
 | UTC | Toronto (summer / winter) | Route | What happens |
 |---|---|---|---|
 | 09:00 | 5:00 / 4:00 AM | `/api/cron/generate` | With `ANTHROPIC_API_KEY` set: writes today's issue (Claude Opus 5 with web search, no-search fallback that forbids invented citations) and the Chinese edition. Without it: takes the newest draft saved in Compose. Either way it emails a **preview to you** with a one-tap *Skip today's send* link. |
 | on commit | any time | `/api/cron/preview` | Triggered by GitHub Actions when the Routine commits `queue/<date>.en.json`: stores the draft and emails the preview immediately. |
-| 11:00 | 7:00 / 6:00 AM | `/api/cron/send` | Sends to subscribers, unless autosend is off, today is skipped, no preview was delivered, or it already went out. |
+| 11:00 | 7:00 / 6:00 AM | `/api/cron/send` | Summer: sends to subscribers, unless autosend is off, today is skipped, no preview was delivered, or it already went out. Winter: too early, does nothing. |
+| 12:00 | 8:00 / 7:00 AM | `/api/cron/send` | Winter: the send. Summer: only reaches readers the first run missed. |
+| 13:00 | 9:00 / 8:00 AM | `/api/cron/send` | Only reaches readers the earlier runs missed, or sends if they never ran. |
+
+After noon in Toronto nothing sends on its own. The issue is held and you get an email. If no send job ran at all, the next morning's generate job tells you. Yesterday's issue is never sent today.
 
 Safety rails:
 
-- A unique index on `sent_emails.issue_date` means a second trigger on the same day does nothing.
+- A unique index on `sent_emails.issue_date` means one issue a day. `deliveries` has one row per reader per issue, also unique, so nobody gets an issue twice.
+- Every request to Resend carries an idempotency key that is saved first. If the server dies or the answer is lost, the next run repeats the same request and Resend does not mail anyone again.
+- A failed reader stays marked as missed. The later runs, or `POST /api/send/retry` with `{"issueDate":"YYYY-MM-DD"}` or `{"id":n}`, reach only those readers, and only if they are still on the list. `GET /api/deliveries?issueDate=` lists them.
+- After about a day Resend forgets the keys. A batch that never got an answer is then reported as "unknown" and not repeated, because those readers may already have it.
+- A preview Resend refuses does not count as delivered, so it does not arm the send.
 - The send refuses to run if the preview never reached you.
 - Autosend has a kill switch on the Settings and Schedule pages.
 - Every run is written to `send_log` and shown on the dashboard. Failures email you.
 
-Vercel Hobby crons are UTC only and can fire anywhere inside the hour. If you want the send at exactly 7:00 AM Toronto year-round, add a free [cron-job.org](https://cron-job.org) job for `GET https://dailybriefhq.com/api/cron/send` at 07:00 `America/Toronto` with the header `Authorization: Bearer <CRON_SECRET>`. The idempotency above makes the extra trigger harmless.
+Vercel Hobby crons are UTC only and [can fire anywhere inside the hour](https://vercel.com/docs/cron-jobs/usage-and-pricing), so an issue can land between 7:00 and 7:59. If you want the send at exactly 7:00 AM Toronto year-round, add a free [cron-job.org](https://cron-job.org) job for `GET https://dailybriefhq.com/api/cron/send` at 07:00 `America/Toronto` with the header `Authorization: Bearer <CRON_SECRET>`. The idempotency above makes the extra trigger harmless.
 
 ## Writing the issue with a Claude Routine (no API key)
 
@@ -43,13 +51,14 @@ There is also `POST /api/drafts/queue` (bearer `CRON_SECRET`, same JSON plus `"l
 | `OWNER_EMAIL` | Where previews, test sends, and failure alerts go (Settings page overrides) |
 | `ANTHROPIC_API_KEY` | Optional. Morning draft generation and translation. Needs pay-as-you-go API credit, a claude.ai subscription does not cover it. Without the key, you write the issue in Compose the evening before. |
 | `CRON_SECRET` | Bearer token the cron routes require |
-| `EMAIL_TOKEN_SECRET` | Signs unsubscribe, preferences, and skip links |
-| `DASHBOARD_PASSWORD` | Admin login |
+| `EMAIL_TOKEN_SECRET` | **Required.** Signs unsubscribe, preferences, confirm and skip links. A long random string. Without it nothing is sent, and the send job says so. It used to fall back to the dashboard password; links signed that way still work, new ones are never made that way. Changing it breaks every link already in an inbox. |
+| `RESEND_WEBHOOK_SECRET` | From Resend, Webhooks. Bounces and complaints are ignored without it |
+| `DASHBOARD_PASSWORD` | Admin login. Also checks old email links, so keep the old value in mind when changing it |
 | `NEXT_PUBLIC_BASE_URL` | `https://dailybriefhq.com` |
 
 ## First run after deploying
 
-1. Log in to the dashboard and open `/api/setup` once. It creates any missing tables, columns, and the unique index, and seeds default settings. Safe to repeat. The two cron routes and the dashboard also run the same idempotent migration on their first request after a deploy, so a schema change can never break the morning send on its own.
+1. Log in to the dashboard and open `/api/setup` once. It creates any missing tables, columns, and the unique index, and seeds default settings. Safe to repeat. The server runs the same migration when it starts (`instrumentation.ts`) and before each cron job. It only adds tables and columns.
 2. Set your email and the from address on **Settings**.
 3. On **Schedule**, pick every day, weekdays, or weekly, choose the weekly edition day, and turn on automatic sending. Daily readers get every issue; weekly readers get the one sent on the weekly edition day.
 4. Optional dry run from a terminal:
@@ -60,6 +69,34 @@ curl -H "Authorization: Bearer $CRON_SECRET" https://dailybriefhq.com/api/cron/s
 ```
 
 The first call returns `{ ok, issueDate, subject, searched, previewSentTo }` and the preview lands in your inbox. The second returns `{ ok, sent }` the first time and `{ skipped, reason: "already_sent" }` if you run it again.
+
+## Readers
+
+| Status | Gets issues | How it happens |
+|---|---|---|
+| `pending` | no | Signed up while double opt-in is on, has not pressed Confirm |
+| `active` | yes | |
+| `unsubscribed` | no | Pressed Unsubscribe, on the page or in the mail app |
+| `archived` | no | "Archive all" in the dashboard |
+| `bounced` | no | Resend reported a permanent bounce |
+| `complained` | no | The reader pressed "spam" |
+
+- The signup form gives the same answer for every address, so nobody can use it to look up who reads this. An active reader gets no email. Someone who left gets "Want back in?" and returns only by pressing the button.
+- Opening a link never changes anything, because mail scanners open every link. The page behind it has a button.
+- Double opt-in is the setting `double_opt_in`, off by default. The reply address is `reply_to`, the postal address is `mailing_address`. Emails invite replies only when `reply_to` is set.
+- Consent is kept on each reader: `consent_at`, `consent_source` (`site`, `confirmed`, `import`, `dashboard`), `confirmed_at`. The CSV export has them.
+
+**Bounces and complaints.** In Resend, Webhooks, add `https://dailybriefhq.com/api/webhooks/resend` with the events `email.bounced`, `email.complained`, `email.suppressed`, `email.delivered` and `email.failed`. Put its signing secret in Vercel as `RESEND_WEBHOOK_SECRET`.
+
+## Testing the emails
+
+```bash
+npm run test:email                       # signup, links, sending, webhook, content
+RENDER_TO=/tmp/mail npx vitest run tests/email/render.test.ts   # every email as a file (needs source.en.json and source.zh.json there)
+npm run local                            # the whole site, with a mailbox that sends nothing
+```
+
+The tests call the real routes with a real Postgres in memory and a pretend Resend. They cannot reach the network.
 
 ## Local development
 
