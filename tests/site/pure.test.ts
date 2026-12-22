@@ -69,7 +69,7 @@ describe('the picture on the cover', () => {
     ['06', 'Canada\'s job gain sets up a rate hike Wednesday', 'queue'], ['07', 'Nvidia\'s late filing and OpenAI\'s stalled sales', 'streetcar'], ['08', 'The Fed is set to hike after a month of job losses', 'bank'],
     ['09', 'Productivity jumped 4.9%, and workers got less of it', 'loaf'], ['10', 'Canada and the US both hiked. Only one wants more', 'peaks'], ['13', 'Nvidia\'s new plan: keep owning the chips it ships', 'racks'],
     ['14', 'Inflation should drop today. Watch the core number', 'pump'], ['15', 'Inflation fell to 2.4%, and the core fell with it', 'balloon'], ['16', 'Macklem flags AI debt, and tells you to keep some cash', 'ledgers'], ['17', 'Nvidia stops selling China chips it\'s allowed to sell', 'gate'],
-  ].map(([d, subject, want]) => ({ slug: d, date: `2026-12-${d}`, subject, body: '', want }))
+  ].map(([d, subject, want]) => ({ slug: d, date: `2026-12-${d}`, subject, body: d === '14' ? 'At 8:30 this morning Statistics Canada puts out November’s inflation number, and it will very likely come in well under October’s 3.1%.' : '', want }))
   it('gives every issue published so far a different one', () => {
     const m = coverMap(week)
     expect(week.map(i => m.get(i.slug))).toEqual(week.map(i => i.want))

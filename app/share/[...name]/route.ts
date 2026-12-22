@@ -4,7 +4,7 @@ import { dailyIssue, dailyIssues } from '@/lib/archive'
 import { dateText } from '@/lib/copy'
 import { coverMap } from '@/lib/cover-map'
 
-export const revalidate = 86400
+export const revalidate = 3600
 export const dynamic = 'force-static'
 export const generateStaticParams = () => []
 

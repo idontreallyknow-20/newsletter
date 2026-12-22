@@ -416,10 +416,11 @@ mark { background: var(--lamp); color: #101a38; }
 
 /* ---- the wall ---- */
 .page--arch { container-type: inline-size; }
-.wall-month { margin: 0 -8px; padding: clamp(20px, 2.6vw, 40px) 8px 8px; content-visibility: auto; --cols: 5; --tall: 1.68; --gap: clamp(10px, 1.4vw, 22px); --tile: calc((100cqi - 2 * var(--pad) - (var(--cols) - 1) * var(--gap)) / var(--cols) * var(--tall)); contain-intrinsic-size: auto 900px; }
+.wall-month { margin: 0 -8px; padding: clamp(20px, 2.6vw, 40px) 8px 8px; content-visibility: auto; --cols: 5; --tall: 1.68; --gap: clamp(10px, 1.4vw, 22px); --tile: calc((100cqi - (var(--cols) - 1) * var(--gap)) / var(--cols) * var(--tall)); contain-intrinsic-size: auto 900px; }
 /* How tall a month will be before it is drawn, so Back lands on the row you left. */
-@supports (width: round(up, 1.5 * 1px, 1px)) { .wall-month { contain-intrinsic-size: auto calc(round(up, var(--k) / var(--cols), 1) * (var(--tile) + var(--gap)) - var(--gap) + clamp(2.5rem, 6vw, 6rem) * .9 + clamp(12px, 1.4vw, 20px) + clamp(20px, 2.6vw, 40px) + 8px); } }
-@media (min-width: 1900px) { .wall-month { --cols: 6; } } @media (max-width: 1080px) { .wall-month { --cols: 4; } } @media (max-width: 820px) { .wall-month { --cols: 3; } } @media (max-width: 560px) { .wall-month { --cols: 2; --tall: 1.9; } }
+@supports (width: round(up, 1.5 * 1px, 1px)) { .wall-month { contain-intrinsic-size: auto calc(round(up, var(--k) / var(--cols), 1) * (var(--tile) + var(--gap)) - var(--gap) + clamp(2.5rem, 6vw, 6rem) * .9 + clamp(12px, 1.4vw, 20px) + var(--quiet, 0px)); } .wall-month:has(.wall-gap) { --quiet: calc(clamp(28px, 4vw, 60px) * 2 + clamp(28px, 4vw, 64px) + 1.575rem); } }
+@media (max-width: 560px) { .wall-month:has(.wall-gap) { --quiet: calc(84px + 3.15rem); } }
+@media (min-width: 1900px) { .wall-month { --cols: 6; } } @media (max-width: 1080px) { .wall-month { --cols: 4; } } @media (max-width: 820px) { .wall-month { --cols: 3; } } @media (max-width: 560px) { .wall-month { --cols: 2; --tall: 1.9; } } @media (max-width: 343px) { .sheet-n small { max-width: 84cqi !important; } }
 .wall-month > h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-bottom: clamp(12px, 1.4vw, 20px); font-size: clamp(2.5rem, 6vw, 6rem); line-height: .9; } .wall-month > h2 small { font: 500 1rem/1.2 var(--small); letter-spacing: 0; color: var(--muted); }
 :lang(zh) .wall-month > h2 { font-size: clamp(2rem, 4.6vw, 4.5rem); line-height: 1.15; }
 .wall-gap { margin-bottom: clamp(28px, 4vw, 64px); padding: clamp(28px, 4vw, 60px) 16px; background: radial-gradient(circle, var(--rule) 1.8px, transparent 2.2px) 0 0 / 10px 10px; text-align: center; font: 600 1.125rem/1.4 var(--small); color: var(--ink); } .wall-gap span { padding: 6px 12px; background: var(--paper); -webkit-box-decoration-break: clone; box-decoration-break: clone; }

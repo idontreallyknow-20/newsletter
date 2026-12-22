@@ -59,10 +59,10 @@ const SHELVES: Cover[][] = [
 ]
 const NAMES = Object.keys(SCENES) as Cover[]
 
-/** Every picture that fits these words, the best first. The headline counts four times the first lines. */
+/** Every picture that fits these words, the best first. A word in the headline counts four times one that only the first lines have. */
 export function fitting(title: string, lead = ''): Cover[] {
-  const t = title.toLowerCase(), l = lead.toLowerCase(), kinds = (text: string, c: Cover) => new Set(text.match(WORDS[c]) ?? []).size
-  const own = new Map(NAMES.map(c => [c, kinds(t, c) * 4 + Math.min(3, kinds(l, c))]))
+  const t = title.toLowerCase(), l = lead.toLowerCase(), found = (text: string, c: Cover) => [...new Set(text.match(WORDS[c]) ?? [])]
+  const own = new Map(NAMES.map(c => { const said = found(t, c); return [c, said.length * 4 + Math.min(3, found(l, c).filter(w => !said.includes(w)).length)] }))
   const top = Math.max(...own.values())
   if (!top) return []
   const first = NAMES.filter(c => own.get(c) === top)
