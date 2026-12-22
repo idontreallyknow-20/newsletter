@@ -191,4 +191,30 @@ describe('the skip link', () => {
     const res = await POST(w.form('/api/skip', { date: '2026-07-15', token: await token('2026-07-15') }))
     expect(res.status).toBe(409); expect(await res.text()).toContain('already went out')
   })
+  const DAY = '2026-07-15'
+  /** A run that made the list and then died. */
+  const died = async (o: { lock: string; delivery?: string }) => {
+    await w.addReader('a@example.com'); await w.addReader('b@example.com'); await w.readyIssue(DAY, { zh: false }); w.at(`${DAY}T11:05:00Z`)
+    const { createIssue } = await import('@/lib/send-issue'), en = { subject: 'Rates went up', bodyMarkdown: w.BODY }
+    await createIssue({ issueDate: DAY, date: DAY, en, frequencies: ['daily'], languages: ['en', 'zh'] })
+    await w.sql(`UPDATE sent_emails SET lock_until = $1`, [`${DAY} ${o.lock}`]); if (o.delivery) await w.sql(`UPDATE deliveries SET ${o.delivery} WHERE email = 'a@example.com'`)
+    w.at(`${DAY}T11:20:00Z`)
+  }
+  const skip = async () => { const { POST } = await import('@/app/api/skip/route'); return (await POST(w.form('/api/skip', { date: DAY, token: await token(DAY) }))).status }
+  const stop = async () => { const { POST } = await import('@/app/api/preview/route'); return (await POST(w.post('/x', { date: DAY, action: 'skip' }))).status }
+  it.each([['the link in the preview', skip], ['the dashboard', stop]])('a run that died before the first email can still be stopped: %s', async (_n, press) => {
+    await died({ lock: '11:06:30' })
+    const { GET } = await import('@/app/api/preview/route'); expect((await (await GET()).json()).items).toMatchObject([{ sent: false }])
+    expect(await press()).toBe(200)
+    w.at(`${DAY}T12:05:00Z`); expect((await w.runSend()).body.reason).toBe('skipped'); expect(w.resend.to('a@example.com')).toEqual([])
+    const { dailyIssues } = await import('@/lib/archive'); expect(await dailyIssues()).toEqual([]) // nobody has it, so the site doesn't show it either
+    w.at('2026-07-16T09:05:00Z'); const { GET: next } = await import('@/app/api/cron/generate/route'); await next(w.cronGet('/x')); expect(w.resend.mails.filter(m => /missed/.test(m.subject))).toEqual([]) // you stopped it
+  })
+  it('and if it is not stopped, the next run sends the text as it is by then', async () => {
+    await died({ lock: '11:06:30' }); await w.sql(`UPDATE drafts SET subject = 'Fixed'`); w.at(`${DAY}T12:05:00Z`); await w.runSend()
+    expect(w.resend.to('a@example.com').map(m => m.subject)).toEqual(['Fixed'])
+  })
+  it.each([['still running', { lock: '11:21:00' }], ['somebody has it', { lock: '11:06:30', delivery: `status = 'sent'` }], ['somebody may have it', { lock: '11:06:30', delivery: `status = 'failed', batch_key = 'k'` }]])('but not when it is %s', async (_n, o) => {
+    await died(o); expect([await skip(), await stop()]).toEqual([409, 409])
+  })
 })

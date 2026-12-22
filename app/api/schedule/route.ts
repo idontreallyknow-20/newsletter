@@ -7,6 +7,7 @@ import { drafts, sentEmails, settings, sendLog } from '@/lib/schema'
 import { aiDrafts } from '@/lib/byline'
 import { draftFor } from '@/lib/drafts'
 import { ensureSchema } from '@/lib/ensure-schema'
+import { closeDead } from '@/lib/send-issue'
 import { settingsWarnings } from '@/lib/settings'
 import { evaluateSend, nextSendLabel, normalizeFrequency, getIssueDate, weeklyDay } from '@/lib/schedule'
 
@@ -15,6 +16,7 @@ const SCHEDULE_KEYS = ['schedule_frequency', 'autosend_enabled', 'schedule_day',
 export async function GET() {
   try {
     await ensureSchema()
+    await closeDead()
     const today = getIssueDate()
     const [rows, log, sent, marked, draft] = await Promise.all([
       db.select().from(settings),

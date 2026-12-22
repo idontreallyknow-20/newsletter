@@ -12,7 +12,7 @@ import { subscriberFrequenciesFor } from '@/lib/preferences'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { errorMessage, loadSettings, logRun, mailSender, senderFrom } from '@/lib/cron'
 import { MissingSecretError, signingSecret } from '@/lib/secret'
-import { createIssue, deliverIssue, findIssue, reviseUnsent, sameText, sendKeyFor, type Edition, type Report } from '@/lib/send-issue'
+import { createIssue, deliverIssue, findIssue, reviseUnsent, sameIssue, sameText, sendKeyFor, type Edition, type Report } from '@/lib/send-issue'
 import { revalidateSite } from '@/lib/revalidate'
 import { oneLine } from '@/lib/settings'
 
@@ -91,7 +91,7 @@ export async function POST(req: Request) {
         if (out) {
           // The first try reached nobody. Send what is saved now, unless someone may have the old one.
           if (out.lockUntil && out.lockUntil > new Date()) return no('This issue is being sent right now. Give it a minute.', 409)
-          if (!sameText(out, en) && !await reviseUnsent(out.id, en, zh)) return no(`An earlier version, “${out.subject}”, may have reached some readers. Send it to those who missed it from Today instead.`, 409, 'day_sent')
+          if (!sameIssue(out, en, zh) && !await reviseUnsent(out.id, en, zh)) return no(`An earlier version, “${out.subject}”, may have reached some readers. Send it to those who missed it from Today instead.`, 409, 'day_sent')
           id = out.id
         } else {
           const created = await createIssue({ issueDate: date, date, en, zh, frequencies: recipientFrequenciesFor(s, date), languages: ['en', 'zh'] })

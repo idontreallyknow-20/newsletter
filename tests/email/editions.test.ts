@@ -78,6 +78,16 @@ describe('Send now after the morning issue is out', () => {
     expect(to('en@example.com').map(m => m.subject)).toEqual(['Fixed']); expect(to('en@example.com')[0].html).toContain('One more line.')
     expect((await w.sql(`SELECT subject, status FROM sent_emails`))[0]).toEqual({ subject: 'Fixed', status: 'sent' })
   })
+  it.each(['the next run', 'Send now'])('and the Chinese edition, the preview line and the byline as they are now: %s', async how => {
+    await w.addReader('en@example.com'); await zhReader(); await w.readyIssue(DAY); w.at(`${DAY}T11:05:00Z`)
+    w.resend.plan = ({ path }) => path.endsWith('/batch') ? { status: 403, body: { statusCode: 403, name: 'validation_error', message: 'not verified' } } : null
+    await w.runSend(); w.resend.plan = null; w.at(`${DAY}T12:05:00Z`)
+    await w.sql(`UPDATE drafts SET body_markdown = $1, subject = '改好了' WHERE language = 'zh'`, [`${w.BODY_ZH}\n\n新的一句。`])
+    await w.sql(`UPDATE drafts SET preview_text = 'A better line', written_by = 'owner' WHERE language = 'en'`)
+    if (how === 'Send now') expect((await send({ draftId: (await w.sql<{ id: number }>(`SELECT id FROM drafts WHERE language = 'en'`))[0].id })).status).toBe(200); else await w.runSend()
+    expect(to('zh@example.com').map(m => m.subject)).toEqual(['改好了']); expect(to('zh@example.com')[0].html).toContain('新的一句。')
+    expect(to('en@example.com')[0].html).toContain('A better line'); expect(to('en@example.com')[0].html).toContain('Joseph Leung wrote this issue.')
+  })
 })
 
 describe('who gets which issue', () => {

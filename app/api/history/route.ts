@@ -4,6 +4,7 @@ import { sentEmails } from '@/lib/schema'
 import { desc, eq, sql } from 'drizzle-orm'
 import { getIssueDate } from '@/lib/schedule'
 import { loadSettings, senderFrom } from '@/lib/cron'
+import { closeDead } from '@/lib/send-issue'
 
 const DEFAULT_LIMIT = 50
 
@@ -14,6 +15,7 @@ export async function GET(req: Request) {
     const limit = Math.min(parseInt(searchParams.get('limit') ?? String(DEFAULT_LIMIT), 10), 200)
     const offset = parseInt(searchParams.get('offset') ?? '0', 10)
 
+    await closeDead()
     const [rows, [{ count }], [today], s] = await Promise.all([
       db.select().from(sentEmails).orderBy(desc(sentEmails.sentAt)).limit(limit).offset(offset),
       db.select({ count: sql<number>`count(*)::int` }).from(sentEmails),

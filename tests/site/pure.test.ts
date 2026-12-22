@@ -195,6 +195,11 @@ describe('is the next issue going out?', () => {
     expect(ask('2026-12-22T12:30:00Z', [item()], own).line).toMatch(/next run tries again/); expect(ask('2026-12-22T14:30:00Z', [item()], own).line).toMatch(/last run of the morning is over/)
     expect(ask('2026-12-22T12:30:00Z', [item({ blocker: 'Automatic sending is switched off.' })], own).line).not.toMatch(/tries again/)
   })
+  it('says it is going out only while a run is on it', () => {
+    const own = (lockUntil: string | null) => ({ issueDate: '2026-12-22', status: 'sending', sentAt: '2026-12-22T12:02:00Z', lockUntil }), at = '2026-12-22T12:03:00Z', sent = [item({ sent: true })]
+    expect(ask(at, sent, own('2026-12-22T12:03:30Z')).title).toBe('Going out now')
+    for (const lock of ['2026-12-22T12:02:30Z', null]) { const m = ask(at, sent, own(lock)); expect([m.title, m.state]).toEqual(['Not everyone has it', 'partial']); expect(m.line).toMatch(/next run tries them again/) }
+  })
   it('written the night before: ready, and it says when the preview comes', () => {
     const m = ask('2026-12-22T03:00:00Z', [item({ issueDate: '2026-12-22', previewSentAt: null })])
     expect([m.date, m.state]).toEqual(['2026-12-22', 'ready']); expect(m.line).toMatch(/preview comes around 4:00 AM/)

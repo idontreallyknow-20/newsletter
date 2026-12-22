@@ -20,7 +20,8 @@ export async function reportMissedDay(s: Record<string, string>, today: string) 
     if (told) return
     let message = ''
     if (issue) {
-      if (issue.status === 'sent' || issue.status === 'archived') return
+      // Stopped after a run that reached nobody is a choice too.
+      if (issue.status === 'sent' || issue.status === 'archived' || (issue.status === 'failed' && draft?.skippedAt)) return
       message = `Missed: some readers never got "${issue.subject}" on ${day}. Press "Send to those who missed it" in the dashboard if it is still worth reading.`
     } else {
       // Skipped, switched off, nothing written, not a send day: all choices, not accidents.

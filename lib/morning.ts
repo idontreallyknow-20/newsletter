@@ -14,7 +14,7 @@ export type State = 'out' | 'partial' | 'failed' | 'ready' | 'due' | 'late' | 'h
 export type Mark = 'done' | 'next' | 'late' | 'stopped'
 export interface Stop { at: number; clock: string; label: string; mark: Mark }
 /** The day's own issue. What else was sent since says nothing about it. */
-export interface Latest { issueDate: string | null; status: string; sentAt: string | Date | null; recipientCount?: number | null }
+export interface Latest { issueDate: string | null; status: string; sentAt: string | Date | null; recipientCount?: number | null; /** Set while a run is on it. */ lockUntil?: string | Date | null }
 export interface Morning { date: string; tomorrow: boolean; state: State; title: string; line: string; stops: Stop[]; now: number | null; sunrise: number; missedToday: boolean; /** No run is left this morning, so only a press sends anything. */ byHand: boolean }
 
 export function minutesNow(now: Date): number {
@@ -37,6 +37,8 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
   const missedToday = over && !wentOut && (sends || failed)
   // The last run of the morning is over, so nothing leaves without a press.
   const byHand = !tomorrow && !runsLeft(now)
+  // A run that died leaves "sending" behind, and its lock runs out.
+  const running = wentOut?.status === 'sending' && !!wentOut.lockUntil && new Date(wentOut.lockUntil) > now
   const day = tomorrow ? 'tomorrow' : 'this morning'
 
   // AI drafts only fill a morning nobody wrote. Without them, the preview job is the deadline worth naming.
@@ -45,8 +47,8 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
   let state: State, title: string, line: string
   if (wentOut && !tomorrow) {
     state = wentOut.status === 'sent' || wentOut.status === 'archived' ? 'out' : 'partial'
-    title = state === 'out' ? 'It’s out' : wentOut.status === 'sending' ? 'Going out now' : 'Not everyone has it'
-    line = state === 'out' ? `Sent ${wentOut.sentAt ? `at ${clockText(minutesNow(new Date(wentOut.sentAt)))}` : 'this morning'}.${wentOut.recipientCount === 0 ? ' Nobody was mailed: either nobody on the list gets this day’s issue, or they all have this text already.' : ''}` : wentOut.status === 'sending' ? 'Some readers don’t have it yet. This page refreshes on its own.' : byHand ? 'Some readers were missed, and the last run is over. Send to them now.' : 'Some readers were missed. The next run tries them again, or you can send to them now.'
+    title = state === 'out' ? 'It’s out' : running ? 'Going out now' : 'Not everyone has it'
+    line = state === 'out' ? `Sent ${wentOut.sentAt ? `at ${clockText(minutesNow(new Date(wentOut.sentAt)))}` : 'this morning'}.${wentOut.recipientCount === 0 ? ' Nobody was mailed: either nobody on the list gets this day’s issue, or they all have this text already.' : ''}` : running ? 'Some readers don’t have it yet. This page refreshes on its own.' : byHand ? 'Some readers were missed, and the last run is over. Send to them now.' : 'Some readers were missed. The next run tries them again, or you can send to them now.'
   } else if (failed && !tomorrow && item && !item.skipped) {
     // "Switched off" or "no preview" also stops the next run, and the blocker says so.
     const next = !byHand && !item.blocker

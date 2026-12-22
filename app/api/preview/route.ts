@@ -13,7 +13,7 @@ import { aiDrafts, hasText, usable, writer, type Writer } from '@/lib/byline'
 import { draftFor, kept, placeAiDraft, sentOn, setStopped, written } from '@/lib/drafts'
 import { previewLate, sendOwnerPreview } from '@/lib/preview'
 import { settingsWarnings } from '@/lib/settings'
-import { tooLong } from '@/lib/send-issue'
+import { closeDead, tooLong } from '@/lib/send-issue'
 import { getIssueDate, evaluateSend, runsLeft, SEND_REASON_TEXT, type SendBlockReason } from '@/lib/schedule'
 
 export interface PreviewItem {
@@ -49,6 +49,7 @@ export interface PreviewItem {
 export async function GET() {
   try {
     await ensureSchema()
+    await closeDead()
     const s = await loadSettings()
     const { newsletterName, baseUrl, mailingAddress, replyTo } = senderFrom(s)
     const today = getIssueDate()

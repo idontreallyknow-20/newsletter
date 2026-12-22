@@ -8,6 +8,7 @@ import { db } from '@/lib/db'
 import { hasText, sameStory, type Writer } from '@/lib/byline'
 import { drafts, sentEmails, type Draft, type SentEmail } from '@/lib/schema'
 import { getIssueDate, nextSendDays, type ScheduleSettings } from '@/lib/schedule'
+import { closeDead, findIssue } from '@/lib/send-issue'
 
 export type Language = 'en' | 'zh'
 export interface Words { subject: string | null; previewText: string | null; bodyMarkdown: string | null }
@@ -37,14 +38,15 @@ const free = or(not(written(drafts.bodyMarkdown)), and(eq(drafts.writtenBy, 'ai'
 
 /** A day whose issue is already with readers, whole or in part. */
 export async function sentOn(issueDate: string): Promise<SentEmail | null> {
-  const [row] = await db.select().from(sentEmails).where(and(eq(sentEmails.issueDate, issueDate), ne(sentEmails.status, 'failed'))).limit(1)
-  return row ?? null
+  const row = await findIssue({ issueDate })
+  return row?.status === 'failed' ? null : row
 }
 
 /** The next mornings an issue can still go out on, soonest first. A day whose issue is out is not one. */
 export async function openDays(s: ScheduleSettings, now = new Date(), count = 7): Promise<string[]> {
   const days = nextSendDays(s, now, count + 1)
   if (!days.length) return []
+  await closeDead()
   const out = new Set((await db.select({ d: sentEmails.issueDate }).from(sentEmails).where(and(gte(sentEmails.issueDate, days[0]), ne(sentEmails.status, 'failed')))).map(r => r.d))
   return days.filter(d => !out.has(d)).slice(0, count)
 }

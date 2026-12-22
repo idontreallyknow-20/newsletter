@@ -25,6 +25,7 @@ import { mailSender, senderFrom } from '@/lib/cron'
 import { slugify, uniqueSlug } from '@/lib/slug'
 import { oneLine } from '@/lib/settings'
 import { erasedMark } from '@/lib/erase'
+import { revalidateSite } from '@/lib/revalidate'
 
 const BATCH = 100
 /** Longer than any function can run, so a lock never outlives its owner by much and never expires under it. */
@@ -136,6 +137,9 @@ export async function createIssue(issue: NewIssue): Promise<{ id: number; reader
 /** No run is working on this issue. */
 const free = () => sql`(${sentEmails.lockUntil} IS NULL OR ${sentEmails.lockUntil} < ${new Date().toISOString()}::timestamp)`
 
+/** It has a list, and nobody on it has the issue or might. */
+const untouched = (id: typeof sentEmails.id) => sql`EXISTS (SELECT 1 FROM deliveries d WHERE d.sent_email_id = ${id}) AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.sent_email_id = ${id} AND (d.status IN ('sent', 'sending') OR d.batch_key IS NOT NULL))`
+
 /**
  * The first try reached nobody and the text has changed since: send the new
  * one. False when anyone has the old text, or might.
@@ -145,7 +149,7 @@ export async function reviseUnsent(id: number, en: Edition, zh: Edition | null):
     subject: oneLine(en.subject, 250), previewText: en.previewText ?? null, bodyMarkdown: en.bodyMarkdown.trim(), bodyHtml: markdownToHtml(en.bodyMarkdown), writtenBy: en.writtenBy ?? null,
     subjectZh: zh ? oneLine(zh.subject, 250) : null, previewTextZh: zh?.previewText ?? null, bodyMarkdownZh: zh?.bodyMarkdown ?? null, writtenByZh: zh?.writtenBy ?? null,
   }).where(and(eq(sentEmails.id, id), eq(sentEmails.status, 'failed'), free(), // a run that is mailing the old text right now keeps it
-    sql`EXISTS (SELECT 1 FROM deliveries d WHERE d.sent_email_id = ${id}) AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.sent_email_id = ${id} AND (d.status IN ('sent', 'sending') OR d.batch_key IS NOT NULL))`,
+    untouched(sentEmails.id),
   )).returning({ id: sentEmails.id })
   return rows.length > 0
 }
@@ -154,9 +158,29 @@ export async function reviseUnsent(id: number, en: Edition, zh: Edition | null):
 export const sameText = (a: { subject: string; bodyMarkdown: string | null }, b: { subject: string; bodyMarkdown: string | null }) =>
   oneLine(a.subject, 250) === oneLine(b.subject, 250) && (a.bodyMarkdown ?? '').trim() === (b.bodyMarkdown ?? '').trim()
 
+/** Would this issue go out the way it is saved now, in both editions? What a refused run stored is only right until somebody fixes something. */
+export function sameIssue(out: SentEmail, en: Edition, zh: Edition | null): boolean {
+  const extras = (a: { previewText?: string | null; writtenBy?: string | null }) => `${a.previewText ?? ''}\n${a.writtenBy ?? ''}`
+  const outZh = out.bodyMarkdownZh ? { subject: out.subjectZh ?? '', bodyMarkdown: out.bodyMarkdownZh, previewText: out.previewTextZh, writtenBy: out.writtenByZh } : null
+  return sameText(out, en) && extras(out) === extras(en) && (zh && outZh ? sameText(outZh, zh) && extras(outZh) === extras(zh) : !zh === !outZh)
+}
+
+/**
+ * A run that died before its first request reached nobody. That is a failed
+ * issue like any other: its day can be stopped, its text can change, and the
+ * site doesn't show it. Waits until no run can still be on it.
+ */
+export async function closeDead() {
+  const closed = await db.update(sentEmails).set({ status: 'failed' }).where(and(eq(sentEmails.status, 'sending'),
+    sql`COALESCE(${sentEmails.lockUntil}, ${sentEmails.sentAt} + interval '${sql.raw(String(LOCK_MS))} milliseconds') < ${new Date().toISOString()}::timestamp`, untouched(sentEmails.id),
+  )).returning({ id: sentEmails.id })
+  if (closed.length) revalidateSite()
+}
+
 export async function findIssue(by: { id?: number; issueDate?: string; sendKey?: string }): Promise<SentEmail | null> {
   const where = by.id !== undefined ? eq(sentEmails.id, by.id) : by.issueDate ? eq(sentEmails.issueDate, by.issueDate) : by.sendKey ? eq(sentEmails.sendKey, by.sendKey) : null
   if (!where) return null
+  if (by.issueDate) await closeDead()
   const [row] = await db.select().from(sentEmails).where(where).limit(1)
   return row ?? null
 }

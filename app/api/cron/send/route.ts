@@ -13,7 +13,7 @@ import { translateIssue } from '@/lib/translate'
 import { cronAuthorized, loadSettings, senderFrom, mailSender, logRun, notifyOwner, errorMessage } from '@/lib/cron'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { signingSecret } from '@/lib/secret'
-import { createIssue, deliverIssue, findIssue, reviseUnsent, sameText, summarise, type Edition, type Report } from '@/lib/send-issue'
+import { createIssue, deliverIssue, findIssue, reviseUnsent, sameIssue, sameText, summarise, type Edition, type Report } from '@/lib/send-issue'
 import { revalidateSite } from '@/lib/revalidate'
 
 const BUDGET_MS = 52_000
@@ -53,8 +53,8 @@ export async function GET(req: Request) {
       const unfinished = existing.status === 'sending' || existing.status === 'partial' || existing.status === 'failed'
       if (!unfinished) return skip('already_sent')
       // An earlier run reached nobody and the draft was edited since: the new text is the issue.
-      const edited = existing.status === 'failed' && written && !sameText({ subject: existing.subject, bodyMarkdown: existing.bodyMarkdown }, written)
-      const stop = s.autosend_enabled !== 'true' ? 'autosend_off' : enDraft?.skippedAt ? 'skipped' : window === 'too_late' ? 'too_late' : edited && !enDraft?.previewSentAt ? 'no_preview' : null
+      const edited = existing.status === 'failed' && written && !sameIssue(existing, written, chinese)
+      const stop = s.autosend_enabled !== 'true' ? 'autosend_off' : enDraft?.skippedAt ? 'skipped' : window === 'too_late' ? 'too_late' : edited && !enDraft?.previewSentAt && !sameText(existing, written) ? 'no_preview' : null
       if (stop) {
         await logRun({ job: 'send', issueDate, status: 'skipped', message: stop })
         return skip(stop)
