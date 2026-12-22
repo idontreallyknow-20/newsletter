@@ -6,15 +6,20 @@ import { deliveries, subscribers, webhookEvents } from '@/lib/schema'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { background } from '@/lib/background'
 import { syncToResendAudience } from '@/lib/email'
-import { errorMessage } from '@/lib/cron'
+import { errorMessage, forgetBounce, loadSettings, senderFrom } from '@/lib/cron'
+import { withoutAddresses } from '@/lib/errors'
+import { ownerBounced } from '@/lib/preview'
+import { oneLine } from '@/lib/settings'
+import { normalizeEmail } from '@/lib/validate-email'
 import { verifyWebhook } from '@/lib/webhook'
 
-interface ResendEvent { type?: string; data?: { email_id?: string; to?: string[] | string; bounce?: { type?: string } } }
+interface ResendEvent { type?: string; created_at?: string; data?: { email_id?: string; to?: string[] | string; subject?: string; bounce?: { type?: string; message?: string }; failed?: { reason?: string } } }
 
 /**
  * Bounces and spam complaints. A mailbox that does not exist, or a person who
  * pressed "spam", is never mailed again. Mailing them anyway is what gets a
- * sender blocked for everyone else.
+ * sender blocked for everyone else. The owner's own inbox counts too: what
+ * bounces there is the preview nobody got to read.
  */
 export async function POST(req: Request) {
   const body = await req.text()
@@ -42,6 +47,11 @@ export async function POST(req: Request) {
       await db.update(deliveries).set({ event: word, updatedAt: new Date() })
         .where(and(eq(deliveries.providerId, event.data.email_id), word === 'delivered' ? isNull(deliveries.event) : undefined))
     }
+    if (type === 'email.bounced' || type === 'email.suppressed' || type === 'email.failed') {
+      const address = normalizeEmail(senderFrom(await loadSettings()).ownerEmail), at = new Date(event.created_at ?? ''), said = event.data?.bounce?.message ?? event.data?.failed?.reason
+      const reason = said ? withoutAddresses(oneLine(said, 200)).replace(/[^.!?]$/, '$&.') : type === 'email.suppressed' ? 'Resend no longer mails this address, because it bounced before.' : 'It gave no reason.'
+      if (address && to.includes(address)) await ownerBounced({ address, at: isNaN(at.getTime()) ? new Date() : at, subject: event.data?.subject, reason, gone: hardBounce })
+    } else if (type === 'email.delivered') await forgetBounce(to)
     // Last, so an event that failed above is handled when Resend tries again. Handling one twice changes nothing.
     await db.insert(webhookEvents).values({ id, type }).onConflictDoNothing()
     return NextResponse.json({ ok: true })

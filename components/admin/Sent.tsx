@@ -30,7 +30,8 @@ export default function Sent() {
     try { const d = await ask<Data>(`/api/history?limit=50&offset=${data!.emails.length}`); setData(old => ({ ...d, emails: [...old!.emails, ...d.emails] })) } catch (err) { say(why(err), true) } finally { setMore(false) }
   }
   async function archive() {
-    try { const r = await ask<{ archived: number }>('/api/history/archive-all', {}); say(`${r.archived} issues are off the site`); load() } catch (err) { say(why(err), true) }
+    try { const r = await ask<{ archived: number }>('/api/history/archive-all', {}); say(`${r.archived} issues are off the site`) } catch (err) { say(why(err), true) }
+    load()
   }
   // The stored HTML is only the text of the issue, so the email around it is built again.
   const mail = (language: 'en' | 'zh', subject: string, markdown: string | null) => open && markdown

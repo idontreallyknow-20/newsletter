@@ -1,7 +1,8 @@
 // Someone who asks to be erased leaves no address behind. What stays in the
 // record of who got what is a mark made from the address with a secret, so
 // nobody can read it back, and the same text is still never mailed twice to
-// someone who signs up again.
+// someone who signs up again. The mark is kept on a list of its own as well, so
+// that an old export can't bring back someone who never got an issue.
 import { createHmac } from 'crypto'
 import { eq, sql, type SQL } from 'drizzle-orm'
 import { plain } from '@/lib/address'
@@ -37,7 +38,16 @@ export async function eraseReader(id: number): Promise<boolean> {
         FROM deliveries WHERE ${plain(sql`email`)} = ${reader.email}) n
       WHERE d.id = n.id
     ),
+    kept AS (INSERT INTO erased (mark) SELECT ${erasedMark(sql`${reader.email}::text`)} WHERE EXISTS (SELECT 1 FROM gone) ON CONFLICT DO NOTHING),
     asked AS (DELETE FROM rate_limits WHERE key = ${hashKey(`mail:${reader.email}`)})
     SELECT id FROM gone`)
   return rows.length > 0
+}
+
+/** Which of these plain addresses were erased. Those from before the list was kept are known by the record of what they got. */
+export async function erasedAmong(emails: string[]): Promise<Set<string>> {
+  if (!emails.length) return new Set()
+  const { rows } = await db.execute(sql`SELECT v.email FROM (SELECT x.email, ${erasedMark(sql`x.email`)} AS mark FROM (VALUES ${sql.join(emails.map(e => sql`(${e}::text)`), sql`, `)}) AS x(email)) v
+    WHERE EXISTS (SELECT 1 FROM erased e WHERE e.mark = v.mark) OR EXISTS (SELECT 1 FROM deliveries d WHERE ${plain(sql`d.email`)} = v.mark)`)
+  return new Set((rows as { email: string }[]).map(r => r.email))
 }

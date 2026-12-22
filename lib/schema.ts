@@ -83,6 +83,12 @@ export const webhookEvents = pgTable('webhook_events', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
+/** People who were erased, as marks nobody can read back (lib/erase.ts), so that an old list can't bring them back. */
+export const erased = pgTable('erased', {
+  mark: text('mark').primaryKey(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
 export const drafts = pgTable('drafts', {
   id: serial('id').primaryKey(),
   subject: text('subject'),
@@ -100,6 +106,8 @@ export const drafts = pgTable('drafts', {
   madeFor: text('made_for'),
   // A draft with no day, once it has been sent by hand.
   usedAt: timestamp('used_at'),
+  // The issue that send made, which says when it went and who has it. Written down before the first email leaves.
+  sentId: integer('sent_id'),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 }, t => ({
   issueDateIdx: index('drafts_issue_date_idx').on(t.issueDate, t.language),

@@ -14,6 +14,10 @@ export async function ask<T = Record<string, unknown>>(url: string, body?: unkno
   return data as T
 }
 
+/** It may have been done all the same: no answer came back, or only an error. What the server says now is what counts. */
+export const unsure = (err: unknown) => err instanceof AskError && (err.status === 0 || err.status >= 500)
+export const LOST = 'The answer got lost on the way, but it was done.'
+
 export const why = (err: unknown) => (err instanceof Error && err.message) || 'That didn’t work. Try again.'
 
 export const stamp = (iso: string | Date) => new Date(iso).toLocaleString('en-CA', { timeZone: 'America/Toronto', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/\s?([ap])\.?m\.?/i, (_, a: string) => ` ${a.toUpperCase()}M`)

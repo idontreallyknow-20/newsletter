@@ -7,8 +7,8 @@ import { and, desc, eq, gte, isNull, ne, not, or, sql, type AnyColumn, type SQL 
 import { db } from '@/lib/db'
 import { hasText, sameStory, type Writer } from '@/lib/byline'
 import { drafts, sentEmails, type Draft, type SentEmail } from '@/lib/schema'
-import { getIssueDate, nextSendDays, type ScheduleSettings } from '@/lib/schedule'
-import { closeDead, findIssue } from '@/lib/send-issue'
+import { getIssueDate, NEWSLETTER_TZ, nextSendDays, type ScheduleSettings } from '@/lib/schedule'
+import { closeDead, findIssue, whoHas } from '@/lib/send-issue'
 
 export type Language = 'en' | 'zh'
 export interface Words { subject: string | null; previewText: string | null; bodyMarkdown: string | null }
@@ -57,8 +57,25 @@ export async function nextFreeDay(s: ScheduleSettings, language: Language): Prom
   return null
 }
 
-export type Refusal = 'gone' | 'changed' | 'taken' | 'day_sent' | 'day_past' | 'no_text'
-export interface Refused { ok: false; code: Refusal; error: string; there?: Draft }
+/** `at` is also how the owner's yes to a second send says which one they were told about. `readers` is null for a send from before that was kept. */
+export interface Before { at: Date; readers: number | null; running: boolean }
+/** The last time a draft with no day was sent by hand. Null when nobody has it, or might. */
+export async function sentBefore(d: Draft): Promise<Before | null> {
+  if (d.issueDate || (!d.sentId && !d.usedAt)) return null
+  await closeDead()
+  const issue = d.sentId ? await findIssue({ id: d.sentId }) : null
+  if (issue) {
+    const { have, maybe, running } = await whoHas(issue), starting = issue.status === 'sending' && !have && !maybe
+    if (have || maybe || running || starting) return { at: issue.sentAt, readers: have + maybe, running: running || starting }
+  }
+  return d.usedAt && { at: d.usedAt, readers: null, running: false }
+}
+export const wentOut = ({ at, readers }: Before) => `This one already went out${readers === null ? '' : ` to ${readers} ${readers === 1 ? 'reader' : 'readers'}`} on ${new Intl.DateTimeFormat('en-CA', { timeZone: NEWSLETTER_TZ, month: 'long', day: 'numeric' }).format(at)}.`
+/** The owner's yes counts for the send they were told about, not for one that came after it. */
+export const knows = (again: unknown, { at }: Before) => typeof again === 'string' && Date.parse(again) === at.getTime()
+
+export type Refusal = 'gone' | 'changed' | 'taken' | 'day_sent' | 'day_past' | 'no_text' | 'went_out'
+export interface Refused { ok: false; code: Refusal; error: string; there?: Draft; before?: Before }
 export interface Saved { ok: true; row: Draft; created: boolean; /** The day had been stopped, and this save put it back on. */ unskipped: boolean }
 
 export interface Save {
@@ -72,6 +89,8 @@ export interface Save {
   base?: Date | null
   /** The owner was asked, and said to write over what is there. */
   replace?: boolean
+  /** It was sent by hand already, and the owner gives it a day knowing that (see Before). */
+  again?: unknown
 }
 
 /** Is this what is saved there already, word for word? */
@@ -97,6 +116,8 @@ export async function saveDraft(o: Save): Promise<Saved | Refused> {
     if (there && hasText(there.bodyMarkdown) && identical(there, o) && (issueDate < getIssueDate() || await sentOn(issueDate))) return { ok: true, row: there, created: false, unskipped: false }
     if (await sentOn(issueDate)) return refuse('day_sent', 'The issue for that day already went out.')
     if (issueDate < getIssueDate()) return refuse('day_past', 'That morning is over, so nothing goes out for it.')
+    const before = opened ? await sentBefore(opened) : null
+    if (before && !knows(o.again, before)) return { ...refuse('went_out', `${wentOut(before)} On a day of its own it goes out again.`), before }
   }
 
   if (opened?.usedAt && !issueDate && identical(opened, o)) return { ok: true, row: opened, created: false, unskipped: false } // sent, and still the same
@@ -125,7 +146,9 @@ export async function saveDraft(o: Save): Promise<Saved | Refused> {
   // The Chinese edition remembers which text it was made for, from the moment that text changes.
   if (language === 'en' && issueDate && newStory) await rememberFor(issueDate, row.bodyMarkdown!)
   const [saved] = await db.update(drafts).set({
-    ...words, issueDate, writtenBy: by, editedAt: new Date(), updatedAt: new Date(), usedAt: null,
+    ...words, issueDate, writtenBy: by, editedAt: new Date(), updatedAt: new Date(),
+    // An edit doesn't take back a send. A day is a new one, and the owner said yes to that above.
+    ...(issueDate ? { usedAt: null } : {}),
     // The preview you had was of another story, so it cannot be what lets this one out.
     ...(newStory ? { previewSentAt: null } : {}), ...(unskipped ? { skippedAt: null } : {}),
     ...(language === 'zh' ? { madeFor: await english('zh', issueDate) } : {}),
@@ -135,7 +158,7 @@ export async function saveDraft(o: Save): Promise<Saved | Refused> {
   // The loose one that was given this day now lives on that day's draft. What was there takes its place, so nothing is lost
   // and nothing is called sent that wasn't.
   if (opened && opened.id !== row.id) {
-    if (hasText(row.bodyMarkdown)) await db.update(drafts).set({ subject: row.subject, previewText: row.previewText, bodyMarkdown: row.bodyMarkdown, writtenBy: row.writtenBy, updatedAt: new Date() }).where(eq(drafts.id, opened.id))
+    if (hasText(row.bodyMarkdown)) await db.update(drafts).set({ subject: row.subject, previewText: row.previewText, bodyMarkdown: row.bodyMarkdown, writtenBy: row.writtenBy, updatedAt: new Date(), usedAt: null, sentId: null }).where(eq(drafts.id, opened.id))
     else await db.delete(drafts).where(eq(drafts.id, opened.id))
   }
   return { ok: true, row: saved, created: false, unskipped }

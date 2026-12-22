@@ -20,8 +20,7 @@ export default function Missed({ got, onDone }: { got: Got; onDone: () => void }
     try {
       const r = await ask<{ sentNow: number; missed: number; unknown: number }>('/api/send/retry', { id: got.id })
       say(r.missed ? `Sent to ${r.sentNow}. ${readers(r.missed)} still didn’t get it.` : r.sentNow ? `Sent to ${readers(r.sentNow)}.${r.unknown ? '' : ' Everyone has it now.'}` : 'Nobody was left to send to. Whoever missed it has left the list or has this text already.', r.missed > 0)
-      onDone()
-    } catch (err) { say(why(err), true) } finally { setBusy(false) }
+    } catch (err) { say(why(err), true) } finally { setBusy(false); onDone() }
   }
   return (
     <div className="missed">

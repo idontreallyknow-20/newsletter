@@ -10,7 +10,7 @@ import { draftFor, markUsed, placeAiChinese, sentOn } from '@/lib/drafts'
 import { sendLog, subscribers } from '@/lib/schema'
 import { getIssueDate, anotherRun, evaluateSend, recipientFrequenciesFor, sendWindow, isSendDay, weeklyDay } from '@/lib/schedule'
 import { translateIssue } from '@/lib/translate'
-import { cronAuthorized, loadSettings, senderFrom, mailSender, logRun, notifyOwner, errorMessage } from '@/lib/cron'
+import { cronAuthorized, jobRan, loadSettings, senderFrom, mailSender, logRun, notifyOwner, errorMessage } from '@/lib/cron'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { sendOwnerPreview } from '@/lib/preview'
 import { signingSecret } from '@/lib/secret'
@@ -31,11 +31,13 @@ export async function GET(req: Request) {
   const deadline = Date.now() + BUDGET_MS
   const issueDate = getIssueDate()
   const skip = (reason: string) => NextResponse.json({ skipped: true, reason, issueDate })
-  let s: Record<string, string> = {}
+  let s: Record<string, string> = {}, loaded = false
   try {
     // Idempotent. A deploy that adds a column must not be able to break the morning.
     await ensureSchema()
+    await jobRan()
     s = await loadSettings()
+    loaded = true
 
     const window = sendWindow()
     if (window === 'too_early') return skip('too_early') // in winter the first run is at 6; nothing to log
@@ -116,7 +118,11 @@ export async function GET(req: Request) {
     console.error('[send] failed:', message)
     // Out of the window or not a send day, there is nothing the owner has to fix this morning.
     await logRun({ job: 'send', issueDate, status: 'error', message })
-    if (s.autosend_enabled === 'true' && isSendDay(s.schedule_frequency, issueDate, weeklyDay(s))) {
+    if (!loaded) {
+      // Nobody can say whether an issue was due, and nothing can be written down. The key keeps it at one mail a day.
+      if (sendWindow() !== 'too_early') await notifyOwner(s, `[Daily Brief] The database can't be reached (${issueDate})`,
+        `The send job couldn't read its settings this morning, so it sent nothing. If an issue was due, readers don't have it yet.\n\nThe runs that are left this morning try again. After that, open ${senderFrom(s).baseUrl}/dashboard once the database is back, and send it from there.\n\nError: ${message}`, `database-${issueDate}`)
+    } else if (s.autosend_enabled === 'true' && isSendDay(s.schedule_frequency, issueDate, weeklyDay(s))) {
       await notifyOwner(s, `[Daily Brief] Send failed for ${issueDate}`, `${await soFar(issueDate)}\n\nError: ${message}`)
     }
     return NextResponse.json({ error: 'Send failed', message, issueDate }, { status: 500 })
@@ -191,9 +197,9 @@ async function translateNow(en: Edition, frequencies: string[], issueDate: strin
 async function finish(s: Record<string, string>, issueDate: string, subject: string, r: Report, resumed: boolean) {
   const short = r.missed + r.unknown, nobody = !short && !r.sent
   if (r.stopped) {
-    await logRun({ job: 'send', issueDate, status: 'skipped', message: `You stopped "${subject}" while it was going out: ${r.sent} readers have it, ${short} were not mailed` })
+    await logRun({ job: 'send', issueDate, status: 'skipped', message: `You ${r.stopped === 'skipped' ? 'stopped' : 'turned automatic sending off, which stopped'} "${subject}" while it was going out: ${r.sent} readers have it, ${short} were not mailed` })
     revalidateSite()
-    return NextResponse.json({ ...r, skipped: true, reason: 'skipped', issueDate, subject })
+    return NextResponse.json({ ...r, skipped: true, reason: r.stopped, issueDate, subject })
   }
   if (r.noRecord) {
     // "Missed:" is also what keeps tomorrow's check from telling the owner a second time.

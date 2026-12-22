@@ -10,7 +10,7 @@ import type { PreviewItem } from '@/app/api/preview/route'
 import { previewAt } from '@/lib/morning'
 import { runsLeft } from '@/lib/schedule'
 import { clockText } from '@/lib/sun'
-import { ask, longDay, stamp, why } from './ask'
+import { ask, longDay, LOST, stamp, unsure, why } from './ask'
 import Mail from './Mail'
 import { say } from './Say'
 
@@ -24,11 +24,15 @@ export const unskipped = (item: { issueDate: string; previewSentAt: string | nul
     : previewTo ? `Back on. Your preview went to ${previewTo}, and it goes out this morning.`
       : item.issueDate === today ? 'Back on. It goes out this morning.' : `Back on. It goes out ${longDay(item.issueDate)} around 7:00 AM.`
 
+/** After a press whose answer got lost: did it happen? */
+export const landed = (action: string, before: PreviewItem | undefined, now: PreviewItem | undefined) =>
+  action === 'skip' ? !!now?.skipped : action === 'unskip' ? !!now && !now.skipped : action === 'import' ? now?.source === 'database' : !!now?.previewSentAt && now.previewSentAt !== before?.previewSentAt
+
 export default function Previews({ date }: { date?: string }) {
   const [data, setData] = useState<Data | null>(null), [error, setError] = useState('')
   const [picked, setPicked] = useState(date ?? ''), [lang, setLang] = useState<'en' | 'zh'>('en')
   const [busy, setBusy] = useState(''), [mailed, setMailed] = useState('')
-  const load = useCallback(async () => { try { setData(await ask<Data>('/api/preview')); setError('') } catch (err) { setError(why(err)) } }, [])
+  const load = useCallback(async () => { try { const d = await ask<Data>('/api/preview'); setData(d); setError(''); return d } catch (err) { setError(why(err)); return null } }, [])
   useEffect(() => {
     load()
     const wake = () => { if (document.visibilityState === 'visible') load() }
@@ -45,7 +49,10 @@ export default function Previews({ date }: { date?: string }) {
       if (action === 'email') { setMailed(item.issueDate); setTimeout(() => setMailed(''), 3000) }
       say(r.sentTo ? `Sent to ${r.sentTo}` : action === 'skip' ? `Stopped. ${r.stopped}` : unskipped(item, r, data!.today))
       await load()
-    } catch (err) { say(why(err), true) } finally { setBusy('') }
+    } catch (err) {
+      const d = await load()
+      if (unsure(err) && landed(action, item, d?.items.find(i => i.issueDate === item.issueDate))) say(LOST); else say(why(err), true)
+    } finally { setBusy('') }
   }
   const held = !!item && !!data && !item.sent && item.issueDate === data.today && !runsLeft()
   const day = (d: string) => d === data?.today ? 'Today' : longDay(d).replace(/, .*/, '')

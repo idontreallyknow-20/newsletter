@@ -75,6 +75,7 @@ export const SCHEMA_STATEMENTS = [
   sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS edited_at timestamp`,
   sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS made_for text`,
   sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS used_at timestamp`,
+  sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS sent_id integer`,
   sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS send_key text`,
   sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS lock_until timestamp`,
   sql`CREATE UNIQUE INDEX IF NOT EXISTS sent_emails_send_key_uq ON sent_emails (send_key) WHERE send_key IS NOT NULL`,
@@ -109,6 +110,10 @@ export const SCHEMA_STATEMENTS = [
     type text NOT NULL,
     created_at timestamp DEFAULT now() NOT NULL
   )`,
+  sql`CREATE TABLE IF NOT EXISTS erased (
+    mark text PRIMARY KEY,
+    created_at timestamp DEFAULT now() NOT NULL
+  )`,
 ]
 
 /**
@@ -119,7 +124,7 @@ export const SCHEMA_STATEMENTS = [
 const ONE_DRAFT_A_DAY = sql`CREATE UNIQUE INDEX IF NOT EXISTS drafts_day_uq ON drafts (issue_date, language) WHERE issue_date >= '2026-12-22'`
 
 /** Change this whenever SCHEMA_STATEMENTS or DATA_MIGRATIONS change. */
-export const SCHEMA_VERSION = '2026-12-22d'
+export const SCHEMA_VERSION = '2026-12-22e'
 
 export const DEFAULT_SETTINGS: Array<[string, string]> = [
   ['autosend_enabled', 'false'],

@@ -1,14 +1,14 @@
 // The owner's preview: the exact email subscribers will get, with a banner on
 // top that carries the one-tap Skip link. Sending it is what arms the 7 AM job.
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { drafts, type Draft } from '@/lib/schema'
-import { sendEmail } from '@/lib/email'
 import { buildEmailHtml, buildEmailText, escapeHtml, formatIssueDate } from '@/lib/email-template'
 import { markdownToHtml } from '@/lib/markdown'
 import { markdownToText } from '@/lib/email-text'
 import { signAction } from '@/lib/secret'
-import { errorMessage, logRun, mailSender, senderFrom } from '@/lib/cron'
+import { errorMessage, loadSettings, logRun, mailOwner, mailSender, noteOwnerMail, senderFrom } from '@/lib/cron'
+import { readOwnerMail } from '@/lib/settings'
 import { tooLong } from '@/lib/send-issue'
 import { draftFor, sentOn } from '@/lib/drafts'
 import { evaluateSend, getIssueDate, runsLeft, sendWindow, type SendBlockReason } from '@/lib/schedule'
@@ -68,7 +68,7 @@ export async function sendOwnerPreview(opts: {
   const { newsletterName, ownerEmail, baseUrl, mailingAddress, replyTo } = senderFrom(s)
   const to = opts.to || ownerEmail
   if (!to) throw new Error('No owner email configured (Settings or OWNER_EMAIL)')
-  const sender = mailSender(s)
+  mailSender(s) // throws when there is no address to send from
 
   const [draft, out] = await Promise.all([draftFor(issueDate, 'en'), opts.alreadySent ?? sentOn(issueDate).then(Boolean)])
   const decision = evaluateSend({ settings: s, issueDate, alreadySent: out, draft: { bodyMarkdown: issue.bodyMarkdown, writtenBy: issue.writtenBy, skippedAt: draft?.skippedAt, previewSentAt: new Date() } })
@@ -83,12 +83,33 @@ export async function sendOwnerPreview(opts: {
   const kb = tooLong(render([]))
   const html = render(kb ? [`This issue is ${kb} KB. Gmail cuts emails off at about 100 KB, which would hide the unsubscribe link. Shorten it.`] : [])
   const text = `${out ? `This is what went out on ${issueDate}.` : `Preview for ${issueDate}. ${sendTimeNote(issueDate, new Date(), blocked, last)}${blocked ? '' : `\nSkip this send: ${skipUrl}`}`}\nDashboard: ${previewUrl}\n\n${buildEmailText({ ...shared, bodyText: markdownToText(issue.bodyMarkdown, baseUrl) })}`
-  // sendEmail throws when Resend refuses. The line below arms the 7 AM job, so it must never run after a refusal.
-  await sendEmail({ to, subject: `[Preview ${issueDate}] ${issue.subject}`, html, text }, sender)
+  // mailOwner throws when Resend refuses. The line below arms the 7 AM job, so it must never run after a refusal.
+  const started = Date.now()
+  await mailOwner(s, { to, subject: `[Preview ${issueDate}] ${issue.subject}`, html, text })
   const marked = await db.update(drafts).set({ previewSentAt: new Date() })
     .where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'en'), eq(drafts.bodyMarkdown, issue.bodyMarkdown), sql`COALESCE(NULLIF(${drafts.subject}, ''), ${issue.subject}) = ${issue.subject}`))
     .returning({ id: drafts.id })
+  // An address Resend has blocked bounces at once, sometimes before the line above.
+  const bounce = readOwnerMail(await loadSettings())
+  if (bounce?.kind === 'bounced' && Date.parse(bounce.at) > started - 5_000) {
+    await db.update(drafts).set({ previewSentAt: null }).where(inArray(drafts.id, marked.map(m => m.id)))
+    return { to, current: false }
+  }
   return { to, current: marked.length > 0 }
+}
+
+/**
+ * A mail to the owner came back, so a preview that was accepted never arrived
+ * and can't be what lets an issue out. An inbox that is gone (`gone`) had none
+ * of them. Otherwise only the mail that bounced counts, going by its subject.
+ */
+export async function ownerBounced(mail: { address: string; at: Date; subject?: string; reason: string; gone: boolean }): Promise<void> {
+  const today = getIssueDate(), day = /^\[Preview (\d{4}-\d{2}-\d{2})\]/.exec(mail.subject ?? '')?.[1]
+  // First, because a preview may be on its way back from Resend at this moment (see sendOwnerPreview).
+  await noteOwnerMail({ kind: 'bounced', at: mail.at.toISOString(), address: mail.address, reason: mail.reason })
+  const undone = day || mail.gone || !mail.subject ? await db.update(drafts).set({ previewSentAt: null })
+    .where(and(eq(drafts.language, 'en'), isNotNull(drafts.previewSentAt), day && !mail.gone ? eq(drafts.issueDate, day) : gte(drafts.issueDate, today))).returning({ day: drafts.issueDate }) : []
+  await logRun({ job: 'webhook', issueDate: day ?? today, status: 'error', message: `Your own inbox sent back ${day ? `the preview for ${formatIssueDate(day)}` : 'a mail to you'}: ${mail.reason}${undone.length ? ' The issue is held until a preview reaches you.' : ''}` })
 }
 
 /** The hour the preview job runs, in UTC. See vercel.json. */

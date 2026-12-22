@@ -5,7 +5,7 @@ import { and, count, eq, inArray } from 'drizzle-orm'
 import { onTheList } from '@/lib/address'
 import { db } from '@/lib/db'
 import { hasText, usable, writer } from '@/lib/byline'
-import { draftFor, markUsed, saveDraft, setStopped } from '@/lib/drafts'
+import { draftFor, knows, markUsed, saveDraft, sentBefore, setStopped, wentOut } from '@/lib/drafts'
 import { drafts, sentEmails, subscribers, type Draft } from '@/lib/schema'
 import { getIssueDate, recipientFrequenciesFor } from '@/lib/schedule'
 import { subscriberFrequenciesFor } from '@/lib/preferences'
@@ -46,6 +46,8 @@ const no = (error: string, status: number, code?: string) => NextResponse.json({
  * draft, with text for today it is saved first. The same issue pressed twice
  * is one send. Today's draft is today's daily issue, sent by hand instead of
  * by the morning job: same readers, same place in the archive, both editions.
+ * A draft that went out before is refused until `again` holds the time of that
+ * send, which is how the page says that the owner was told.
  */
 export async function POST(req: Request) {
   const deadline = Date.now() + 52_000
@@ -107,8 +109,13 @@ export async function POST(req: Request) {
       const edition: Edition = draft ? { subject: draft.subject!, previewText: draft.previewText, bodyMarkdown: draft.bodyMarkdown!, writtenBy: draft.writtenBy } : { ...text, writtenBy: writer(body.writtenBy) }
       const languages = pick(body.languages, ['en', 'zh'] as const), frequencies = audience(body.frequencies)
       const sendKey = sendKeyFor({ date, subject: edition.subject, body: edition.bodyMarkdown.trim(), frequencies, languages })
+      // Another text of a draft that is out already mails the same people twice, so that takes a yes from someone who was told.
+      const before = draft && !await findIssue({ sendKey }) ? await sentBefore(draft) : null
+      if (before?.running) return no('This issue is being sent right now. Give it a minute.', 409)
+      if (before && !knows(body.again, before)) return NextResponse.json({ error: `${wentOut(before)} Nothing was sent now.`, code: 'went_out', before }, { status: 409 })
       const created = await createIssue({ sendKey, date, en: edition, zh: languages.join() === 'zh' ? edition : null, frequencies, languages })
       if (created?.readers === 0) return nobody(created.id)
+      if (created && draft) await db.update(drafts).set({ sentId: created.id }).where(eq(drafts.id, draft.id))
       const earlier = created ? null : await findIssue({ sendKey })
       if (!created && !earlier) return no('Send failed', 500)
       if (earlier?.status === 'sent' || earlier?.status === 'archived') return NextResponse.json({ success: true, alreadySent: true, sent: earlier.recipientCount ?? 0, errors: 0, id: earlier.id })
@@ -121,7 +128,9 @@ export async function POST(req: Request) {
     if (report.noRecord) return no(report.errors[0], 409)
     await logRun({ job: 'send', issueDate: date, status: report.missed + report.unknown ? 'error' : 'ok', message: `Sent "${subject}" from Write: ${report.sent} readers have it${report.missed ? `; ${report.missed} not reached` : ''}`, detail: report.errors.length ? report.errors : undefined })
     // Used means it left the building, even if some still wait for it.
-    if (report.sent + report.unknown > 0) await (daily ? markUsed(date) : draft ? db.update(drafts).set({ usedAt: new Date() }).where(eq(drafts.id, draft.id)) : null)
+    if (report.sent + report.unknown > 0) await (daily ? markUsed(date) : draft ? db.update(drafts).set({ usedAt: new Date(), sentId: id }).where(eq(drafts.id, draft.id)) : null)
+    // A second send that reached nobody doesn't hide the one that did.
+    else if (draft?.sentId && !daily) await db.update(drafts).set({ sentId: draft.sentId }).where(eq(drafts.id, draft.id))
     if (report.sent === 0) return NextResponse.json({ error: `Nothing was sent. ${report.errors[0] ?? whyNot(report)}`, ...report }, { status: 502 })
     revalidateSite()
     return NextResponse.json({ success: true, ...report, sent: report.sent, errors: report.missed + report.unknown, messages: report.errors })

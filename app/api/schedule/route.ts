@@ -8,7 +8,7 @@ import { aiDrafts } from '@/lib/byline'
 import { draftFor } from '@/lib/drafts'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { closeDead } from '@/lib/send-issue'
-import { settingsWarnings } from '@/lib/settings'
+import { warnings } from '@/lib/missed'
 import { evaluateSend, nextSendLabel, normalizeFrequency, getIssueDate, weeklyDay } from '@/lib/schedule'
 
 const SCHEDULE_KEYS = ['schedule_frequency', 'autosend_enabled', 'schedule_day', 'ai_drafts'] as const
@@ -41,7 +41,7 @@ export async function GET() {
       stoppedToday: stopped.includes(today),
       issueDate: today,
       log,
-      warnings: settingsWarnings(map),
+      warnings: await warnings(map),
     })
   } catch {
     return NextResponse.json({ error: 'Failed to fetch schedule' }, { status: 500 })

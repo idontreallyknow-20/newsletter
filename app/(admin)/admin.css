@@ -52,6 +52,12 @@ html.night {
 .line li[data-mark='late']::before { background: var(--bad); border-color: var(--bad); } .line li[data-mark='late'] :is(b, span) { color: var(--bad); }
 .line li[data-mark='stopped'] b { text-decoration: line-through; }
 @media (max-width: 560px) { .line li { max-width: 5.4em; font-size: .9375rem; } }
+/* With large text the three stops have no room side by side, so they stand under each other. */
+.now { container-type: inline-size; }
+@container (max-width: 17rem) {
+  .line { height: auto; margin: 28px 0 12px; } .line :is(.line-track, .line-sun) { display: none; }
+  .line li { position: relative; top: 0; left: 0 !important; max-width: none; padding: 0 0 14px 28px; } .line li::before { top: .3em; left: 0; }
+}
 .desk-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 40px 56px; } .desk-cols section + section { margin-top: 0; }
 .last-subject { margin-bottom: 6px; font: 780 1.5rem/1.05 var(--head); font-stretch: 50%; color: var(--ink); }
 .fix li { padding: 12px 0; border-top: 1px solid var(--hair); }

@@ -29,8 +29,11 @@ const WANTS = /subscribed|subscri(ber|ption|bes?)$|opt(ed)?in|consent|permission
 const BESIDE = /^marketing$|frequency$|(text|method|form|page|ip)$/
 /** Columns about being on a list. Others called "status" or "state" can be about a customer or a province. */
 const ABOUT = /^((subscri\w*|e?mail|contact|member\w*|list|marketing|mailing|newsletter|account)*status|(subscri\w*|e?mail|contact|member\w*|list|marketing|newsletter)+state|(订阅|邮件|邮箱|用户)?状态)$/
+/** The owner's own words about someone, where "unsubscribed" says something about that one person and "met at the fair" nothing. */
+const NOTES = /note|comment|remark|memo|tag|label|group|segment|interest|description|备注|标签|分组/
 
-const kind = (k: string) => skip(k) ? null : GONE.test(k) ? 'gone' : BOUNCED.test(k) ? 'bounced' : SPAM.test(k) && !NOT_WANTS.test(k) ? 'spam' : ABOUT.test(k) ? 'about' : WANTS.test(k) && !NOT_WANTS.test(k) ? 'wants' : 'other'
+type Kind = 'gone' | 'bounced' | 'spam' | 'about' | 'wants' | 'beside' | 'other' | null
+const kind = (k: string): Kind => skip(k) ? null : GONE.test(k) ? 'gone' : BOUNCED.test(k) ? 'bounced' : SPAM.test(k) && !NOT_WANTS.test(k) ? 'spam' : ABOUT.test(k) ? 'about' : WANTS.test(k) && !NOT_WANTS.test(k) ? BESIDE.test(k) ? 'beside' : 'wants' : 'other'
 
 // ---- what a cell says ----
 
@@ -55,50 +58,62 @@ const YES = /^((yes|i agree|agreed?|accept(ed|s)?)\b.*|ok(ay)?|on|x|✓|✔|☑|
 const DATE = /^[\d\s:.,/+年月日tz-]+( ?[ap]m)?$|^((mon|tue|wed|thu|fri|sat|sun)[a-z]*,? )?(\d{1,2} )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d/
 const REFUSED = /^(non\b|declin|den(y|ied)|refus|reject|withdr|revok|expired|disabled|inactive|拒|不)/i
 
+type Kinds = (name: string) => Kind
+/** What each column is, going by its name and then by its cells: one "bounced" under "State" makes that a column about being on the list, for everybody in it. */
+function kinds(data: Raw[]): Kinds {
+  const is = new Map<string, Kind>()
+  for (const row of data) for (const [name, v] of Object.entries(row)) {
+    if (!is.has(name)) is.set(name, kind(key(name)))
+    const was = is.get(name)
+    if ((was === 'other' || was === 'beside') && typeof v === 'string' && !NOTES.test(key(name)) && says(v)) is.set(name, was === 'other' ? 'about' : 'wants')
+  }
+  return name => is.get(name) ?? null
+}
+
 /** A word nobody here knows, in a column that says whether someone wants mail. */
-function strange(name: string, value: unknown): boolean {
-  const k = key(name), is = kind(k), v = (typeof value === 'string' ? value : '').toLowerCase().replace(/[\s_-]+/g, ' ').trim()
-  if (!v || (is !== 'about' && (is !== 'wants' || BESIDE.test(k)))) return false
+function strange(is: Kind, value: unknown): boolean {
+  const v = (typeof value === 'string' ? value : '').toLowerCase().replace(/[\s_-]+/g, ' ').trim()
+  if (!v || (is !== 'about' && is !== 'wants')) return false
   return !says(v) && !FINE.test(v) && !NO.test(v) && !REFUSED.test(v) && (is === 'about' || !(YES.test(v) || DATE.test(v)))
 }
 
 /** What one cell makes of someone, or null. A word nobody here knows in a status or consent column keeps them off the list, not on it. */
-function verdict(name: string, value: unknown): string | null {
-  const v = (Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '').trim(), is = kind(key(name))
+function verdict(is: Kind, value: unknown): string | null {
+  const v = (Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '').trim()
   if (!v || !is) return null
   if (is === 'gone' || is === 'bounced' || is === 'spam') return NO.test(v) ? null : is === 'gone' ? says(v) ?? 'unsubscribed' : is === 'spam' ? 'complained' : 'bounced'
-  if (is === 'wants' && (NO.test(v) || REFUSED.test(v))) return strictest([says(v) ?? 'unsubscribed', 'unsubscribed'])
+  if ((is === 'wants' || is === 'beside') && (NO.test(v) || REFUSED.test(v))) return strictest([says(v) ?? 'unsubscribed', 'unsubscribed'])
   const said = says(v)
-  if (is === 'wants' && strange(name, value)) return 'archived'
+  if (is === 'wants' && strange(is, value)) return 'archived'
   return said ?? (is === 'about' && !FINE.test(v.toLowerCase().replace(/[\s_-]+/g, ' ')) ? /^never\b/i.test(v) ? 'unsubscribed' : 'archived' : null)
 }
 
 const READ: Record<'email' | 'name' | 'first' | 'last' | 'language' | 'frequency', RegExp> = { email: EMAIL, name: /^(full)?name$|^姓名$|^名字$/, first: /^firstname$/, last: /^lastname$/, language: /^(language|lang|locale|语言)$/, frequency: /^frequency$/ }
 
 /** `data` is what Papa.parse returns with header: true. Every column has a say in the status, and the strictest wins. */
-export function importRows(data: Raw[]): ImportRow[] {
+export function importRows(data: Raw[], is = kinds(data)): ImportRow[] {
   return data.map(row => {
     const cell = (what: keyof typeof READ) => { for (const [name, v] of Object.entries(row)) if (typeof v === 'string' && v.trim() && READ[what].test(key(name))) return v.trim().replace(/^'(?=[=+\-@])/, ''); return '' }
     const frequency = cell('frequency').toLowerCase()
     return {
       email: cell('email'), name: cell('name') || [cell('first'), cell('last')].filter(Boolean).join(' '),
       language: /^(zh|chinese|中文)/.test(cell('language').toLowerCase()) ? 'zh' : 'en', frequency: /^(daily|both)$/.test(frequency) ? frequency : 'weekly',
-      status: strictest(Object.entries(row).flatMap(([name, value]) => verdict(name, value) ?? [])),
+      status: strictest(Object.entries(row).flatMap(([name, value]) => verdict(is(name), value) ?? [])),
     }
   }).filter(r => r.email)
 }
 
 const EXTRA = '__parsed_extra' // where Papa puts cells past the last heading
-function unusedColumns(data: Raw[]): string[] {
+function unusedColumns(data: Raw[], is: Kinds): string[] {
   const names = Array.from(new Set(data.flatMap(row => Object.keys(row)))).filter(n => n !== EXTRA), reads = Object.values(READ)
-  return names.filter(n => !reads.some(r => r.test(key(n))) && [null, 'other'].includes(kind(key(n))) && data.some(row => String(row[n] ?? '').trim()) && !data.some(row => verdict(n, row[n])))
+  return names.filter(n => !reads.some(r => r.test(key(n))) && [null, 'other'].includes(is(n)) && data.some(row => String(row[n] ?? '').trim()) && !data.some(row => verdict(is(n), row[n])))
     .map(n => n.trim() || 'one with no heading')
 }
 
 /** One line for each column that holds words nobody here knows. */
-function strangeWords(data: Raw[]): string[] {
+function strangeWords(data: Raw[], is: Kinds): string[] {
   const found = new Map<string, Set<string>>()
-  for (const row of data) for (const [name, v] of Object.entries(row)) if (strange(name, v)) found.set(name, (found.get(name) ?? new Set()).add(String(v).trim().slice(0, 40)))
+  for (const row of data) for (const [name, v] of Object.entries(row)) if (strange(is(name), v)) found.set(name, (found.get(name) ?? new Set()).add(String(v).trim().slice(0, 40)))
   return Array.from(found, ([name, words]) => {
     const all = Array.from(words, w => `“${w}”`), more = all.length - 3
     return `This page doesn’t know what ${all.slice(0, 3).join(', ')}${more > 0 ? ` and ${more} more` : ''} under “${name.trim()}” means, so those people get no mail. If it means yes, write “yes” there and pick the file again.`
@@ -130,6 +145,6 @@ function decode(bytes: Uint8Array): string {
 export async function openSheet(bytes: Uint8Array): Promise<Sheet> {
   const text = decode(bytes)
   const { data, errors } = (await import('papaparse')).default.parse<Raw>(text, { header: true, skipEmptyLines: true })
-  const rows = importRows(data), blank = data.length - rows.length
-  return { rows, unused: unusedColumns(data), broken: errors.some(e => e.type === 'Quotes'), problems: [...strangeWords(data), ...new Set(errors.flatMap(e => problem(e) ?? [])), ...(blank ? [`${blank} ${blank === 1 ? 'row has' : 'rows have'} no email address.`] : [])] }
+  const is = kinds(data), rows = importRows(data, is), blank = data.length - rows.length
+  return { rows, unused: unusedColumns(data, is), broken: errors.some(e => e.type === 'Quotes'), problems: [...strangeWords(data, is), ...new Set(errors.flatMap(e => problem(e) ?? [])), ...(blank ? [`${blank} ${blank === 1 ? 'row has' : 'rows have'} no email address.`] : [])] }
 }

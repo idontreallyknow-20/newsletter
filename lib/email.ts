@@ -122,6 +122,9 @@ export async function sendBatch(mails: OutgoingEmail[], sender: Sender, key: str
   }
 }
 
+/** `kind` unknown means it may have arrived all the same. */
+export class EmailError extends Error { constructor(message: string, readonly kind: FailureKind) { super(message) } }
+
 /** One email. Throws if Resend did not take it. */
 export async function sendEmail(mail: OutgoingEmail, sender: Sender, key?: string): Promise<string | null> {
   const client = getResend()
@@ -136,7 +139,7 @@ export async function sendEmail(mail: OutgoingEmail, sender: Sender, key?: strin
     if (failure.kind === 'accepted') return null
     // Without a key a second try after "unknown" could be a second email.
     const again = failure.kind === 'busy' || (failure.kind === 'unknown' && !!key)
-    if (!again || attempt >= 2) throw new Error(`Resend did not accept the email. ${failure.message}`)
+    if (!again || attempt >= 2) throw new EmailError(`Resend did not accept the email. ${failure.message}`, failure.kind)
     await clock.sleep(Math.min(failure.retryAfterMs ?? 1000 * 2 ** attempt, 5_000))
   }
 }

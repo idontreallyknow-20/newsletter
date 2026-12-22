@@ -12,7 +12,7 @@ import { listQueuedDates, queuedFromGitHub } from '@/lib/queue'
 import { aiDrafts, hasText, usable, writer, type Writer } from '@/lib/byline'
 import { draftFor, kept, placeAiDraft, sentOn, setStopped, written } from '@/lib/drafts'
 import { previewLate, sendOwnerPreview } from '@/lib/preview'
-import { settingsWarnings } from '@/lib/settings'
+import { warnings } from '@/lib/missed'
 import { closeDead, findIssue, tooLong } from '@/lib/send-issue'
 import { progress, stopDay } from '@/lib/stop'
 import { getIssueDate, evaluateSend, runsLeft, SEND_REASON_TEXT, type SendBlockReason } from '@/lib/schedule'
@@ -112,7 +112,7 @@ export async function GET() {
     }
 
     items.sort((a, b) => a.issueDate.localeCompare(b.issueDate))
-    return NextResponse.json({ today, items, ownerEmail: senderFrom(s).ownerEmail, warnings: settingsWarnings(s) })
+    return NextResponse.json({ today, items, ownerEmail: senderFrom(s).ownerEmail, warnings: await warnings(s) })
   } catch (err) {
     return NextResponse.json({ error: errorMessage(err) }, { status: 500 })
   }

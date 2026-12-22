@@ -10,10 +10,10 @@ import { SEND_REASON_TEXT, type SendBlockReason } from '@/lib/schedule'
 import type { PreviewItem } from '@/app/api/preview/route'
 import type { SendLogRow, SentEmail } from '@/lib/schema'
 import type { SettingsWarning } from '@/lib/settings'
-import { ask, longDay, readers, stamp, why } from './ask'
+import { ask, longDay, LOST, readers, stamp, unsure, why } from './ask'
 import Line from './Line'
 import Missed, { type Got } from './Missed'
-import { unskipped, type Done } from './Previews'
+import { landed, unskipped, type Done } from './Previews'
 import { say } from './Say'
 
 interface Facts {
@@ -38,7 +38,7 @@ async function facts(): Promise<Facts> {
 const spoken = (r: SendLogRow) => r.message && r.message in SEND_REASON_TEXT ? SEND_REASON_TEXT[r.message as SendBlockReason] : r.message
 
 /** Today's issue by hand. Quiet when it isn't the thing to do next. */
-function SendNow({ id, onDone, quiet }: { id: number; onDone: () => Promise<void>; quiet?: boolean }) {
+function SendNow({ id, onDone, quiet }: { id: number; onDone: () => Promise<unknown>; quiet?: boolean }) {
   const [n, setN] = useState<number | null>(null), [busy, setBusy] = useState(false)
   useEffect(() => { ask<{ readers: number }>('/api/send?date=today').then(r => setN(r.readers)).catch(() => {}) }, [])
   async function send() {
@@ -53,7 +53,7 @@ export default function Today() {
   const [f, setF] = useState<Facts | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [now, setNow] = useState<Date | null>(null), [seen, setSeen] = useState<Date | null>(null)
   const load = useCallback(async () => {
-    try { setF(await facts()); setNow(new Date()); setSeen(new Date()); setError('') } catch (err) { setError(why(err)) }
+    try { const now = await facts(); setF(now); setNow(new Date()); setSeen(new Date()); setError(''); return now } catch (err) { setError(why(err)); return null }
   }, [])
   useEffect(() => {
     load()
@@ -68,7 +68,10 @@ export default function Today() {
   async function act(date: string, action: 'skip' | 'unskip' | 'import' | 'email', done: string) {
     setBusy(true)
     try { const r = await ask<Done>('/api/preview', { date, action }); say(r.sentTo ? `Preview sent to ${r.sentTo}` : action === 'unskip' ? unskipped(f!.items.find(i => i.issueDate === date)!, r, f!.today) : r.stopped ? `Stopped. ${r.stopped}` : done); await load() }
-    catch (err) { say(why(err), true) } finally { setBusy(false) }
+    catch (err) {
+      const item = (x: Facts | null) => x?.items.find(i => i.issueDate === date), before = item(f), now = await load()
+      if (unsure(err) && landed(action, before, item(now))) say(LOST); else say(why(err), true)
+    } finally { setBusy(false) }
   }
 
   if (error && !f) return <div className="now"><h1>Can’t tell yet</h1><p className="now-line">{error}</p><div className="row"><button type="button" className="btn" onClick={load}>Try again</button></div></div>
@@ -141,7 +144,7 @@ export default function Today() {
             <section>
               <h2>{f.warnings.length ? 'Needs fixing' : 'Nothing to fix'}</h2>
               {f.warnings.length
-                ? <ul className="fix">{f.warnings.map(w => <li key={w.key}>{w.message}{/^[a-z]/.test(w.key) && <> <Link href={`/settings#${w.key}`}>Fix it</Link></>}</li>)}</ul>
+                ? <ul className="fix">{f.warnings.map(w => <li key={w.message}>{w.message}{/^[a-z]/.test(w.key) && <> <Link href={`/settings#${w.key}`}>Fix it</Link></>}</li>)}</ul>
                 : <p>Sending is set up.</p>}
             </section>
           </div>

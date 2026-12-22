@@ -10,6 +10,9 @@ const RAW = `https://raw.githubusercontent.com/${QUEUE_REPO}`
 // Vercel deploy. `main` is checked second so a hand-committed file also works.
 export const QUEUE_REFS = ['queue', 'main'] as const
 
+/** `npm run local` promises that nothing leaves the machine, so there is no queue there. */
+const local = () => !!process.env.DATABASE_LOCAL_ENDPOINT
+
 export interface QueuedIssue { subject: string; bodyMarkdown: string; previewText: string }
 
 const CHINESE_START = /^[\p{Script=Han}\u3000-\u303f\uff00-\uffef]/u, CHINESE_END = /[\p{Script=Han}\u3000-\u303f\uff00-\uffef]$/u
@@ -35,6 +38,7 @@ export function normalizeQueued(j: { subject?: string; bodyMarkdown?: string; pr
 
 /** A draft committed to the repo's queue folder for this date, if any. */
 export async function queuedFromGitHub(issueDate: string, lang: 'en' | 'zh'): Promise<QueuedIssue | null> {
+  if (local()) return null
   for (const ref of QUEUE_REFS) {
     try {
       const res = await fetch(`${RAW}/${ref}/queue/${issueDate}.${lang}.json?t=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) })
@@ -52,6 +56,7 @@ const FRESH_MS = 2 * 60_000
 
 /** Every date that has an English file in queue/ on the queue branch, newest first. */
 export async function listQueuedDates(): Promise<string[]> {
+  if (local()) return []
   if (listed && Math.abs(Date.now() - listed.at) < FRESH_MS) return listed.dates
   try {
     const res = await fetch(`https://api.github.com/repos/${QUEUE_REPO}/contents/queue?ref=queue`, {

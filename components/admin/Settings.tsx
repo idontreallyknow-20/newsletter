@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import Progress from '../kit/Progress'
 import Skeleton from '../kit/Skeleton'
 import Switch from '../kit/Switch'
-import { ask, AskError, why } from './ask'
+import { EDITABLE_SETTINGS } from '@/lib/settings'
+import { ask, AskError, LOST, unsure, why } from './ask'
 import { say } from './Say'
 
 const FIELDS: { key: string; label: string; help: string; type?: string; long?: boolean }[] = [
@@ -15,12 +16,16 @@ const FIELDS: { key: string; label: string; help: string; type?: string; long?: 
   { key: 'reply_to', label: 'Reply address', type: 'email', help: 'Where a reader’s reply goes. Emails only invite replies when this is filled in.' },
   { key: 'mailing_address', label: 'Mailing address', long: true, help: 'Printed at the bottom of every email. The law asks for one. Use a PO box or a mailbox service, never your home.' },
 ]
+const KEYS = [...FIELDS.map(f => f.key), 'double_opt_in']
+type Values = Record<string, string>
 
 export default function Settings() {
+  /** What the server had when it was last asked. Only what differs from it is saved, so an old tab puts nothing back. */
+  const [real, setReal] = useState<Values>({})
   const [values, setValues] = useState<Record<string, string> | null>(null), [error, setError] = useState('')
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle'), [wrong, setWrong] = useState<{ key: string; text: string } | null>(null)
   useEffect(() => {
-    ask<Record<string, string>>('/api/settings').then(setValues).catch(err => setError(why(err)))
+    ask<Values>('/api/settings').then(v => { setReal(v); setValues(v) }).catch(err => setError(why(err)))
   }, [])
   useEffect(() => { if (values && window.location.hash) document.getElementById(window.location.hash.slice(1))?.focus() }, [!!values]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -28,11 +33,23 @@ export default function Settings() {
     e.preventDefault()
     if (!values) return
     setState('busy'); setWrong(null)
+    const changed = KEYS.filter(k => (values[k] ?? '') !== (real[k] ?? ''))
+    /** Show what the server has now, and leave what is still being typed. */
+    const reload = async (mine: string[]) => {
+      const now = await ask<Values>('/api/settings').catch(() => null)
+      if (now) { setReal(now); setValues(v => ({ ...now, ...Object.fromEntries(KEYS.filter(k => mine.includes(k) || v?.[k] !== values[k]).map(k => [k, v?.[k] ?? ''])) })) }
+      return now
+    }
+    const done = () => { setState('done'); setTimeout(() => setState('idle'), 2500) }
     try {
-      await ask('/api/settings', Object.fromEntries([...FIELDS.map(f => f.key), 'double_opt_in'].filter(k => k in values).map(k => [k, values[k]])))
-      setState('done'); setTimeout(() => setState('idle'), 2500)
+      await ask('/api/settings', Object.fromEntries(changed.map(k => [k, values[k]])))
+      if (!await reload([])) setReal({ ...real, ...values })
+      done()
     } catch (err) {
+      const now = unsure(err) ? await reload(changed) : null
+      if (now && changed.every(k => EDITABLE_SETTINGS[k](values[k]) === (now[k] ?? ''))) { setValues(v => ({ ...v, ...Object.fromEntries(changed.map(k => [k, now[k]])) })); done(); say(LOST); return }
       setState('idle')
+      if (unsure(err) && !now) { say('No answer came back, so this may be saved or not. Press Save settings again.', true); return }
       const key = err instanceof AskError && typeof err.data.key === 'string' ? err.data.key : ''
       if (key) { setWrong({ key, text: why(err) }); document.getElementById(key)?.focus() } else say(`Not saved. ${why(err)}`, true)
     }

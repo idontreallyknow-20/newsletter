@@ -10,8 +10,8 @@
 //    ever repeated with its own key, and never after the key has expired.
 //  - Readers who left, bounced or complained are dropped right before each batch.
 //  - lock_until lets only one run work on an issue at a time.
-//  - The owner can stop a day at any moment: it is asked when the issue is made
-//    and again before every batch.
+//  - The owner can stop a day or turn automatic sending off at any moment: it is
+//    asked when the issue is made and again before every batch.
 import { createHash } from 'crypto'
 import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import { onTheList, plain, stillOn } from '@/lib/address'
@@ -70,8 +70,8 @@ export interface Report {
   errors: string[]
   /** An older version stopped partway and kept no list, so nobody can say who has it. */
   noRecord?: boolean
-  /** The owner stopped the day, so whoever is left was not mailed. */
-  stopped?: boolean
+  /** The owner stopped the day, or turned automatic sending off, so whoever is left was not mailed. */
+  stopped?: 'skipped' | 'autosend_off'
 }
 
 /** Is there an edition too long for Gmail? Returns the size in KB, or null when it is fine. */
@@ -87,6 +87,9 @@ export function sendKeyFor(parts: { date: string; subject: string; body: string;
 /** Did the owner stop this day? With `since`, only a stop from after that moment counts. */
 const stoppedOn = (issueDate: string, since?: Date) =>
   sql`EXISTS (SELECT 1 FROM drafts WHERE issue_date = ${issueDate} AND language = 'en' AND skipped_at IS NOT NULL ${since ? sql`AND skipped_at > ${since.toISOString()}::timestamp` : sql``})`
+
+/** Asked again during a run: the settings it started with may be a minute old. */
+const switchedOff = sql`NOT EXISTS (SELECT 1 FROM settings WHERE key = 'autosend_enabled' AND value = 'true')`
 
 const trimmed = (column: string) => sql`btrim(${sql.raw(column)}, E' \\n\\r\\t')`
 
@@ -254,7 +257,7 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
   if (!issue) return null
 
   const errors = new Set<string>()
-  let sentNow = 0, stopped = false
+  let sentNow = 0, stopped: Report['stopped']
   try {
     if (!(await hasRecord(id))) {
       // Sent before readers were tracked one by one. There is no way to know who missed it, so mail nobody.
@@ -280,7 +283,10 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
     let halted = false
     for (const job of work) {
       if (halted || Date.now() + 5_000 > opts.deadline) break
-      if (issue.issueDate && (await db.execute(sql`SELECT 1 WHERE ${stoppedOn(issue.issueDate, opts.byHand ? started : undefined)}`)).rows.length) { stopped = true; break }
+      if (issue.issueDate) {
+        const { rows: [{ why }] } = await db.execute(sql`SELECT CASE WHEN ${stoppedOn(issue.issueDate, opts.byHand ? started : undefined)} THEN 'skipped' WHEN ${opts.byHand ? sql`false` : switchedOff} THEN 'autosend_off' END AS why`) as { rows: { why: Report['stopped'] | null }[] }
+        if (why) { stopped = why; break }
+      }
       if (job.key && Date.now() - (job.rows[0].batchAt?.getTime() ?? 0) > KEY_LIFE_MS) {
         await set(job.rows.map(r => r.id), { status: 'failed', retryable: false, error: 'No answer from the provider at the time, and too late to ask again safely. This reader may have the issue.' })
         continue

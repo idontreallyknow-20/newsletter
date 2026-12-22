@@ -9,13 +9,17 @@ import Skeleton from '../kit/Skeleton'
 import Switch from '../kit/Switch'
 import { openSheet, type Sheet } from '@/lib/import-rows'
 import type { Subscriber } from '@/lib/schema'
-import { ask, readers, stamp, why } from './ask'
+import { normalizeEmail } from '@/lib/validate-email'
+import { ask, LOST, readers, stamp, unsure, why } from './ask'
 import { say } from './Say'
 
 type Data = { subscribers: Subscriber[]; total: number; byStatus: Record<string, number> }
 const PAGE = 100
 const STATUS: Record<string, string> = { active: 'Gets it', pending: 'Not confirmed', unsubscribed: 'Left', bounced: 'Bounced', complained: 'Marked as spam', archived: 'Archived' }
 const SOURCE: Record<string, string> = { site: 'on the site', confirmed: 'on the site, confirmed by email', import: 'from an imported list', dashboard: 'added by hand here' }
+
+/** Who the server has under this address, asked after a press that failed. Undefined when it can't say. */
+const look = (email: string) => ask<Data>(`/api/subscribers?limit=500&q=${encodeURIComponent(email)}`).then(d => d.subscribers.find(s => normalizeEmail(s.email) === normalizeEmail(email)) ?? null, () => undefined)
 
 export default function Readers() {
   const [data, setData] = useState<Data | null>(null), [error, setError] = useState('')
@@ -34,11 +38,15 @@ export default function Readers() {
     catch (err) { say(why(err), true) } finally { setMore(false) }
   }
   async function remove(s: Subscriber) {
-    try { await ask(`/api/subscribers/${s.id}`, undefined, 'DELETE'); say(`${s.email} is erased`); load() } catch (err) { say(why(err), true) }
+    const done = () => say(`${s.email} is erased`)
+    try { await ask(`/api/subscribers/${s.id}`, undefined, 'DELETE'); done() } catch (err) { if (unsure(err) && await look(s.email) === null) done(); else say(why(err), true) }
+    load()
   }
 
   async function unsubscribe(s: Subscriber) {
-    try { await ask(`/api/subscribers/${s.id}`, { status: 'unsubscribed' }, 'PATCH'); say(`${s.email} won’t get any more issues`); load() } catch (err) { say(why(err), true) }
+    const done = () => say(`${s.email} won’t get any more issues`)
+    try { await ask(`/api/subscribers/${s.id}`, { status: 'unsubscribed' }, 'PATCH'); done() } catch (err) { if (unsure(err) && (await look(s.email))?.status === 'unsubscribed') done(); else say(why(err), true) }
+    load()
   }
 
   const by = data?.byStatus ?? {}, active = by.active ?? 0
@@ -64,7 +72,7 @@ export default function Readers() {
                       <p>Joined {stamp(s.createdAt)}{s.consentSource ? `, ${SOURCE[s.consentSource] ?? s.consentSource}` : ''}.{s.confirmedAt ? ` Confirmed ${stamp(s.confirmedAt)}.` : ''}</p>
                       {s.status === 'active' || s.status === 'pending' ? <p>If they asked you to stop, unsubscribe them. The record stays, and it’s what keeps them off if they turn up in an import.</p>
                         : <p>They don’t get anything. This record is what keeps them off the list.</p>}
-                      <p>Erasing removes the record too. Do it only when they ask you to delete their details.</p>
+                      <p>Erasing removes the record too. What’s left is a code that can’t be turned back into an address, and it keeps them out of an import. Do it only when they ask you to delete their details.</p>
                       <div className="row">
                         {(s.status === 'active' || s.status === 'pending') && <Hold holding="Keep holding to unsubscribe" onConfirm={() => unsubscribe(s)}>Hold to unsubscribe</Hold>}
                         <Hold className="btn--line" holding="Keep holding to erase" onConfirm={() => remove(s)}>Hold to erase</Hold>
@@ -89,10 +97,9 @@ function Add({ onDone }: { onDone: () => void }) {
   async function add(e: React.FormEvent) {
     e.preventDefault()
     setState('busy'); setWrong('')
-    try {
-      await ask('/api/subscribers', { email, name, language: zh ? 'zh' : 'en', frequency })
-      setEmail(''); setName(''); setState('done'); setTimeout(() => setState('idle'), 2200); onDone()
-    } catch (err) { setState('idle'); setWrong(why(err)) }
+    const done = () => { setEmail(''); setName(''); setState('done'); setTimeout(() => setState('idle'), 2200); onDone() }
+    try { await ask('/api/subscribers', { email, name, language: zh ? 'zh' : 'en', frequency }); done() }
+    catch (err) { if (unsure(err) && (await look(email))?.status === 'active') done(); else { setState('idle'); setWrong(why(err)) } }
   }
   return (
     <details className="add">
@@ -108,7 +115,8 @@ function Add({ onDone }: { onDone: () => void }) {
 }
 
 const people = (n: number) => `${n.toLocaleString('en-CA')} ${n === 1 ? 'person' : 'people'}`
-interface Picked extends Sheet { name: string; mail: number; off: number; here: number; invalid: number }
+type Would = { mail: number; off: number; here: number; invalid: number; erased?: number }
+interface Picked extends Sheet, Would { name: string }
 
 /** What a file would do, before it does anything. */
 function Check({ file: f, busy, onYes, onNo }: { file: Picked; busy: boolean; onYes: () => void; onNo: () => void }) {
@@ -119,6 +127,7 @@ function Check({ file: f, busy, onYes, onNo }: { file: Picked; busy: boolean; on
       <h3 id="check-h">{f.broken ? 'This file can’t be read to the end' : `${f.mail.toLocaleString('en-CA')} will get mail, ${f.off.toLocaleString('en-CA')} won’t`}</h3>
       <p>{f.broken ? `Nothing was saved. Fix ${f.name} and pick it again.` : `From ${f.name}. Nothing is saved yet.`}{add > 0 && f.off > 0 && ' The ones who won’t get mail left, bounced or never confirmed, going by the file. They’re saved that way, which keeps them off.'}</p>
       {!f.broken && f.here > 0 && <p>{people(f.here)} {f.here === 1 ? 'is' : 'are'} here already and {f.here === 1 ? 'stays' : 'stay'} as they are.</p>}
+      {!f.broken && !!f.erased && <p>{people(f.erased)} in it {f.erased === 1 ? 'was' : 'were'} erased here, so {f.erased === 1 ? 'that row is' : 'those rows are'} left out.</p>}
       {!f.broken && f.invalid > 0 && <p>{f.invalid.toLocaleString('en-CA')} {f.invalid === 1 ? 'row is a repeat or has' : 'rows are repeats or have'} an address that doesn’t work.</p>}
       {!f.broken && f.unused.length > 0 && <p>Columns not used: {f.unused.join(', ')}. If one of them says who left, name it “unsubscribed” in the file and pick it again.</p>}
       {f.problems.length > 0 && <ul role="alert">{f.problems.slice(0, 5).map(p => <li key={p}>{p}</li>)}{f.problems.length > 5 && <li>And {f.problems.length - 5} more like these.</li>}</ul>}
@@ -133,6 +142,7 @@ function Check({ file: f, busy, onYes, onNo }: { file: Picked; busy: boolean; on
 /** Things done to the whole list. Kept at the bottom, away from everyday taps. */
 function List({ active, onDone }: { active: number; onDone: () => void }) {
   const [busy, setBusy] = useState(''), [picked, setPicked] = useState<Picked | null>(null)
+  const check = (rows: Sheet['rows']) => ask<Would>('/api/subscribers/import', { rows, check: true })
   async function pick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
@@ -140,17 +150,24 @@ function List({ active, onDone }: { active: number; onDone: () => void }) {
     try {
       const sheet = await openSheet(new Uint8Array(await file.arrayBuffer()))
       if (!sheet.rows.length) throw new Error('No email column in that file. The first row has to name the columns, and one has to be "email".')
-      setPicked({ ...sheet, name: file.name, ...await ask<Pick<Picked, 'mail' | 'off' | 'here' | 'invalid'>>('/api/subscribers/import', { rows: sheet.rows, check: true }) })
+      setPicked({ ...sheet, name: file.name, ...await check(sheet.rows) })
     } catch (err) { say(why(err), true) } finally { setBusy(''); e.target.value = '' }
   }
   async function bring() {
     setBusy('import')
     try { const r = await ask<{ inserted: number }>('/api/subscribers/import', { rows: picked!.rows }); setPicked(null); say(`Added ${people(r.inserted)}`); onDone() }
-    catch (err) { say(why(err), true) } finally { setBusy('') }
+    catch (err) {
+      // Part of it may be in. Count again, so the question on screen is about what is left.
+      const left = unsure(err) ? await check(picked!.rows).catch(() => null) : null
+      if (left && !left.mail && !left.off) { setPicked(null); say(LOST) } else { if (left) setPicked({ ...picked!, erased: undefined, ...left }); say(why(err), true) }
+      onDone()
+    } finally { setBusy('') }
   }
   async function archive() {
     setBusy('archive')
-    try { const r = await ask<{ archived: number }>('/api/subscribers/archive-all', {}); say(`${readers(r.archived)} archived`); onDone() } catch (err) { say(why(err), true) } finally { setBusy('') }
+    try { const r = await ask<{ archived: number }>('/api/subscribers/archive-all', {}); say(`${readers(r.archived)} archived`) }
+    catch (err) { if (unsure(err) && await ask<Data>('/api/subscribers?limit=1').then(d => !d.byStatus.active, () => false)) say(LOST); else say(why(err), true) }
+    onDone(); setBusy('')
   }
   return (
     <section className="whole">
@@ -160,7 +177,7 @@ function List({ active, onDone }: { active: number; onDone: () => void }) {
         <label className="btn" aria-disabled={busy !== '' || undefined}>{busy === 'read' ? 'Reading it' : 'Import a spreadsheet'}<input className="sr" type="file" accept=".csv,text/csv" disabled={busy !== ''} onChange={pick} /></label>
       </div>
       {picked && <Check file={picked} busy={busy === 'import'} onYes={bring} onNo={() => setPicked(null)} />}
-      <p>An import never changes anyone already here, so it can’t put back someone who left.</p>
+      <p>An import never changes anyone already here and leaves out anyone you erased, so it can’t put back someone who left.</p>
       {active > 0 && (
         <details>
           <summary>Stop sending to everyone</summary>

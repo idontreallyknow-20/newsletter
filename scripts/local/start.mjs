@@ -22,6 +22,9 @@ const env = {
   FROM_EMAIL: 'brief@example.com', OWNER_EMAIL: 'owner@example.com',
   CRON_SECRET: 'local-cron', EMAIL_TOKEN_SECRET: 'local-token-secret-0123456789abcdef', DASHBOARD_PASSWORD: 'local',
   NEXT_PUBLIC_BASE_URL: `http://localhost:${port}`,
+  // Set in your shell or in .env.local, these would call out.
+  ANTHROPIC_API_KEY: '', NEXT_TELEMETRY_DISABLED: '1',
+  NODE_OPTIONS: '--require ./scripts/local/stay.cjs',
 }
 const next = (...args) => spawn('node_modules/.bin/next', args, { env, stdio: 'inherit' })
 const done = child => new Promise(r => child.on('exit', r))
