@@ -26,7 +26,7 @@ export default async function ConfirmPage(props: { searchParams: Promise<{ t?: s
           {q.done ? (
             <>
               <h1>{back ? (zh ? '欢迎回来。' : 'You’re back on the list.') : zh ? '订阅成功。' : 'You’re on the list.'}</h1>
-              <p className="copy">{back ? (zh ? '下一期照常发出，多伦多时间早上7点。' : 'The next issue goes out as usual, at 7:00 AM Toronto time.') : zh ? '欢迎邮件已经在路上了。' : 'A welcome email is on its way.'}</p>
+              <p className="copy">{back ? (zh ? '下一期照常发出，多伦多时间早上7点到8点之间。' : 'The next issue goes out as usual, between 7:00 and 8:00 AM Toronto time.') : zh ? '欢迎邮件已经在路上了。' : 'A welcome email is on its way.'}</p>
               <p className="copy"><a href={zh ? '/zh' : '/'}>{zh ? '先看看最近几期' : 'Read a past issue'}</a></p>
             </>
           ) : grant ? (

@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 import type { DailyIssue } from '@/lib/archive'
-import { COPY, at, dateText, isoDate, type Lang } from '@/lib/copy'
+import { COPY, at, dateText, isoDate, torontoDate, type Lang } from '@/lib/copy'
 import type { Cover } from '@/lib/covers'
 import { frontPage } from '@/lib/frontpage'
 import { ARTICLES } from '@/lib/articles'
@@ -34,6 +34,8 @@ export default function FrontPage({ lang, issues, cover }: { lang: Lang; issues:
     )
   }
   const { lead, words, takeaway } = page
+  // "Watch for this tomorrow" is only worth printing while tomorrow is still ahead.
+  const fresh = (Date.parse(torontoDate()) - Date.parse(lead.date)) / 864e5 <= 2
   const href = at(lang, `/issues/${lead.slug}`), first = lead.sections[0]
 
   return (
@@ -47,7 +49,7 @@ export default function FrontPage({ lang, issues, cover }: { lang: Lang; issues:
         <a className="btn btn--sun" href={href}>{t.read}<span className="lead-min">{COPY[lang].issue.minutes(minutes(lead.body))}</span></a>
       </div>
       <div className="lead-side">
-        {takeaway.length > 0 && <section className="p-watch" aria-labelledby="watch-h"><h3 id="watch-h">{t.watch}</h3><p>{takeaway.slice(0, 3).map((s, i) => <span key={i}>{i > 0 && lang !== 'zh' ? ' ' : ''}{s}</span>)}</p></section>}
+        {fresh && takeaway.length > 0 && <section className="p-watch" aria-labelledby="watch-h"><h3 id="watch-h">{t.watch}</h3><p>{takeaway.slice(0, 3).map((s, i) => <span key={i}>{i > 0 && lang !== 'zh' ? ' ' : ''}{s}</span>)}</p></section>}
         {words.length > 0 && (
           <section className="p-words" aria-labelledby="words-h">
             <h3 id="words-h">{t.words}</h3>

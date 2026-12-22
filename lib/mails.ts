@@ -63,7 +63,7 @@ export function welcomeEmail(s: Settings, reader: MailReader): OutgoingEmail {
   const card = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px;"><tr><td class="rule-ink" style="border-top:3px solid #15181E;border-bottom:1px solid #15181E;padding:16px 0 18px;"><a class="t-ink" href="${escapeHtml(baseUrl + pick.path)}" style="font-family:Georgia,${zh ? "'Songti SC','Noto Serif CJK SC',SimSun," : ''}'Times New Roman',serif;font-size:${zh ? 22 : 25}px;line-height:${zh ? 1.45 : 1.2};font-weight:bold;color:#15181E;text-decoration:underline;">${escapeHtml(pick.title)}</a><br><span class="t-muted" style="display:inline-block;padding-top:8px;font-size:17px;line-height:${zh ? 1.8 : 1.5};color:#555B64;">${escapeHtml(pick.line)}</span></td></tr></table>`
 
   if (zh) {
-    const when = weekly ? `你会每周收到一期，多伦多时间${day}早上7点发出。` : '有新一期的那天，多伦多时间早上7点发出。'
+    const when = weekly ? `你会每周收到一期，多伦多时间${day}早上7点到8点之间发出。` : '有新一期的那天，多伦多时间早上7点到8点之间发出。'
     const what = `${name}是Joseph Leung的经济与AI晨报：每期讲清楚一条消息，难懂的词当场解释。`
     const ask = '有个问题想问你：钱或者AI方面，有什么事你一直想弄明白？直接回复就行，Joseph会收到。'
     const set = `你现在的设置：${weekly ? '每周一期' : '每天'}，中文版。`
@@ -73,7 +73,7 @@ export function welcomeEmail(s: Settings, reader: MailReader): OutgoingEmail {
       text: [what, when, `等第一期的时候，可以先读这篇：\n${pick.title}\n${baseUrl}${pick.path}`, replyTo ? ask : '', `${set}改设置：${links.preferences}`].filter(Boolean).join('\n\n'),
     }, { replies: true })
   }
-  const when = weekly ? `You get one issue a week, on ${day}, at 7:00 AM Toronto time.` : 'Issues go out at 7:00 AM Toronto time.'
+  const when = weekly ? `You get one issue a week, on ${day}, between 7:00 and 8:00 AM Toronto time.` : 'Issues go out between 7:00 and 8:00 AM Toronto time.'
   const what = `is Joseph Leung’s morning brief on economics and AI: one story, with the hard words explained where they come up.`
   const ask = 'One question for you: what about money or AI have you been meaning to understand? Hit reply. It goes to Joseph.'
   const set = `You get ${weekly ? 'the weekly issue' : 'every issue'}, in English.`

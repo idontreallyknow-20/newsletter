@@ -1,6 +1,7 @@
 import { ARTICLES, type Article } from '@/lib/articles'
 import { coverMap } from '@/lib/cover-map'
 import { COPY, SKY, dateText, isoDate, type Lang } from '@/lib/copy'
+import { longCaption } from '@/lib/figures'
 import Art from './art/Art'
 
 /** The one number each piece starts from, taken from its own chart. */
@@ -10,7 +11,7 @@ export function headline(a: Article): { value: string; label: string; short: str
   const show = (v: number) => a.figure.unit === '%' ? `${v}%` : a.figure.unit === 'USD' ? (v < 1 ? `${Math.round(v * 100)}¢` : `$${v}`) : a.figure.unit?.startsWith('CAD') ? thousands(v) : String(v)
   // For a chart that compares, the point is the first bar. For one that runs over time, it is the last.
   const pick = a.figure.kind === 'bars' && a.figure.unit === '%' ? first : d
-  return { value: show(pick.value), short: a.figure.title.split(',')[0], label: `${a.figure.title}${a.figure.kind === 'stat' ? '' : `, ${pick.label}`}` }
+  return { value: show(pick.value), short: longCaption(a.slug) ?? a.figure.title.split(',')[0], label: `${a.figure.title}${a.figure.kind === 'stat' ? '' : `, ${pick.label}`}` }
 }
 
 /** The newest long read in full size, the rest as a list. They exist in English only, so the Chinese page gives them one line. */

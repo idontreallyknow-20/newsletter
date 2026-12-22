@@ -6,7 +6,6 @@ export default function Footer({ lang }: { lang: Lang }) {
   return (
     <footer className="foot" lang={lang === 'zh' ? 'zh-CN' : 'en-CA'}>
       <a className="foot-mark" href={home(lang)}>Daily<span className="dot" />Brief</a>
-      <p className="foot-line">{t.line}</p>
       <nav aria-label="Footer">
         <a href={at(lang, '/issues')}>{t.archive}</a>
         <a href={at(lang, '/words')}>{t.words}</a>

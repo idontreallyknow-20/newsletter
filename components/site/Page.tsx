@@ -26,7 +26,7 @@ export function JsonLd({ data }: { data: unknown }) {
 
 export const siteViewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: [{ media: '(prefers-color-scheme: light)', color: '#e6e8e4' }, { media: '(prefers-color-scheme: dark)', color: '#0f1527' }] }
 
-const TITLE = { en: 'Daily Brief: the economy and AI, explained at 7 AM', zh: 'Daily Brief：每天早上7点，讲清楚经济和AI' }
+const TITLE = { en: 'Daily Brief: the economy and AI, explained at 7 AM', zh: 'Daily Brief：每天早上7点，把经济和AI讲清楚' }
 
 export function siteMetadata(lang: Lang): Metadata {
   const description = lang === 'zh' ? SITE_DESCRIPTION_ZH : SITE_DESCRIPTION

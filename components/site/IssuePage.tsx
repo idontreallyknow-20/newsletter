@@ -39,7 +39,7 @@ function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, ch
             <h1 className={title.length > (lang === 'zh' ? 22 : 62) ? 'is-long' : undefined}><Phrases text={title} lang={lang} /></h1>
             {figure && <p className={figure.short ? 'sr' : 'scene-label'}>{figure.label}</p>}
             <div className="issue-meta">
-              <p>{by}{twin && <> <a href={twin} lang={lang === 'zh' ? 'en' : 'zh-CN'} hrefLang={lang === 'zh' ? 'en-CA' : 'zh-CN'}>{lang === 'zh' ? 'Read it in English' : '读中文版'}</a></>}</p>
+              <div><p>{by}{twin && <> <a href={twin} lang={lang === 'zh' ? 'en' : 'zh-CN'} hrefLang={lang === 'zh' ? 'en-CA' : 'zh-CN'}>{lang === 'zh' ? 'Read it in English' : '读中文版'}</a></>}</p>{voice && <p className="voice">{i.voice}</p>}</div>
               <Actions lang={lang} slug={slug} title={title} path={at(lang, `/issues/${slug}`)} />
             </div>
           </header>
@@ -48,7 +48,6 @@ function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, ch
             <div className="prose">
               {children}
               {sources.length > 0 && <section className="sources" aria-labelledby="sources-h"><h2 id="sources-h">{SKY[lang].sources}</h2><ol>{sources.map(s => <li key={s.href}><a href={s.href} rel="noopener">{s.label}</a> <span>{s.host}</span></li>)}</ol></section>}
-              {voice && <p className="voice">{i.voice}</p>}
               <p className="fin"><span className="dot" />{i.end}</p>
             </div>
           </div>

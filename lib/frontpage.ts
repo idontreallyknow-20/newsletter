@@ -1,4 +1,5 @@
 import type { DailyIssue } from '@/lib/archive'
+import { saidOf } from '@/lib/figures'
 
 // The front page is cut from issues that really went out. Nothing here writes a
 // word: every string returned is a piece of an issue, exactly as printed.
@@ -112,8 +113,12 @@ export function issueNumber(issue: DailyIssue): NumberCut | null {
   const about = zh
     ? [...new Set((title.match(/[\u4e00-\u9fff]{2,}|[A-Za-z]{2,}/g) ?? []).filter(w => !/^(?:新计划|自己)$/.test(w)).flatMap(w => (HAN.test(w) ? Array.from({ length: w.length - 1 }, (_, i) => w.slice(i, i + 2)) : [w])))]
     : [...new Set((title.toLowerCase().match(/\bai\b|[a-z]{3,}/g) ?? []).filter(w => !/^(?:the|and|its|for|are|was|will|with|after|what|you|set|this|from|than|them|they|who|how|not|but|out|one|should|today|new|day|week|month|year|plan)$/.test(w)).map(w => (/^los/.test(w) ? 'los' : w.slice(0, 4))))]
+  const lines = [...intro, ...sections.flatMap(s => s.paragraphs)].flatMap(p => sentences(plain(p))), hand = saidOf(issue.slug, zh)
+  // A caption written by hand stands only while the issue still prints its figure.
+  const from = hand && lines.find(l => said(l).includes(hand[0]) || l.includes(hand[0]) || (mainFigure(l) !== null && said(mainFigure(l)!) === hand[0]))
+  if (hand && from) return { figure: hand[0], label: hand[1], text: from, slug: issue.slug, date: issue.date }
   let best: NumberCut | null = null, top = -Infinity, k = 0
-  for (const text of [...intro, ...sections.flatMap(s => s.paragraphs)].flatMap(p => sentences(plain(p)))) {
+  for (const text of lines) {
     const figure = mainFigure(text)
     if (!figure) continue
     const words = text.toLowerCase().match(/[a-z]+/g) ?? [], hits = about.filter(a => (zh ? text.includes(a) : words.some(w => (a === 'ai' ? w === a : w.startsWith(a))))).length

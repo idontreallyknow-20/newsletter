@@ -14,7 +14,7 @@ export default async function Run({ lang, issues, lead }: { lang: Lang; issues: 
   const t = COPY[lang].run, s = SKY[lang]
   const today = torontoDate(), hour = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', hour: 'numeric', hourCycle: 'h23' }).format(new Date()))
   const dates = issues.map(i => i.date), sends = await sendingDays(), { next, over } = due(dates, today, hour, sends)
-  const { days, missed } = calendar(dates, today, next, over, 5, sends), first = dates.at(-1) ?? today
+  const { days } = calendar(dates, today, next, over, 5, sends), first = dates.at(-1) ?? today
   if (!days.length) return null
   const by = new Map(issues.map(i => [i.date, i])), art = coverMap(issues)
   const short = (d: string) => dateText(d, lang, { month: 'short', day: 'numeric' })
@@ -22,7 +22,7 @@ export default async function Run({ lang, issues, lead }: { lang: Lang; issues: 
     <section className="run" aria-labelledby="run-h">
       <div className="run-head">
         <h2 id="run-h">{t.title}</h2>
-        <p>{t.body(issues.length, missed, dateText(first, lang, { month: 'long', day: 'numeric', ...(first.slice(0, 4) !== today.slice(0, 4) && { year: 'numeric' }) }))}</p>
+        <p>{t.body(issues.length, dateText(first, lang, { month: 'long', day: 'numeric', ...(first.slice(0, 4) !== today.slice(0, 4) && { year: 'numeric' }) }))}</p>
         <a className="btn btn--line" href={at(lang, '/issues')}>{t.all}</a>
       </div>
       <div className="week" aria-hidden="true">{days.slice(0, 7).map(d => <span key={d.date}>{dateText(d.date, lang, { weekday: 'short' })}</span>)}</div>

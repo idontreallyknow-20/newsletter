@@ -32,7 +32,7 @@ export default async function Home({ lang }: { lang: Lang }) {
   const moments: Moment[] = [
     { at: 161, text: t.clock.start }, // The cron in vercel.json stores the draft and emails the preview at 09:00 UTC.
     { at: localMinutes(day, 540), text: t.clock.preview }, { at: 420, text: t.clock.out }, { at: sunrise, text: t.clock.sunrise },
-    ...(sunrise > 430 ? [{ at: 425, text: SKY[lang].landed }] : []),
+    ...(sunrise > 430 ? [{ at: 425, text: SKY[lang].landed(`${Math.floor(sunrise / 60)}:${String(Math.round(sunrise) % 60).padStart(2, '0')}`) }] : []),
   ].sort((a, b) => a.at - b.at)
 
   return (
@@ -50,7 +50,7 @@ export default async function Home({ lang }: { lang: Lang }) {
             <Mark lang={lang} className="mark-day" />
             <div className="sun-words">
               <div className="sun-title" data-flip="night">
-                {lang === 'zh' ? <h1><span className="sr">Daily Brief：每天早上7点，</span>讲清楚经济和AI</h1> : <h1><span className="sr">Daily Brief. </span>{t.title}</h1>}
+                {lang === 'zh' ? <h1><span className="sr">Daily Brief：每天早上7点，</span>把经济和AI讲清楚</h1> : <h1><span className="sr">Daily Brief. </span>{t.title}</h1>}
                 <p><span>{t.deck}</span></p>
               </div>
               <div className="sun-form"><SubscribeForm lang={lang} id="join-top" latest={first} /></div>
@@ -77,7 +77,6 @@ export default async function Home({ lang }: { lang: Lang }) {
           </picture>
           <div className="close-in">
             <h2 id="close-h">{t.close.title}</h2>
-            <p>{t.close.body}</p>
             <SubscribeForm lang={lang} id="join-end" latest={first} />
           </div>
         </section>

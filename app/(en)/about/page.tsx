@@ -44,7 +44,7 @@ export default function AboutPage() {
           <ol>
             <li><b>Night</b><div><h3>It gets written</h3><p>When I write it, it carries my name. When I don’t, AI drafts it at 2:41 AM from what was reported in the last two days, to a set of rules I keep. Either way the main sources are named, and the line under the headline says who wrote it. Every daily issue up to December 17, 2026 was drafted with AI.</p></div></li>
             <li><b>4:00</b><div><h3>The finished issue reaches me</h3><p>I get the whole issue by email (at 5:00 in summer) with a link to stop it. If I stop it, nothing goes out that day, and the calendar shows a gap.</p></div></li>
-            <li><b>7:00</b><div><h3>It goes out</h3><p>English and Chinese together, to your inbox and to this site. The long reads are separate: {ARTICLES.length} pieces from May and June 2026, one question each.</p></div></li>
+            <li><b>7:00</b><div><h3>It goes out</h3><p>Before 8:00, English and Chinese together, to your inbox and to this site. The long reads are separate: {ARTICLES.length} pieces from May and June 2026, one question each.</p></div></li>
           </ol>
           <p className="made-fix">Emails can’t be changed once they’re sent. Mistakes get corrected here.</p>
         </section>
