@@ -55,7 +55,7 @@ describe('a press right after typing a likely typo', () => {
   })
   it('the question does not come back while the address is being sent', async () => {
     render(<JoinForm lang="en" id="j" day={1} />)
-    const user = userEvent.setup(); let answer = (_: Response) => {}
+    const user = userEvent.setup(); let answer: (r: Response) => void = () => {}
     vi.stubGlobal('fetch', () => new Promise<Response>(r => { answer = r }))
     await user.type(screen.getByLabelText(/email/i), 'ada@gmial.com{Enter}'); expect(asked()).toBeTruthy()
     await user.click(screen.getByRole('button', { name: /subscribe/i })); expect(asked()).toBeNull()
