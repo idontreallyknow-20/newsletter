@@ -8,7 +8,7 @@ Everything is keyed by the **issue date**, the calendar day in `America/Toronto`
 
 | UTC | Toronto (summer / winter) | Route | What happens |
 |---|---|---|---|
-| 09:00 | 5:00 / 4:00 AM | `/api/cron/generate` | If you wrote today's issue, it uses yours and never replaces it. If nobody did and **If you don't write one** is on (Schedule page, setting `ai_drafts`), it takes the queue file from GitHub, or drafts one when `ANTHROPIC_API_KEY` is set. Either way it emails a **preview to you** with a one-tap *Skip today's send* link. |
+| 09:00 | 5:00 / 4:00 AM | `/api/cron/generate` | If you wrote today's issue, it uses yours and never replaces it. If nobody did and **If you don't write one** is on (Schedule page, setting `ai_drafts`), it takes the queue file from GitHub, or drafts one when `ANTHROPIC_API_KEY` is set. Either way it emails a **preview to you** with a one-tap *Skip today's send* link. It does nothing on a day that isn't a send day, and mails nothing for a day you stopped or an issue you already sent by hand. |
 | on commit | any time | `/api/cron/preview` | Triggered by GitHub Actions when the Routine commits `queue/<date>.en.json`: stores the draft and emails the preview immediately. It leaves an issue you wrote alone. |
 | 11:00 | 7:00 / 6:00 AM | `/api/cron/send` | Summer: sends to subscribers, unless autosend is off, today is skipped, no preview was delivered, or it already went out. Winter: too early, does nothing. |
 | 12:00 | 8:00 / 7:00 AM | `/api/cron/send` | Winter: the send. Summer: only reaches readers the first run missed. |
@@ -21,11 +21,12 @@ Safety rails:
 - A unique index on `sent_emails.issue_date` means one issue a day. `deliveries` has one row per reader per issue, also unique, so nobody gets an issue twice.
 - Every request to Resend carries an idempotency key that is saved first. If the server dies or the answer is lost, the next run repeats the same request and Resend does not mail anyone again.
 - A failed reader stays marked as missed. The later runs, or `POST /api/send/retry` with `{"issueDate":"YYYY-MM-DD"}` or `{"id":n}`, reach only those readers, and only if they are still on the list. `GET /api/deliveries?issueDate=` lists them.
+- When Resend refuses a whole batch (a from address it doesn't know, for example), those readers stay in line. The next run, **Send now** and the retry button all reach them once the cause is fixed. One refused address is only tried again when you press a button.
 - A batch that never got an answer keeps its key until Resend takes it or the key expires. A later "too many requests" or "out of quota" says nothing about whether the first try arrived.
-- Nobody gets the same text twice in a week. Spaces and line ends don't make it a new text. Issues sent before deliveries were recorded count too: everyone who was on the list then is left out, however long ago it was.
+- Nobody gets the same text twice in a week. A batch nobody answered counts as a copy they may have. It is checked when the list is made and again before each retry. An issue that reached nobody blocks nothing. Spaces and line ends don't make it a new text. Issues sent before deliveries were recorded count too: everyone who was on the list then is left out, however long ago it was.
 - After about a day Resend forgets the keys. A batch that never got an answer is then reported as "unknown" and not repeated, because those readers may already have it.
 - A preview Resend refuses does not count as delivered, so it does not arm the send.
-- The send refuses to run if the preview never reached you. If you replace the story, the old preview no longer counts. Saving after the preview job has run mails you a new one.
+- The send refuses to run if the preview never reached you. That only counts as a hold once the preview job of that day is over (10:00 UTC): something written the night before is ready, not held. If you replace the story, the old preview no longer counts. Saving after the preview job has run mails you a new one, and so does queueing a draft or putting a stopped day back on. If you save while a preview is on its way, that preview doesn't count for your new text.
 - An issue an older version of the site left half sent has no list of who got it. Nobody is mailed again, and you hear about it once.
 - Autosend has a kill switch on the Settings and Schedule pages.
 - Every run is written to `send_log` and shown on the dashboard. Failures email you.
@@ -41,19 +42,23 @@ Every issue and every Chinese edition remembers who wrote it, in `written_by` (`
 | You, both editions | By Joseph Leung |
 | You, Chinese translated by AI | By Joseph Leung, translated with AI |
 | AI | Drafted overnight with AI. Emailed to Joseph Leung before it went out. |
+| AI, Chinese written by you | The Chinese email names both: AI drafted the English, Joseph Leung wrote the Chinese. |
 
 Your own draft always wins. Nothing automatic writes over a draft you saved or edited, or one with no known author. That check is inside the database update, so a save that lands while an import is running still wins.
 
-A Chinese edition goes out only with the story it was made for. The AI's Chinese is set aside when the English becomes another story, and comes back if you restore it (`drafts.made_for` holds the English it goes with). Chinese you wrote yourself always goes out.
+A Chinese edition goes out only with the story it was made for. The AI's Chinese is set aside when the English becomes another story, and comes back if you restore it (`drafts.made_for` holds the English it goes with). Chinese you wrote yourself always goes out. `POST /api/drafts/queue` takes Chinese only after the English for that day, and only when that English is an AI draft. Otherwise it answers 409 with `english_first` or `owner_wrote_it`.
+
+A subject with no text is not an issue. It can't replace an AI draft that has text, and if the AI draft comes later, your subject is kept as a draft with no day.
 
 Drafts and issues from before this existed have an empty `written_by`. Readers see them labelled as AI drafts. For a draft, the Write page asks who wrote it.
 
 ## Writing and sending by hand
 
 - **Write** opens on the next send day that has no issue yet, and shows the date. A draft saved with no date is never picked up by the morning job. It goes out only when you give it a day or press **Send now**, and is then marked as sent.
-- Words you haven't saved are kept on that device, one copy per day or draft, and offered when you come back, also after signing in again. The copy goes away once the same words are saved.
-- If the draft changed on another device, Save stops and asks: save yours for the next free day, look at the other one, or save over it.
-- **Send now** saves first and sends what was saved. For today it goes to the same readers as the morning run, both editions, once. If today's issue is already out, another text is refused.
+- Words you haven't saved are kept on that device, one copy per tab for each day or draft, and offered when you come back, also after signing in again. A copy goes away only once the same words are saved.
+- If the draft changed on another device, Save stops and asks: look at the other one, or save over it. Saving yours for another day is possible too, but if both are the same story, readers get it twice. Saving words that are there already is never a conflict.
+- A loose draft you give to a day that has one trades places with it, so neither text is lost.
+- **Send now** saves first and sends what was saved. For today it goes to the same readers as the morning run, both editions, once. If today's issue is already out, another text is refused. It also ends a stop on that day, so the later runs can finish what it started.
 - Saving your own issue for a day you had stopped puts the day back on, and says so.
 
 ## Drafting the issue with a Claude Routine (no API key)
@@ -88,7 +93,18 @@ There is also `POST /api/drafts/queue` (bearer `CRON_SECRET`, same JSON plus `"l
 
 ## First run after deploying
 
-1. Log in to the dashboard and open `/api/setup` once. It creates any missing tables, columns, and the unique index, and seeds default settings. Safe to repeat. The server runs the same migration when it starts (`instrumentation.ts`) and before each cron job. It only adds tables, columns and indexes. The build reads the archive before that migration has run, and falls back to the old columns, so the first deploy is not empty. If an old database holds two drafts for one day, the one-draft-a-day index is left out with a warning in the log. Your own draft is then the one used, or the newest.
+1. Log in to the dashboard and open `/api/setup` once. It creates any missing tables, columns, and the unique index, and seeds default settings. Safe to repeat. The server runs the same migration when it starts (`instrumentation.ts`) and before each cron job. It only adds tables, columns and indexes. The build reads the archive before that migration has run, and falls back to the old columns, so the first deploy is not empty. If an old database holds two drafts for one day, the one-draft-a-day index is left out with a warning in the log. Your own draft is then the one used, or the newest, and a stop on either one stops the day. **Check for that before the first deploy**, with the query below.
+   This only reads. Run it in the database console. No rows is the good answer. If there are any, look at both drafts, then take the day off the one you don't want with `UPDATE drafts SET issue_date = NULL WHERE id = ...`. Its text stays as a draft with no day.
+
+   ```sql
+   SELECT issue_date, language, count(*) AS drafts, array_agg(id ORDER BY updated_at) AS ids, bool_or(skipped_at IS NOT NULL) AS stopped
+   FROM drafts
+   WHERE issue_date >= to_char(now() AT TIME ZONE 'America/Toronto', 'YYYY-MM-DD')
+   GROUP BY issue_date, language
+   HAVING count(*) > 1
+   ORDER BY issue_date;
+   ```
+
 2. Set your email and the from address on **Settings**.
 3. On **Schedule**, pick every day, weekdays, or weekly, choose the weekly edition day, and turn on automatic sending. Daily readers get every issue; weekly readers get the one sent on the weekly edition day. With "once a week" there is one issue, and every active reader gets it. On a weekdays schedule with a Saturday or Sunday weekly day, weekly readers get Friday's.
 4. Optional dry run from a terminal:
@@ -116,9 +132,13 @@ The first call returns `{ ok, issueDate, subject, searched, previewSentTo }` and
 - Double opt-in is the setting `double_opt_in`, off by default. The reply address is `reply_to`, the postal address is `mailing_address`. Emails invite replies only when `reply_to` is set.
 - Consent is kept on each reader: `consent_at`, `consent_source` (`site`, `confirmed`, `import`, `dashboard`), `confirmed_at`. The CSV export has them.
 
-**Importing a list.** Any column named like unsubscribed, unsub or opted out with a value in it, a date for example, means that person left, and they come in as `unsubscribed`. Nobody already here is changed by an import.
+**Importing a list.** Any column named like unsubscribed, unsub or opted out with a value in it, a date for example, means that person left, and they come in as `unsubscribed`. So does a word like that in any other column, such as "Subscription status". When columns or two rows for one address disagree, the strictest one counts: spam complaint, bounced, unsubscribed, archived, not confirmed, active. Nobody already here is changed by an import.
 
-**Rolling back.** Emails sent by this version link to `/unsubscribe` and `/confirm`, pages an older version does not have. Before rolling back past it, add a redirect from `/unsubscribe` to `/api/unsubscribe` with the query kept, or the Unsubscribe link in mail already delivered stops working. Canadian law keeps that link alive for 60 days. The older version signs links the same way and has nothing behind `/confirm`, so people halfway through confirming have to sign up again. The mail app's own unsubscribe button posts to `/api/unsubscribe` and works in both. Going forward is safe: old emails link to `GET /api/unsubscribe`, which still opens the page. The added columns can stay.
+**Erasing a reader** removes their address everywhere, also from the record of who got which issue. A mark made from the address with `EMAIL_TOKEN_SECRET` stays there, which nobody can read back. It keeps the same text from reaching them twice if they sign up again.
+
+**Rolling back.** Turn automatic sending off first (Schedule, **Send on its own**), and turn it back on only when you have looked at what is queued. An older version picks up a draft with no date at 5 AM and mails it, even one you already sent by hand. It also ignores **If you don't write one** being off, so an AI draft would go out.
+
+Emails sent by this version link to `/unsubscribe` and `/confirm`, pages an older version does not have. Before rolling back past it, add a redirect from `/unsubscribe` to `/api/unsubscribe` with the query kept, or the Unsubscribe link in mail already delivered stops working. Canadian law keeps that link alive for 60 days. The older version signs links the same way and has nothing behind `/confirm`, so people halfway through confirming have to sign up again. The mail app's own unsubscribe button posts to `/api/unsubscribe` and works in both. Going forward is safe: old emails link to `GET /api/unsubscribe`, which still opens the page. The added columns can stay.
 
 **Bounces and complaints.** In Resend, Webhooks, add `https://dailybriefhq.com/api/webhooks/resend` with the events `email.bounced`, `email.complained`, `email.suppressed`, `email.delivered` and `email.failed`. Put its signing secret in Vercel as `RESEND_WEBHOOK_SECRET`.
 
