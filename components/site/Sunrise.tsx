@@ -32,6 +32,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       el.dataset.live = ''
       const find = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!
       const stage = find('.sun-stage'), dot = find('.mark-day .dot'), ground = find('.sun-ground'), words = find('.sun-words'), clock = find('.sun-clock b'), half = find('.sun-clock i'), says = find('.sun-says')
+      const caption = says.textContent // what the still picture shows
       const flips = [...el.querySelectorAll<HTMLElement>('[data-flip]')]
       const nav = document.querySelector<HTMLElement>('.head')
       let W = 0, H = 0, R = 0, G = 0, low = 0, girth = 0, span = 1, dx = 0, dy = 0, dr = 0, tops: number[] = []
@@ -138,6 +139,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         window.removeEventListener('scroll', scroll); document.removeEventListener('visibilitychange', ask)
         stage.removeEventListener('pointermove', move); stage.removeEventListener('pointerleave', out)
         stage.style.removeProperty('--line'); delete stage.dataset.sun
+        says.textContent = caption; flips.forEach(f => { f.dataset.flip = 'night' })
         if (nav) delete nav.dataset.sky
       }
       stop = () => { canvas.removeEventListener('webglcontextlost', lost); stopAll(); delete el.dataset.live; el.dataset.still = '' }
