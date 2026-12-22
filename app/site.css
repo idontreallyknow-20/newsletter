@@ -94,13 +94,14 @@ button, input { font: inherit; color: inherit; }
 .sun-stage { --line: 100%; --say: var(--on-night); --behind: var(--night); position: relative; min-height: max(620px, 100svh); display: flex; flex-direction: column; overflow: clip; isolation: isolate; color: var(--on-night); }
 .sun-canvas, .sun-still { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* The still picture is only fetched by people who will see it. */
-.sun-still { --dawn: url('/sky/dawn-wide.webp'); background: 50% 100% / cover no-repeat; }
-.sun[data-still]:not([data-held]) .sun-still { background-image: var(--dawn); }
+/* Under it lies its own average, flat, so the ink that turns with it is on light ground however late the picture is. */
+.sun-still { --dawn: url('/sky/dawn-wide.webp'); --ground: linear-gradient(var(--night) var(--rise, 17%), #eb9a86 0); background: 50% 100% / cover no-repeat; }
+.sun[data-still]:not([data-held]) .sun-still { background-image: var(--dawn), var(--ground); }
 /* The picture is of the sunrise: ink on the light part of it, and the latest issue on its sheet. */
 .sun[data-still]:not([data-held]) .sun-stage { --line: var(--rise, 17%); --say: var(--ink); --behind: var(--paper); --sheet-say: var(--ink); --folded: linear-gradient(var(--ink) 0 0) 50% 7px / calc(100% - 24px) 3px no-repeat var(--paper); }
 @keyframes light { to { --line: var(--rise, 17%); --say: var(--ink); --behind: var(--paper); --sheet-say: var(--ink); --folded: linear-gradient(var(--ink) 0 0) 50% 7px / calc(100% - 24px) 3px no-repeat var(--paper); } }
 /* No script came to choose: show the picture after all. */
-@keyframes dawn { to { background-image: var(--dawn); } } .sun:not([data-live], [data-still]) :is(.sun-stage, .sun-still) { animation: light 1ms 4s forwards; } .sun:not([data-live], [data-still]) .sun-still { animation-name: dawn; }
+@keyframes dawn { to { background-image: var(--dawn), var(--ground); } } .sun:not([data-live], [data-still]) :is(.sun-stage, .sun-still) { animation: light 1ms 4s forwards; } .sun:not([data-live], [data-still]) .sun-still { animation-name: dawn; }
 .sun-canvas, .sun-cast { visibility: hidden; }
 .sun-cast { position: absolute; left: 0; width: 100%; pointer-events: none; }
 .sun-still, .sun-canvas, .sun-cast { z-index: -1; }
@@ -551,9 +552,10 @@ mark { background: var(--lamp); color: #101a38; }
   .scene-label { margin: 0 0 14px; font-size: 1rem; }
 }
 .issue-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 32px; padding: 12px 0; border-block: 1px solid var(--rule); font: 500 1rem/1.45 var(--small); }
-.issue-meta a { white-space: nowrap; }
-.acts { position: relative; display: flex; align-items: center; gap: 10px; }
-.acts-say { order: -1; color: var(--muted); } .acts-say:empty { position: absolute; }
+.issue-meta a { white-space: nowrap; } .issue-meta > :first-child { flex: 1 1 22rem; }
+.acts { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .acts .btn { white-space: nowrap; }
+/* A slip under the row, in the gap above the first paragraph, so it takes no room and moves nothing. */
+.acts-say { position: absolute; z-index: 2; left: 0; top: calc(100% + 7px); width: max-content; max-width: 100%; padding: 3px 9px; background: #ffcf70; color: #101a38; font-weight: 600; font-size: .9375rem; line-height: 1.3; pointer-events: none; } .acts-say:empty { padding: 0; }
 .read { display: grid; grid-template-columns: minmax(0, 21rem) minmax(0, 41rem); column-gap: clamp(32px, 9vw, 180px); padding: clamp(28px, 4vw, 72px) var(--pad) 0; }
 .read:not(:has(.rail)) { justify-content: center; } .read .prose { grid-column: 2; width: 41rem; max-width: 100%; }
 .rail { grid-column: 1; align-self: start; position: sticky; top: 92px; padding-top: 10px; border-top: 4px solid var(--sun); font: 500 1rem/1.35 var(--small); }
@@ -596,7 +598,7 @@ mark { background: var(--lamp); color: #101a38; }
 .issue-join h2 { font-size: clamp(min(2.75rem, 15vw), 6vw, 6rem); line-height: .9; }
 .issue-join > div > p { margin-top: 12px; max-width: 30em; } .issue-join > div > .join { margin-top: 22px; }
 @media (max-width: 1000px) { .read { display: block; } .rail { display: none; } .read .prose { width: auto; max-width: 41rem; margin: 0 auto; } }
-@media (max-width: 700px) { .prose { font-size: 1.1875rem; } .issue-join { grid-template-columns: minmax(0, 1fr); } .acts { width: 100%; } .acts-say { order: 0; } }
+@media (max-width: 700px) { .prose { font-size: 1.1875rem; } .issue-join { grid-template-columns: minmax(0, 1fr); } .acts { width: 100%; gap: 8px; } .acts > :is(.btn, .k-menu) { flex: 1 0 auto; } .acts .btn { width: 100%; padding-inline: 8px; } .acts > .btn { width: auto; } }
 
 /* ---- archive, words, plain pages ---- */
 .page, .lost { padding: clamp(28px, 4.6vw, 80px) var(--pad) clamp(48px, 7vw, 120px); min-height: 70svh; }
