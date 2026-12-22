@@ -1,5 +1,6 @@
 import { cache } from 'react'
-import { eq } from 'drizzle-orm'
+import { desc } from 'drizzle-orm'
+import { isReader, standing } from '@/lib/address'
 import { db } from '@/lib/db'
 import { subscribers } from '@/lib/schema'
 import { readerFromLink } from '@/lib/links'
@@ -9,8 +10,8 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 
 const find = cache(async (email: string) => {
   try {
-    const [row] = await db.select({ frequency: subscribers.frequency, language: subscribers.language, status: subscribers.status }).from(subscribers).where(eq(subscribers.email, email)).limit(1)
-    return { row, broken: false }
+    const rows = await db.select({ frequency: subscribers.frequency, language: subscribers.language, status: subscribers.status }).from(subscribers).where(isReader(email)).orderBy(desc(subscribers.id))
+    return { row: rows.length ? { ...rows[0], status: standing(rows.map(r => r.status)) } : undefined, broken: false }
   } catch { return { row: undefined, broken: true } }
 })
 

@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server'
+import { inArray } from 'drizzle-orm'
+import { plain } from '@/lib/address'
 import { db } from '@/lib/db'
 import { subscribers } from '@/lib/schema'
 import { strictest } from '@/lib/import-rows'
@@ -36,7 +38,10 @@ export async function POST(req: Request) {
     let inserted = 0
     const list = Array.from(byEmail.values())
     for (let i = 0; i < list.length; i += 1000) {
-      inserted += (await db.insert(subscribers).values(list.slice(i, i + 1000)).onConflictDoNothing().returning({ id: subscribers.id })).length
+      const part = list.slice(i, i + 1000)
+      const here = new Set((await db.select({ email: plain(subscribers.email).mapWith(String) }).from(subscribers).where(inArray(plain(subscribers.email), part.map(r => r.email)))).map(r => r.email))
+      const fresh = part.filter(r => !here.has(r.email))
+      if (fresh.length) inserted += (await db.insert(subscribers).values(fresh).onConflictDoNothing().returning({ id: subscribers.id })).length
     }
     return NextResponse.json({ inserted, skipped: rows.length - inserted, invalid: rows.length - list.length })
   } catch {

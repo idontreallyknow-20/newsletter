@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
+import { plain } from '@/lib/address'
 import { db } from '@/lib/db'
 import { deliveries, subscribers, webhookEvents } from '@/lib/schema'
 import { ensureSchema } from '@/lib/ensure-schema'
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
     const complaint = type === 'email.complained'
     if (to.length && (hardBounce || complaint)) {
       const status = complaint ? 'complained' : 'bounced'
-      await db.update(subscribers).set({ status }).where(and(inArray(subscribers.email, to), complaint ? ne(subscribers.status, 'complained') : inArray(subscribers.status, ['active', 'pending', 'archived'])))
+      await db.update(subscribers).set({ status }).where(and(inArray(plain(subscribers.email), to), complaint ? ne(subscribers.status, 'complained') : inArray(subscribers.status, ['active', 'pending', 'archived'])))
       background('webhook', () => Promise.all(to.map(email => syncToResendAudience({ email, unsubscribed: true }))))
     }
     const word = complaint ? 'complained' : type === 'email.bounced' || type === 'email.suppressed' ? 'bounced' : type === 'email.delivered' ? 'delivered' : type === 'email.failed' ? 'failed' : null

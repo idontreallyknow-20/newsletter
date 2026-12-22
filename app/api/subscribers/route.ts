@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { and, count, desc, eq, ilike, or } from 'drizzle-orm'
+import { isReader, standing } from '@/lib/address'
 import { db } from '@/lib/db'
 import { subscribers } from '@/lib/schema'
 import { isValidEmail, normalizeEmail } from '@/lib/validate-email'
@@ -43,14 +44,16 @@ export async function POST(req: Request) {
     const body = await req.json().catch(() => null)
     const email = normalizeEmail(body?.email)
     if (!isValidEmail(email)) return NextResponse.json({ error: 'Valid email is required' }, { status: 400 })
-    const [row] = await db.insert(subscribers).values({
+    const here = () => db.select({ status: subscribers.status }).from(subscribers).where(isReader(email))
+    let existing = await here()
+    const [row] = existing.length ? [] : await db.insert(subscribers).values({
       email, name: oneLine(body.name, 100) || undefined, status: 'active',
       language: body.language === 'zh' ? 'zh' : 'en', frequency: body.frequency === 'daily' ? 'daily' : 'weekly',
       consentAt: new Date(), consentSource: 'dashboard',
     }).onConflictDoNothing().returning()
     if (row) return NextResponse.json(row, { status: 201 })
-    const [existing] = await db.select({ status: subscribers.status }).from(subscribers).where(eq(subscribers.email, email)).limit(1)
-    return NextResponse.json({ error: HERE[existing?.status ?? ''] ?? 'That address is already here' }, { status: 409 })
+    if (!existing.length) existing = await here()
+    return NextResponse.json({ error: HERE[standing(existing.map(r => r.status))] ?? 'That address is already here' }, { status: 409 })
   } catch {
     return NextResponse.json({ error: 'Failed to add subscriber' }, { status: 500 })
   }

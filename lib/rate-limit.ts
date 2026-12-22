@@ -8,7 +8,7 @@ import { db } from '@/lib/db'
 const memory = new Map<string, { count: number; resetAt: number }>()
 
 /** Addresses and IPs never reach the table, only a keyed hash of them. */
-function hashKey(key: string): string {
+export function hashKey(key: string): string {
   const secret = process.env.EMAIL_TOKEN_SECRET || process.env.DASHBOARD_PASSWORD || 'rate-limit'
   return createHmac('sha256', secret).update(`rl:${key}`).digest('hex').slice(0, 40)
 }

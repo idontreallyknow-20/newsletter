@@ -12,6 +12,7 @@
 //  - lock_until lets only one run work on an issue at a time.
 import { createHash } from 'crypto'
 import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm'
+import { onTheList, plain, stillOn } from '@/lib/address'
 import { db } from '@/lib/db'
 import { deliveries, sentEmails, type Delivery, type SentEmail } from '@/lib/schema'
 import { buildEmailHtml, buildEmailText, emailBytes, MAX_EMAIL_BYTES, type EmailLanguage } from '@/lib/email-template'
@@ -86,7 +87,7 @@ const trimmed = (column: string) => sql`btrim(${sql.raw(column)}, E' \\n\\r\\t')
 function alreadyHas(reader: { email: SQL; language: SQL }, issue: { en: string; zh: string | null; since: Date; id?: number }): SQL {
   return sql`EXISTS (
     SELECT 1 FROM deliveries x JOIN sent_emails e ON e.id = x.sent_email_id
-    WHERE x.email IN (${reader.email}, ${erasedMark(reader.email)}) AND (x.status IN ('sent', 'sending') OR x.batch_key IS NOT NULL)
+    WHERE ${plain(sql`x.email`)} IN (${plain(reader.email)}, ${erasedMark(plain(reader.email))}) AND (x.status IN ('sent', 'sending') OR x.batch_key IS NOT NULL)
       AND e.id <> ${issue.id ?? 0} AND e.sent_at > ${issue.since.toISOString()}::timestamp
       AND (${trimmed('e.body_markdown')} = ${issue.en} OR (${reader.language} = 'zh' AND ${issue.zh}::text IN (${trimmed('e.body_markdown')}, ${trimmed('e.body_markdown_zh')}))))`
 }
@@ -116,12 +117,12 @@ export async function createIssue(issue: NewIssue): Promise<{ id: number; reader
       RETURNING id
     ), readers AS (
       INSERT INTO deliveries (sent_email_id, issue_date, subscriber_id, email, language, created_at, updated_at)
-      SELECT issue.id, ${issue.issueDate ?? null}, s.id, s.email, s.language, ${now}::timestamp, ${now}::timestamp
+      SELECT issue.id, ${issue.issueDate ?? null}, s.id, btrim(s.email), s.language, ${now}::timestamp, ${now}::timestamp
       FROM issue CROSS JOIN subscribers s
-      WHERE s.status = 'active' AND s.frequency IN (${list(issue.frequencies)}) AND s.language IN (${list(issue.languages)})
+      WHERE ${onTheList('s')} AND s.frequency IN (${list(issue.frequencies)}) AND s.language IN (${list(issue.languages)})
         AND NOT ${alreadyHas({ email: sql`s.email`, language: sql`s.language` }, { en: en.bodyMarkdown, zh: zh?.bodyMarkdown.trim() ?? null, since: new Date(Date.now() - WEEK_MS) })}
         AND NOT EXISTS (
-          SELECT 1 FROM sent_emails o WHERE o.status <> 'failed' AND NOT (o.status = 'sent' AND COALESCE(o.recipient_count, 1) = 0) AND o.sent_at >= s.created_at AND ${trimmed('o.body_markdown')} = ${en.bodyMarkdown}
+          SELECT 1 FROM sent_emails o WHERE o.status <> 'failed' AND NOT (o.status = 'sent' AND COALESCE(o.recipient_count, 1) = 0) AND o.sent_at >= (SELECT min(j.created_at) FROM subscribers j WHERE ${plain(sql`j.email`)} = ${plain(sql`s.email`)}) AND ${trimmed('o.body_markdown')} = ${en.bodyMarkdown}
             AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.sent_email_id = o.id))
       ORDER BY s.id
       ON CONFLICT DO NOTHING
@@ -199,7 +200,6 @@ export function issueComposer(s: Settings, issue: Pick<SentEmail, 'subject' | 'p
 
 const torontoDate = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
 
-const stillActive = sql`EXISTS (SELECT 1 FROM subscribers s WHERE s.email = ${deliveries.email} AND s.status = 'active')`
 const set = (ids: number[], values: Partial<typeof deliveries.$inferInsert>) =>
   ids.length ? db.update(deliveries).set({ ...values, updatedAt: new Date() }).where(inArray(deliveries.id, ids)) : Promise.resolve()
 
@@ -249,7 +249,7 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
 
       // Anyone who left since the list was made, even a second ago, is out.
       const ids = job.rows.map(r => r.id)
-      const active = new Set((await db.select({ id: deliveries.id }).from(deliveries).where(and(inArray(deliveries.id, ids), stillActive))).map(r => r.id))
+      const active = new Set((await db.select({ id: deliveries.id }).from(deliveries).where(and(inArray(deliveries.id, ids), stillOn(deliveries.email)))).map(r => r.id))
       // The same text may have reached them as another issue since the list was made. An unanswered batch is only ever repeated whole, with its key.
       const had = job.key ? new Set<number>() : new Set((await db.select({ id: deliveries.id }).from(deliveries).where(and(inArray(deliveries.id, ids), gotIt))).map(r => r.id))
       await set(job.rows.filter(r => active.has(r.id) && had.has(r.id)).map(r => r.id), { status: 'skipped', error: 'Already has this text' })

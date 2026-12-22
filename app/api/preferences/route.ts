@@ -1,4 +1,5 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, inArray } from 'drizzle-orm'
+import { isReader } from '@/lib/address'
 import { db } from '@/lib/db'
 import { subscribers } from '@/lib/schema'
 import { readerFromLink } from '@/lib/links'
@@ -24,7 +25,7 @@ export async function POST(req: Request) {
     if (lang === 'en' || lang === 'zh') updates.language = lang
     if (Object.keys(updates).length === 0) return seeOther(req, '/preferences', { ...link, error: 'choice' })
     // Changing settings never puts someone back on the list. That takes a button that says so.
-    await db.update(subscribers).set(updates).where(and(eq(subscribers.email, reader.email), inArray(subscribers.status, ['active', 'pending'])))
+    await db.update(subscribers).set(updates).where(and(isReader(reader.email), inArray(subscribers.status, ['active', 'pending'])))
     return seeOther(req, '/preferences', { ...link, updated: '1' })
   } catch (err) {
     console.error('[preferences]', errorMessage(err))

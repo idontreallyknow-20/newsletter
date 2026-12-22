@@ -2,6 +2,7 @@ export const maxDuration = 60
 
 import { NextResponse } from 'next/server'
 import { and, count, eq, inArray } from 'drizzle-orm'
+import { onTheList } from '@/lib/address'
 import { db } from '@/lib/db'
 import { hasText, usable, writer } from '@/lib/byline'
 import { draftFor, markUsed, saveDraft, setStopped } from '@/lib/drafts'
@@ -28,7 +29,7 @@ export async function GET(req: Request) {
   try {
     const today = q.get('date') === 'today'
     const [{ readers }] = await db.select({ readers: count() }).from(subscribers).where(and(
-      eq(subscribers.status, 'active'),
+      onTheList('subscribers'),
       inArray(subscribers.language, pick(q.get('languages')?.split(','), ['en', 'zh'] as const)),
       inArray(subscribers.frequency, today ? recipientFrequenciesFor(await loadSettings(), getIssueDate()) : audience(q.get('frequencies')?.split(','))),
     ))

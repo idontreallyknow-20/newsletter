@@ -3,8 +3,11 @@
 // nobody can read it back, and the same text is still never mailed twice to
 // someone who signs up again.
 import { createHmac } from 'crypto'
-import { sql, type SQL } from 'drizzle-orm'
+import { eq, sql, type SQL } from 'drizzle-orm'
+import { plain } from '@/lib/address'
 import { db } from '@/lib/db'
+import { hashKey } from '@/lib/rate-limit'
+import { subscribers } from '@/lib/schema'
 import { signingSecret } from '@/lib/secret'
 
 const START = 'erased:'
@@ -16,17 +19,25 @@ export function erasedMark(email: SQL): SQL {
   return sql`${START}::text || encode(sha256(convert_to(${pepper}::text || ${email}, 'UTF8')), 'hex')`
 }
 
-/** One statement, so there is never half an erasure. Rows nobody has mailed yet are closed, not left waiting. */
+/**
+ * Every spelling of the address, in one statement, so there is never half an erasure. An old issue may have gone to two
+ * of them, and only one row per issue can carry the plain mark: the one that says they have it. Rows nobody has mailed
+ * yet are closed, not left waiting.
+ */
 export async function eraseReader(id: number): Promise<boolean> {
+  const [reader] = await db.select({ email: plain(subscribers.email).mapWith(String) }).from(subscribers).where(eq(subscribers.id, id)).limit(1)
+  if (!reader) return false
   const { rows } = await db.execute(sql`
-    WITH gone AS (DELETE FROM subscribers WHERE id = ${id} RETURNING id, email),
+    WITH gone AS (DELETE FROM subscribers WHERE ${plain(sql`email`)} = ${reader.email} RETURNING id),
     marked AS (
-      UPDATE deliveries d SET email = ${erasedMark(sql`gone.email`)}, subscriber_id = NULL,
+      UPDATE deliveries d SET email = ${erasedMark(sql`${reader.email}::text`)} || CASE WHEN n.nth > 1 THEN ':' || n.nth ELSE '' END, subscriber_id = NULL,
         status = CASE WHEN d.batch_key IS NULL AND d.status IN ('queued', 'failed') THEN 'skipped' ELSE d.status END,
         error = CASE WHEN d.error IS NULL THEN NULL ELSE 'Erased' END
-      FROM gone WHERE d.email = gone.email
+      FROM (SELECT id, row_number() OVER (PARTITION BY sent_email_id ORDER BY (status IN ('sent', 'sending') OR batch_key IS NOT NULL) DESC, id) AS nth
+        FROM deliveries WHERE ${plain(sql`email`)} = ${reader.email}) n
+      WHERE d.id = n.id
     ),
-    asked AS (DELETE FROM rate_limits USING gone WHERE rate_limits.key = 'mail:' || gone.email)
+    asked AS (DELETE FROM rate_limits WHERE key = ${hashKey(`mail:${reader.email}`)})
     SELECT id FROM gone`)
   return rows.length > 0
 }

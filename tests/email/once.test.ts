@@ -95,9 +95,10 @@ describe('the same text, when nobody knows who has the first one', () => {
   it('erased, then signed up again: no address is left behind, and the same text does not come twice', async () => {
     await w.addReader('ada@example.com'); await w.readyIssue(DAY, { zh: false, body: OWN }); await morning(DAY); expect(mails()).toHaveLength(1)
     const { DELETE } = await import('@/app/api/subscribers/[id]/route'), [{ id }] = await w.sql<{ id: number }>(`SELECT id FROM subscribers`)
-    await w.sql(`INSERT INTO rate_limits (key, count, reset_at) VALUES ('mail:ada@example.com', 1, now())`)
+    const { rateLimit } = await import('@/lib/rate-limit'); await rateLimit('mail:ada@example.com', 3, 1000); await rateLimit('mail:b@example.com', 3, 1000)
     expect((await DELETE(w.get('/x'), { params: Promise.resolve({ id: String(id) }) })).status).toBe(200)
     for (const t of ['subscribers', 'deliveries', 'rate_limits', 'send_log']) expect(JSON.stringify(await w.sql(`SELECT * FROM ${t}`))).not.toContain('ada@example.com')
+    expect(await w.sql(`SELECT 1 FROM rate_limits`)).toHaveLength(1) // the keys are hashed, so look for the count: only the other reader’s is left
     await w.addReader('ada@example.com'); w.at(`${DAY}T15:00:00Z`)
     await post('drafts', { ...mine, issueDate: NEXT }); await morning(NEXT); expect(mails()).toHaveLength(1)
   })

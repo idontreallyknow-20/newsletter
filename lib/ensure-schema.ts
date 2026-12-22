@@ -63,6 +63,8 @@ export const SCHEMA_STATEMENTS = [
   sql`ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS consent_at timestamp`,
   sql`ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS consent_source text`,
   sql`ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS confirmed_at timestamp`,
+  // For lib/address.ts. Not unique: an old database may hold one address in two spellings.
+  sql`CREATE INDEX IF NOT EXISTS subscribers_plain_email_idx ON subscribers (lower(btrim(email)))`,
   sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS subject_zh text`,
   sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS preview_text_zh text`,
   sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS body_markdown_zh text`,
@@ -95,6 +97,7 @@ export const SCHEMA_STATEMENTS = [
   )`,
   sql`CREATE UNIQUE INDEX IF NOT EXISTS deliveries_issue_email_uq ON deliveries (sent_email_id, email)`,
   sql`CREATE INDEX IF NOT EXISTS deliveries_provider_idx ON deliveries (provider_id)`,
+  sql`CREATE INDEX IF NOT EXISTS deliveries_plain_email_idx ON deliveries (lower(btrim(email)))`,
   sql`CREATE TABLE IF NOT EXISTS rate_limits (
     key text PRIMARY KEY,
     count integer NOT NULL,
@@ -115,7 +118,7 @@ export const SCHEMA_STATEMENTS = [
 const ONE_DRAFT_A_DAY = sql`CREATE UNIQUE INDEX IF NOT EXISTS drafts_day_uq ON drafts (issue_date, language) WHERE issue_date >= '2026-12-22'`
 
 /** Change this whenever SCHEMA_STATEMENTS or DATA_MIGRATIONS change. */
-export const SCHEMA_VERSION = '2026-12-22c'
+export const SCHEMA_VERSION = '2026-12-22d'
 
 export const DEFAULT_SETTINGS: Array<[string, string]> = [
   ['autosend_enabled', 'false'],
