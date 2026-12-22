@@ -23,7 +23,6 @@
     "papaparse": "^5.7.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "react-hot-toast": "^2.6.1",
     "resend": "^6.28.1"
   },
   "devDependencies": {
@@ -39,8 +38,6 @@
     "eslint": "^8",
     "eslint-config-next": "^15.5.26",
     "jsdom": "^29.0.1",
-    "postcss": "^8.5.28",
-    "tailwindcss": "^3.4.1",
     "typescript": "^5",
     "vitest": "^4.1.2"
   },

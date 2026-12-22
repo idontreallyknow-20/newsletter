@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { count, eq } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, or } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { subscribers } from '@/lib/schema'
 import { isValidEmail, normalizeEmail } from '@/lib/validate-email'
@@ -7,15 +7,21 @@ import { oneLine } from '@/lib/settings'
 
 const whole = (value: string | null, fallback: number, max: number) => /^\d{1,9}$/.test(value ?? '') ? Math.min(Number(value), max) : fallback
 
+/** ?q= looks in names and addresses, ?status= narrows the list. byStatus always counts everyone. */
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url)
     const limit = Math.max(1, whole(searchParams.get('limit'), 100, 500))
     const offset = whole(searchParams.get('offset'), 0, 1e9)
+    const q = oneLine(searchParams.get('q'), 100).replace(/[\\%_]/g, '\\$&'), status = searchParams.get('status')
+    const which = and(
+      q ? or(ilike(subscribers.email, `%${q}%`), ilike(subscribers.name, `%${q}%`)) : undefined,
+      status ? eq(subscribers.status, status) : undefined,
+    )
 
     const [rows, [{ total }], statuses] = await Promise.all([
-      db.select().from(subscribers).orderBy(subscribers.createdAt, subscribers.id).limit(limit).offset(offset),
-      db.select({ total: count() }).from(subscribers),
+      db.select().from(subscribers).where(which).orderBy(desc(subscribers.createdAt), desc(subscribers.id)).limit(limit).offset(offset),
+      db.select({ total: count() }).from(subscribers).where(which),
       db.select({ status: subscribers.status, n: count() }).from(subscribers).groupBy(subscribers.status),
     ])
     return NextResponse.json({ subscribers: rows, total, limit, offset, byStatus: Object.fromEntries(statuses.map(r => [r.status, r.n])) })

@@ -1,33 +1,44 @@
 import { NextResponse } from 'next/server'
+import { and, desc, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { drafts } from '@/lib/schema'
-import { eq } from 'drizzle-orm'
 
+/** The newest drafts, without their text. Open one with /api/drafts/<id>. */
 export async function GET() {
   try {
-    const rows = await db.select().from(drafts).orderBy(drafts.updatedAt)
+    const rows = await db.select({ id: drafts.id, subject: drafts.subject, language: drafts.language, issueDate: drafts.issueDate, updatedAt: drafts.updatedAt })
+      .from(drafts).orderBy(desc(drafts.updatedAt)).limit(30)
     return NextResponse.json(rows)
   } catch {
     return NextResponse.json({ error: 'Failed to fetch drafts' }, { status: 500 })
   }
 }
 
+const string = (v: unknown) => typeof v === 'string' ? v : null
+
+/**
+ * Save a draft. With `issueDate`, it becomes that morning's issue: the preview
+ * job mails it to the owner and it goes out at 7:00 like any other. One day has
+ * one draft per language, so a second one for the same day replaces the first.
+ */
 export async function POST(req: Request) {
   try {
-    const body = await req.json()
-    const { id, subject, previewText, bodyMarkdown, language } = body
-
-    if (id) {
-      const [row] = await db
-        .update(drafts)
-        .set({ subject, previewText, bodyMarkdown, language: language || 'en', updatedAt: new Date() })
-        .where(eq(drafts.id, id))
-        .returning()
-      return NextResponse.json(row)
-    } else {
-      const [row] = await db.insert(drafts).values({ subject, previewText, bodyMarkdown, language: language || 'en' }).returning()
-      return NextResponse.json(row, { status: 201 })
+    const body = await req.json().catch(() => null)
+    if (typeof body !== 'object' || body === null) return NextResponse.json({ error: 'Body must be a JSON object' }, { status: 400 })
+    const text = { subject: string(body.subject), previewText: string(body.previewText), bodyMarkdown: string(body.bodyMarkdown) }
+    const language = body.language === 'zh' ? 'zh' : 'en'
+    let id = Number.isInteger(body.id) ? body.id as number : null
+    const issueDate = typeof body.issueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.issueDate) ? body.issueDate as string : null
+    if (id === null && issueDate) {
+      const [there] = await db.select({ id: drafts.id }).from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, language))).limit(1)
+      id = there?.id ?? null
     }
+    if (id !== null) {
+      const [row] = await db.update(drafts).set({ ...text, updatedAt: new Date() }).where(eq(drafts.id, id)).returning()
+      return row ? NextResponse.json(row) : NextResponse.json({ error: 'That draft was deleted. Save it again as a new one.' }, { status: 404 })
+    }
+    const [row] = await db.insert(drafts).values({ ...text, language, issueDate }).returning()
+    return NextResponse.json(row, { status: 201 })
   } catch {
     return NextResponse.json({ error: 'Failed to save draft' }, { status: 500 })
   }

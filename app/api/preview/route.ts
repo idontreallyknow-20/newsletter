@@ -30,6 +30,9 @@ export interface PreviewItem {
   tooLongKb: number | null
   html: string
   zhHtml: string | null
+  /** For opening the draft in Write. Null while the file is only on GitHub. */
+  draftId: number | null
+  zhDraftId: number | null
 }
 
 /** Today's and upcoming issues: drafts in the database plus files on GitHub not yet imported. */
@@ -61,7 +64,7 @@ export async function GET() {
     const items: PreviewItem[] = []
     for (const [issueDate, { en, zh }] of Array.from(byDate.entries())) {
       if (!en?.bodyMarkdown) {
-        if (en?.skippedAt) items.push({ issueDate, source: 'database', subject: '(skipped, no draft)', previewText: '', words: 0, hasZh: false, previewSentAt: null, skipped: true, sent: false, blocker: SEND_REASON_TEXT.skipped, tooLongKb: null, html: '', zhHtml: null })
+        if (en?.skippedAt) items.push({ issueDate, source: 'database', subject: '(skipped, no draft)', previewText: '', words: 0, hasZh: false, previewSentAt: null, skipped: true, sent: false, blocker: SEND_REASON_TEXT.skipped, tooLongKb: null, html: '', zhHtml: null, draftId: null, zhDraftId: null })
         continue
       }
       const decision = evaluateSend({ settings: s, issueDate, draft: en, alreadySent: sentDates.has(issueDate) })
@@ -74,6 +77,7 @@ export async function GET() {
         blocker: decision.ok ? null : SEND_REASON_TEXT[decision.reason],
         ...size(render(en.subject || newsletterName, en.bodyMarkdown, issueDate, 'en', en.previewText)),
         zhHtml: zh?.bodyMarkdown ? render(zh.subject || en.subject || newsletterName, zh.bodyMarkdown, issueDate, 'zh', zh.previewText) : null,
+        draftId: en.id, zhDraftId: zh?.id ?? null,
       })
     }
 
@@ -88,6 +92,7 @@ export async function GET() {
         blocker: 'Committed on GitHub but not imported yet. Import it to send the preview.',
         ...size(render(en.subject, en.bodyMarkdown, d, 'en', en.previewText)),
         zhHtml: zh ? render(zh.subject, zh.bodyMarkdown, d, 'zh', zh.previewText) : null,
+        draftId: null, zhDraftId: null,
       })
     }
 

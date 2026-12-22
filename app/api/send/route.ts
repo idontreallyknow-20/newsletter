@@ -1,9 +1,9 @@
 export const maxDuration = 60
 
 import { NextResponse } from 'next/server'
-import { eq } from 'drizzle-orm'
+import { and, count, eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { sentEmails } from '@/lib/schema'
+import { sentEmails, subscribers } from '@/lib/schema'
 import { getIssueDate } from '@/lib/schedule'
 import { subscriberFrequenciesFor } from '@/lib/preferences'
 import { ensureSchema } from '@/lib/ensure-schema'
@@ -18,6 +18,23 @@ const pick = <T extends string>(value: unknown, allowed: readonly T[]): T[] => {
   return chosen.length ? chosen : [...allowed]
 }
 
+const audience = (frequencies: unknown) => Array.from(new Set(pick(frequencies, ['daily', 'weekly'] as const).flatMap(f => subscriberFrequenciesFor(f))))
+
+/** How many readers a send would reach. ?languages=en&frequencies=daily,weekly */
+export async function GET(req: Request) {
+  const q = new URL(req.url).searchParams
+  try {
+    const [{ readers }] = await db.select({ readers: count() }).from(subscribers).where(and(
+      eq(subscribers.status, 'active'),
+      inArray(subscribers.language, pick(q.get('languages')?.split(','), ['en', 'zh'] as const)),
+      inArray(subscribers.frequency, audience(q.get('frequencies')?.split(','))),
+    ))
+    return NextResponse.json({ readers })
+  } catch {
+    return NextResponse.json({ error: 'Could not count the readers' }, { status: 500 })
+  }
+}
+
 /** Send from Compose. The same issue pressed twice on one day is one send. */
 export async function POST(req: Request) {
   const deadline = Date.now() + 52_000
@@ -28,7 +45,7 @@ export async function POST(req: Request) {
     if (!subject || !bodyMarkdown) return NextResponse.json({ error: 'Subject and body are required' }, { status: 400 })
     const previewText = oneLine(body.previewText, 200) || null
     const languages = pick(body.languages, ['en', 'zh'] as const)
-    const frequencies = Array.from(new Set(pick(body.frequencies, ['daily', 'weekly'] as const).flatMap(f => subscriberFrequenciesFor(f))))
+    const frequencies = audience(body.frequencies)
 
     await ensureSchema()
     const s = await loadSettings()

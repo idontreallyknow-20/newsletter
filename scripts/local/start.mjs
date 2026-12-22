@@ -25,6 +25,7 @@ const env = {
 const next = (...args) => spawn('node_modules/.bin/next', args, { env, stdio: 'inherit' })
 const done = child => new Promise(r => child.on('exit', r))
 if (rebuild) await done(next('build'))
+for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { child.kill(); process.exit(0) })
 let child = next(mode, '-p', port)
 if (!rebuild) child.on('exit', c => process.exit(c ?? 0))
 
