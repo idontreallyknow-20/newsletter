@@ -1,0 +1,194 @@
+import { describe, expect, it, vi } from 'vitest'
+import * as w from './harness'
+
+vi.mock('@/lib/db', async () => ({ db: (await import('./harness')).db }))
+vi.mock('@/components/PublicNav', () => ({ default: () => null }))
+vi.mock('@/components/SiteFooter', () => ({ default: () => null }))
+w.useEmailWorld()
+
+const links = async (email: string) => (await import('@/lib/links')).readerLinks(email, w.BASE)
+const oneClick = async (url: string, body = 'List-Unsubscribe=One-Click') => {
+  const { POST } = await import('@/app/api/unsubscribe/route')
+  const u = new URL(url)
+  const res = await POST(new Request(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body }))
+  await w.settle()
+  return { res, u }
+}
+const status = async (email: string) => (await w.reader(email)).status
+const unsubscribePage = (q: URLSearchParams | Record<string, string>) => w.page(() => import('@/app/unsubscribe/page') as never, q)
+const preferencesPage = (q: URLSearchParams | Record<string, string>) => w.page(() => import('@/app/preferences/page') as never, q)
+
+describe('one-click unsubscribe (RFC 8058)', () => {
+  it('works from the address in the List-Unsubscribe header of a real issue', async () => {
+    await w.addReader('ada+news@example.com')
+    await w.readyIssue('2026-07-15'); w.at('2026-07-15T11:05:00Z'); await w.runSend()
+    const mail = w.resend.to('ada+news@example.com')[0]
+    expect(mail.headers!['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
+    const { res } = await oneClick(/^<(https:[^>]+)>$/.exec(mail.headers!['List-Unsubscribe'])![1])
+    expect(res.status).toBe(200)
+    expect(await status('ada+news@example.com')).toBe('unsubscribed')
+  })
+  it('is never rate limited, because Gmail posts for many readers from one address', async () => {
+    await w.addReaders(60)
+    for (let i = 1; i <= 60; i++) expect((await oneClick((await links(`r${i}@example.com`)).oneClick)).res.status).toBe(200)
+  })
+  it('twice is fine, and an unknown address with a good signature is too', async () => {
+    await w.addReader('a@example.com')
+    const url = (await links('a@example.com')).oneClick
+    expect((await oneClick(url)).res.status).toBe(200); expect((await oneClick(url)).res.status).toBe(200)
+    expect((await oneClick((await links('gone@example.com')).oneClick)).res.status).toBe(200)
+  })
+  it('does not turn a complaint back into an ordinary unsubscribe', async () => {
+    await w.addReader('a@example.com', { status: 'complained' })
+    await oneClick((await links('a@example.com')).oneClick)
+    expect(await status('a@example.com')).toBe('complained')
+  })
+})
+
+describe('what can happen to a link on its way', () => {
+  const variants: [string, (u: string) => string, 'works' | 'fails'][] = [
+    ['untouched', u => u, 'works'],
+    ['+ turned into a space by a rewriter', u => u.replace('%2B', '+'), 'works'],
+    ['wrapped at 78 characters', u => u.replace(/token=(.{20})/, 'token=$1%0D%0A%20'), 'works'],
+    ['quoted-printable leftovers', u => u.replace(/token=(.{20})/, 'token=$1%3D%0D%0A'), 'works'],
+    ['a full stop or bracket stuck to the end', u => u + '%3E.', 'works'],
+    ['capitals in the address', u => u.replace('ada', 'ADA'), 'works'],
+    ['one character of the token changed', u => u.slice(0, -1) + (u.endsWith('0') ? '1' : '0'), 'fails'],
+    ['token cut short', u => u.slice(0, -10), 'fails'],
+    ['no token', u => u.replace(/&token=.*/, ''), 'fails'],
+  ]
+  it.each(variants)('%s', async (_n, change, expected) => {
+    await w.addReader('ada+news@example.com')
+    const { res } = await oneClick(change((await links('ada+news@example.com')).oneClick))
+    expect(res.status).toBe(expected === 'works' ? 200 : 403)
+    expect(await status('ada+news@example.com')).toBe(expected === 'works' ? 'unsubscribed' : 'active')
+  })
+  it('one reader’s token does nothing for another', async () => {
+    await w.addReader('a@example.com'); await w.addReader('b@example.com')
+    const a = new URL((await links('a@example.com')).oneClick)
+    a.searchParams.set('email', 'b@example.com')
+    expect((await oneClick(a.toString())).res.status).toBe(403)
+    expect(await status('b@example.com')).toBe('active')
+  })
+  it('a link signed with the dashboard password, from before EMAIL_TOKEN_SECRET, still unsubscribes', async () => {
+    await w.addReader('a@example.com')
+    const { signEmailToken } = await import('@/lib/token')
+    expect((await oneClick(`${w.BASE}/api/unsubscribe?email=a%40example.com&token=${signEmailToken('a@example.com', w.PASSWORD)}`)).res.status).toBe(200)
+  })
+  it('an old link to an international address stored unconverted still works', async () => {
+    await w.addReader('ada@bücher.de')
+    const { signEmailToken } = await import('@/lib/token')
+    expect((await oneClick(`${w.BASE}/api/unsubscribe?email=${encodeURIComponent('ada@bücher.de')}&token=${signEmailToken('ada@bücher.de', w.SECRET)}`)).res.status).toBe(200)
+    expect(await status('ada@bücher.de')).toBe('unsubscribed')
+  })
+})
+
+describe('the unsubscribe page', () => {
+  it('shows one button, works without JavaScript, and undo brings the settings back', async () => {
+    await w.addReader('a@example.com', { language: 'zh', frequency: 'daily' })
+    const url = new URL((await links('a@example.com')).unsubscribe)
+    const html = await unsubscribePage(url.searchParams)
+    expect(html).toContain('action="/api/unsubscribe"'); expect(html).toContain('lang="zh-CN"'); expect(html).toContain('要退订吗')
+    expect(html.match(/<button/g)).toHaveLength(1)
+    expect(await status('a@example.com')).toBe('active')
+
+    const { POST } = await import('@/app/api/unsubscribe/route')
+    const res = await POST(w.form('/api/unsubscribe', { email: 'a@example.com', token: url.searchParams.get('token')!, page: '1' }))
+    expect(res.status).toBe(303)
+    expect(await status('a@example.com')).toBe('unsubscribed')
+    const { path, q } = w.where(res)
+    expect(path).toBe('/unsubscribed')
+    const after = await w.page(() => import('@/app/unsubscribed/page') as never, q)
+    expect(after).toContain('你已退订'); expect(after).toContain('action="/api/confirm"')
+
+    const confirm = await import('@/app/api/confirm/route')
+    await confirm.POST(w.form('/api/confirm', { t: q.get('t')! })); await w.settle()
+    expect(await w.reader('a@example.com')).toMatchObject({ status: 'active', language: 'zh', frequency: 'daily' })
+    expect(w.resend.mails).toHaveLength(0) // a change of mind is not a new signup
+  })
+  it('the undo runs out after an hour and can not be edited', async () => {
+    w.at('2026-07-15T12:00:00Z')
+    await w.addReader('a@example.com', { status: 'unsubscribed' })
+    const { undoToken } = await import('@/lib/links')
+    const { POST } = await import('@/app/api/confirm/route')
+    const t = undoToken({ email: 'a@example.com', language: 'en', frequency: 'daily' })
+    const forged = Buffer.from(JSON.stringify(['undo', 'b@example.com', 'en', 'daily', Date.now() + 9e9])).toString('base64url') + '.' + t.split('.')[1]
+    expect(w.where(await POST(w.form('/api/confirm', { t: forged }))).q.get('error')).toBe('link')
+    w.at('2026-07-15T13:00:01Z')
+    expect(w.where(await POST(w.form('/api/confirm', { t }))).q.get('error')).toBe('link')
+    expect(await status('a@example.com')).toBe('unsubscribed')
+  })
+  it('shows nothing about an address to someone without its token', async () => {
+    await w.addReader('a@example.com', { language: 'zh' })
+    const known = await unsubscribePage({ email: 'a@example.com', token: '0'.repeat(64) }), unknown = await unsubscribePage({ email: 'x@example.com', token: '0'.repeat(64) })
+    expect(known).toBe(unknown); expect(known).not.toContain('a@example.com')
+  })
+  it('opened again after leaving, it says so', async () => {
+    await w.addReader('a@example.com', { status: 'unsubscribed' })
+    const html = await unsubscribePage(new URL((await links('a@example.com')).unsubscribe).searchParams)
+    expect(html).toContain('already off the list'); expect(html).not.toContain('<form')
+  })
+  it('with the database down it still offers the button', async () => {
+    const q = new URL((await links('a@example.com')).unsubscribe).searchParams
+    w.breakDatabase()
+    expect(await unsubscribePage(q)).toContain('action="/api/unsubscribe"')
+  })
+})
+
+describe('preferences', () => {
+  const save = async (fields: Record<string, string>) => { const { POST } = await import('@/app/api/preferences/route'); return POST(w.form('/api/preferences', fields)) }
+  const fieldsFor = async (email: string) => Object.fromEntries(new URL((await links(email)).preferences).searchParams)
+
+  it('an old one-tap link opens the form with that choice picked, and Save makes it', async () => {
+    await w.addReader('a@example.com', { frequency: 'daily' })
+    const f = await fieldsFor('a@example.com')
+    const html = await preferencesPage({ ...f, freq: 'weekly' })
+    expect(html).toMatch(/value="weekly"[^>]*checked|checked=""[^>]*value="weekly"/)
+    expect((await w.reader('a@example.com')).frequency).toBe('daily')
+    const res = await save({ ...f, freq: 'weekly', lang: 'zh' })
+    expect(w.where(res)).toMatchObject({ path: '/preferences' })
+    expect(await w.reader('a@example.com')).toMatchObject({ frequency: 'weekly', language: 'zh' })
+    expect(await preferencesPage(w.where(res).q)).toContain('已保存')
+  })
+  it('never puts someone back on the list', async () => {
+    await w.addReader('a@example.com', { status: 'unsubscribed' })
+    const f = await fieldsFor('a@example.com')
+    await save({ ...f, freq: 'daily', lang: 'zh' })
+    expect(await w.reader('a@example.com')).toMatchObject({ status: 'unsubscribed', language: 'en' })
+    expect(await preferencesPage(f)).toContain('not on the list')
+  })
+  it('refuses a wrong token and ignores values it does not know', async () => {
+    await w.addReader('a@example.com')
+    expect(w.where(await save({ email: 'a@example.com', token: 'x', freq: 'weekly' })).q.get('error')).toBe('link')
+    expect(w.where(await save({ ...await fieldsFor('a@example.com'), freq: 'hourly', lang: 'fr' })).q.get('error')).toBe('choice')
+    expect(await w.reader('a@example.com')).toMatchObject({ frequency: 'daily', language: 'en' })
+  })
+  it('works with multipart forms too', async () => {
+    await w.addReader('a@example.com')
+    const data = new FormData(); for (const [k, v] of Object.entries({ ...await fieldsFor('a@example.com'), freq: 'weekly' })) data.set(k, v)
+    const { POST } = await import('@/app/api/preferences/route')
+    await POST(new Request(`${w.BASE}/api/preferences`, { method: 'POST', body: data }))
+    expect((await w.reader('a@example.com')).frequency).toBe('weekly')
+  })
+})
+
+describe('the skip link', () => {
+  const token = async (date: string) => (await import('@/lib/secret')).signAction(`skip:${date}`)
+  it('asks first, then skips that day only', async () => {
+    await w.addReader('a@example.com'); await w.readyIssue('2026-07-15'); await w.readyIssue('2026-07-16')
+    const { GET, POST } = await import('@/app/api/skip/route')
+    const t = await token('2026-07-15')
+    const html = await (await GET(w.get(`/api/skip?date=2026-07-15&token=${t}`))).text()
+    expect(html).toContain('<form method="post"'); expect(html).toContain('Rates went up')
+    expect(await (await POST(w.form('/api/skip', { date: '2026-07-15', token: t }))).text()).toContain('Skipped')
+    w.at('2026-07-15T11:05:00Z'); expect((await w.runSend()).body.reason).toBe('skipped')
+    expect((await POST(w.form('/api/skip', { date: '2026-07-16', token: t }))).status).toBe(400)
+    w.at('2026-07-16T11:05:00Z'); await w.runSend(); expect(w.resend.to('a@example.com')).toHaveLength(1)
+  })
+  it('after the issue went out it says so instead of claiming nothing was sent', async () => {
+    await w.addReader('a@example.com'); await w.readyIssue('2026-07-15'); w.at('2026-07-15T11:05:00Z'); await w.runSend()
+    const { POST } = await import('@/app/api/skip/route')
+    const res = await POST(w.form('/api/skip', { date: '2026-07-15', token: await token('2026-07-15') }))
+    expect(res.status).toBe(409); expect(await res.text()).toContain('already went out')
+  })
+})

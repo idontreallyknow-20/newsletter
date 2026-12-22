@@ -10,6 +10,7 @@
     "db:push": "drizzle-kit push",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:email": "vitest run tests/email lib/__tests__",
     "local": "node scripts/local/start.mjs"
   },
   "dependencies": {
