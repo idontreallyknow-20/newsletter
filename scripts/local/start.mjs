@@ -1,6 +1,7 @@
 // npm run local: the whole site on this machine with a throwaway database, a
 // fake mailbox and fake readers. No accounts, no keys, nothing leaves.
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { startLocalDb } from './neon.mjs'
 import { startLocalMail } from './mail.mjs'
 import { seed } from './seed.mjs'
@@ -24,7 +25,7 @@ const env = {
 }
 const next = (...args) => spawn('node_modules/.bin/next', args, { env, stdio: 'inherit' })
 const done = child => new Promise(r => child.on('exit', r))
-if (rebuild) await done(next('build'))
+if (rebuild && !existsSync('.next/BUILD_ID')) await done(next('build'))
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { child.kill(); process.exit(0) })
 let child = next(mode, '-p', port)
 if (!rebuild) child.on('exit', c => process.exit(c ?? 0))

@@ -34,7 +34,7 @@ export default function Sent() {
   }
   // The stored HTML is only the text of the issue, so the email around it is built again.
   const mail = (language: 'en' | 'zh', subject: string, markdown: string | null) => open && markdown
-    ? buildEmailHtml({ newsletterName: 'Daily Brief', subject, issueDate: open.issueDate ?? getIssueDate(new Date(open.sentAt)), language, bodyHtml: markdownToHtml(markdown), unsubscribeUrl: '#', preferencesUrl: '#' }) : ''
+    ? buildEmailHtml({ newsletterName: 'Daily Brief', subject, issueDate: open.issueDate ?? getIssueDate(new Date(open.sentAt)), language, bodyHtml: markdownToHtml(markdown), writtenBy: open.writtenBy, writtenByZh: open.writtenByZh, unsubscribeUrl: '#', preferencesUrl: '#' }) : ''
   const enHtml = mail('en', open?.subject ?? '', open?.bodyMarkdown ?? null) || (open?.bodyHtml ?? ''), zhHtml = mail('zh', open?.subjectZh || open?.subject || '', open?.bodyMarkdownZh ?? null)
 
   return (

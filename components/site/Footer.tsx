@@ -5,7 +5,7 @@ export default function Footer({ lang }: { lang: Lang }) {
   const t = COPY[lang].foot
   return (
     <footer className="foot">
-      <a className="foot-mark" href={home(lang)} aria-label={COPY[lang].nav.home}>Daily<span className="dot" />Brief</a>
+      <a className="foot-mark" href={home(lang)}>Daily<span className="dot" />Brief</a>
       <p className="foot-line">{t.line}</p>
       <nav aria-label="Footer">
         <a href={at(lang, '/issues')}>{t.archive}</a>

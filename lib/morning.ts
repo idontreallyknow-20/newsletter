@@ -5,7 +5,7 @@ import { addDays } from '@/lib/run'
 import { clockText, localMinutes, sunriseMinutes } from '@/lib/sun'
 import type { PreviewItem } from '@/app/api/preview/route'
 
-/** When the writer starts, in minutes after midnight in Toronto. */
+/** When the AI writer starts, in minutes after midnight in Toronto. */
 export const WRITER_STARTS = 2 * 60 + 41
 /** By now the draft should be on GitHub. */
 const WRITER_LATE = 3 * 60 + 45
@@ -22,7 +22,7 @@ export function minutesNow(now: Date): number {
   return n('hour') * 60 + n('minute')
 }
 
-export function morning({ now, settings, items, latest }: { now: Date; settings: ScheduleSettings; items: PreviewItem[]; latest: Latest | null }): Morning {
+export function morning({ now, settings, items, latest }: { now: Date; settings: ScheduleSettings & { ai_drafts?: string }; items: PreviewItem[]; latest: Latest | null }): Morning {
   const today = getIssueDate(now), at = minutesNow(now)
   const wentOut = latest?.issueDate === today && latest.status !== 'failed' ? latest : null
   const sends = isSendDay(settings.schedule_frequency, today, weeklyDay(settings))
@@ -34,6 +34,9 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
   const missedToday = over && sends && !wentOut
   const day = tomorrow ? 'tomorrow' : 'this morning'
 
+  // AI drafts only fill a morning nobody wrote. Without them, the preview job is the deadline worth naming.
+  const ai = settings.ai_drafts !== 'false', deadline = ai ? WRITER_STARTS : previewAt(date), overdue = ai ? WRITER_LATE : previewAt(date) + 65
+
   let state: State, title: string, line: string
   if (wentOut && !tomorrow) {
     state = wentOut.status === 'sent' || wentOut.status === 'archived' ? 'out' : 'partial'
@@ -44,10 +47,12 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
   } else if (!isSendDay(settings.schedule_frequency, date, weeklyDay(settings))) {
     state = 'rest'; title = tomorrow ? 'No issue tomorrow' : 'No issue today'; line = 'It isn’t a send day on your schedule.'
   } else if (!item) {
-    const late = !tomorrow && at >= WRITER_LATE
+    const late = !tomorrow && at >= overdue
     state = late ? 'missing' : 'waiting'
     title = late ? 'No issue yet' : 'Not written yet'
-    line = late ? 'The writer should have finished by now. If you don’t write one, nothing goes out this morning.' : `The writer starts at 2:41 AM${tomorrow ? ' tomorrow' : ''}. The preview reaches you around ${clockText(previewAt(date))}.`
+    line = late ? `${ai ? 'You didn’t write one and the AI draft never came.' : 'You haven’t written one.'} Write it now, or nothing goes out this morning.`
+      : ai ? `Write it and it goes out under your name. If you don’t, AI drafts one at 2:41 AM${tomorrow ? ' tomorrow' : ''} and it’s labelled that way.`
+        : `Write it before ${clockText(previewAt(date))}${tomorrow ? ' tomorrow' : ''} to get a preview. Without one, nothing goes out.`
   } else if (item.skipped) {
     state = 'skipped'; title = 'Skipped'; line = `Nothing goes out ${day}. You can still change your mind.`
   } else if (item.source === 'github') {
@@ -69,7 +74,7 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
   return {
     date, tomorrow, state, title, line, missedToday,
     stops: [
-      stop(WRITER_STARTS, 'Written', written, WRITER_LATE),
+      stop(deadline, 'Written', written, overdue),
       stop(previewAt(date), 'Preview to you', previewed !== null || (!!wentOut && !tomorrow), previewAt(date) + 65),
       stop(SEND_FROM_HOUR * 60, 'Out to readers', !!wentOut && !tomorrow, (SEND_FROM_HOUR + 1) * 60),
     ],

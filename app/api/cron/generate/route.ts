@@ -15,6 +15,7 @@ import { translateIssue } from '@/lib/translate'
 import { cronAuthorized, loadSettings, senderFrom, logRun, notifyOwner, errorMessage } from '@/lib/cron'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { queuedFromGitHub } from '@/lib/queue'
+import { aiDrafts } from '@/lib/byline'
 import { sendOwnerPreview } from '@/lib/preview'
 import { reportMissedDay } from '@/lib/missed'
 
@@ -95,13 +96,14 @@ export async function GET(req: Request) {
       return NextResponse.json({ skipped: true, reason: 'already_generated', issueDate })
     }
 
-    // A file committed to the repo's queue folder for today wins over everything.
-    if (!existing?.bodyMarkdown) {
+    // Nobody wrote one, so take the AI draft from the repo's queue folder, unless AI drafts are off.
+    const ai = aiDrafts(s)
+    if (ai && !existing?.bodyMarkdown) {
       const gh = await queuedFromGitHub(issueDate, 'en')
       if (gh) {
-        await db.insert(drafts).values({ ...gh, language: 'en', issueDate })
+        await db.insert(drafts).values({ ...gh, language: 'en', issueDate, writtenBy: 'ai' })
         const ghZh = await queuedFromGitHub(issueDate, 'zh')
-        if (ghZh) await db.insert(drafts).values({ ...ghZh, language: 'zh', issueDate })
+        if (ghZh) await db.insert(drafts).values({ ...ghZh, language: 'zh', issueDate, writtenBy: 'ai' })
         await logRun({ job: 'generate', issueDate, status: 'ok', message: `Picked up queue/${issueDate}.en.json from GitHub${ghZh ? ' plus the Chinese edition' : ''}` })
       }
     }
@@ -109,16 +111,17 @@ export async function GET(req: Request) {
     const [fromGitHub] = existing?.bodyMarkdown ? [existing] : await db.select().from(drafts)
       .where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'en'))).limit(1)
 
-    // No API key and nothing queued on GitHub: take the newest draft written in
+    // No API key (or AI drafts are off) and nothing queued on GitHub: take the newest draft written in
     // Compose that has not been assigned to a day yet, stamp it, and preview it.
-    if (!fromGitHub?.bodyMarkdown && !process.env.ANTHROPIC_API_KEY) {
+    const key = ai ? process.env.ANTHROPIC_API_KEY : undefined
+    if (!fromGitHub?.bodyMarkdown && !key) {
       const [queued] = await db.select().from(drafts)
         .where(and(eq(drafts.language, 'en'), isNull(drafts.issueDate)))
         .orderBy(desc(drafts.updatedAt)).limit(1)
       if (!queued?.bodyMarkdown) {
-        await logRun({ job: 'generate', issueDate, status: 'skipped', message: 'No draft queued and no API key to write one' })
+        await logRun({ job: 'generate', issueDate, status: 'skipped', message: ai ? 'No draft queued and no API key to write one' : 'You didn’t write one, and AI drafts are off' })
         await notifyOwner(s, `[Daily Brief] Nothing queued for ${issueDate}`,
-          `No issue is queued for today, so nothing will be sent.\n\nEither the nightly Routine did not commit queue/${issueDate}.en.json to GitHub, or nothing was written in Compose (dailybriefhq.com/compose/en). Fix one of those before 5:00 AM tomorrow.`)
+          `No issue is queued for today, so nothing will be sent.\n\nTo send one this morning, write it at dailybriefhq.com/compose/en?date=${issueDate}. Saved before 7:00 it goes out on its own. After that, press Send now on the same page.${ai ? `\n\nThe AI writer should have left a draft as the fallback and didn't: queue/${issueDate}.en.json isn't on GitHub. Check that its nightly task still runs.` : ''}`)
         return NextResponse.json({ skipped: true, reason: 'no_draft', issueDate })
       }
       await db.update(drafts).set({ issueDate }).where(eq(drafts.id, queued.id))
@@ -131,14 +134,14 @@ export async function GET(req: Request) {
     const [today] = fromGitHub?.bodyMarkdown ? [fromGitHub] : await db.select().from(drafts)
       .where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'en'))).limit(1)
 
-    const client = process.env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }) : null
+    const client = key ? new Anthropic({ apiKey: key }) : null
 
     const dateLabel = new Date().toLocaleDateString('en-CA', {
       weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: NEWSLETTER_TZ,
     })
 
     let en = today?.bodyMarkdown
-      ? { subject: today.subject || newsletterName, bodyMarkdown: today.bodyMarkdown, previewText: today.previewText || '' }
+      ? { subject: today.subject || newsletterName, bodyMarkdown: today.bodyMarkdown, previewText: today.previewText || '', writtenBy: today.writtenBy }
       : null
     let searched = false
 
@@ -147,10 +150,9 @@ export async function GET(req: Request) {
       const topic = topicFor(issueDate)
       const written = await writeIssue(client, { newsletterName, dateLabel, topic, started })
       searched = written.searched
-      en = parseIssue(written.text, `${newsletterName}, ${dateLabel}`)
+      en = { ...parseIssue(written.text, `${newsletterName}, ${dateLabel}`), writtenBy: 'ai' }
       await db.insert(drafts).values({
-        subject: en.subject, previewText: en.previewText, bodyMarkdown: en.bodyMarkdown,
-        language: 'en', issueDate,
+        ...en, language: 'en', issueDate,
       })
 
       // Chinese edition, written now if there is time. Otherwise the send
@@ -160,7 +162,7 @@ export async function GET(req: Request) {
           const zh = await translateIssue(client, en.subject, en.bodyMarkdown, Math.min(20_000, remaining(started) - 5_000))
           await db.insert(drafts).values({
             subject: zh.subject, previewText: zh.previewText, bodyMarkdown: zh.bodyMarkdown,
-            language: 'zh', issueDate,
+            language: 'zh', issueDate, writtenBy: 'ai',
           })
         } catch (err) {
           console.error('[generate] zh translation deferred to send time:', errorMessage(err))

@@ -4,14 +4,14 @@ export type Lang = 'en' | 'zh'
 
 const en = {
   skip: 'Skip to the page',
-  nav: { today: 'Today', archive: 'Archive', words: 'Words', about: 'About', subscribe: 'Subscribe', other: '中文', otherLabel: 'Read this in Chinese', home: 'Daily Brief, front page' },
+  nav: { today: 'Today', archive: 'Archive', words: 'Words', about: 'About', subscribe: 'Subscribe', other: '中文' },
   title: 'The economy and AI, explained by 7 AM',
   deck: 'One story a morning, in plain words, with every source named.',
   toIssue: 'Skip to today’s issue',
   toLatest: 'Skip to the latest issue',
   clock: {
-    start: 'The writing starts. AI reads the overnight news and drafts one story, with its sources named.',
-    preview: 'The draft goes to Joseph. He has until 7:00 to stop it.',
+    start: 'It’s still dark. Today’s story gets written, with every source named.',
+    preview: 'The finished issue goes to Joseph. He has until 7:00 to stop it.',
     out: 'The issue lands, in English and Chinese.',
     sunrise: 'The sun comes up over Toronto.',
   },
@@ -34,13 +34,13 @@ const en = {
   editions: { title: 'One issue, two languages', body: 'The Chinese edition carries the whole issue, not a summary. Drag the line.', slider: 'Move the line between English and Chinese', readEn: 'Read it in English', readZh: '读中文版' },
   who: {
     title: 'Who runs this',
-    body: ['Daily Brief is run by Joseph Leung in Ontario. He picks what it covers, sets the rules it is written by, and gets every issue before you do.', 'AI writes the daily draft from reported news, and it has to name where each fact came from. If something is wrong, reply to the email. It gets fixed on the site.'],
+    body: ['Daily Brief is run by Joseph Leung in Ontario. He sets the rules it’s written by, and he gets every issue before you do.', 'Some issues he writes himself. Others AI drafts overnight from reported news. The line under each headline says which, and either way every fact names its source. If something is wrong, reply to the email. It gets fixed on the site.'],
     link: 'More about Joseph', portrait: 'Joseph Leung, in profile', site: 'His other work',
   },
   close: { title: 'Tomorrow, 7:00', body: 'The next issue is written while you sleep.' },
   foot: { made: 'Made by Joseph Leung', feed: 'RSS feed', privacy: 'Privacy', prefs: 'Email preferences', archive: 'Archive', about: 'About', words: 'Words', line: 'Written in the dark, read over breakfast.' },
   issue: {
-    daily: 'Daily issue', long: 'Long read', by: 'Drafted overnight with AI, previewed to Joseph Leung, sent at 7.', byLong: 'By Joseph Leung', minutes: (n: number) => `${n} min read`, keep: 'Keep', kept: 'Kept', keepHint: 'Kept on this device only',
+    daily: 'Daily issue', long: 'Long read', by: 'Drafted overnight with AI, previewed to Joseph Leung, sent at 7.', byLong: 'By Joseph Leung', byTranslated: 'By Joseph Leung, translated with AI', minutes: (n: number) => `${n} min read`, keep: 'Keep', kept: 'Kept', keepHint: 'Kept on this device only',
     share: 'Share', copy: 'Copy link', copied: 'Copied', email: 'Email it', native: 'More ways', older: 'Older', newer: 'Newer', other: '读中文版', otherLong: 'Read it in Chinese', inThis: 'In this issue', figure: 'The figure', wrong: 'Spotted a mistake?', wrongBody: 'Reply to any issue and it gets fixed here.',
     end: 'That’s the issue. The next one lands at 7:00.',
   },
@@ -52,14 +52,14 @@ const en = {
 
 const zh: typeof en = {
   skip: '跳到正文',
-  nav: { today: '今天', archive: '往期', words: '词汇', about: '关于', subscribe: '订阅', other: 'English', otherLabel: '阅读英文版', home: 'Daily Brief 首页' },
+  nav: { today: '今天', archive: '往期', words: '词汇', about: '关于', subscribe: '订阅', other: 'English' },
   title: '每天早上7点前，讲清楚经济和AI',
   deck: '每天早上一个话题，用大白话讲，每个来源都写明。',
   toIssue: '直接看今天这期',
   toLatest: '直接看最新一期',
   clock: {
-    start: '开始写稿。AI读完夜里的新闻，写出一篇初稿，并写明来源。',
-    preview: '初稿发给Joseph。7点之前，他都可以叫停。',
+    start: '天还没亮。今天这一期正在写，每个来源都会写明。',
+    preview: '写好的稿子发给Joseph。7点之前，他都可以叫停。',
     out: '中英文两版同时送到。',
     sunrise: '多伦多日出。',
   },
@@ -88,7 +88,7 @@ const zh: typeof en = {
   close: { title: '明天，7:00', body: '下一期会在你睡着的时候写好。' },
   foot: { made: 'Joseph Leung制作', feed: 'RSS', privacy: '隐私说明', prefs: '订阅设置', archive: '往期', about: '关于', words: '词汇', line: '天没亮时写，早饭时读。' },
   issue: {
-    daily: '日报', long: '长文', by: '夜里由AI起草，先给Joseph Leung过目，7点发出。', byLong: '作者 Joseph Leung', minutes: (n: number) => `约${n}分钟`, keep: '收藏', kept: '已收藏', keepHint: '只保存在这台设备上',
+    daily: '日报', long: '长文', by: '夜里由AI起草，先给Joseph Leung过目，7点发出。', byLong: '作者 Joseph Leung', byTranslated: '作者 Joseph Leung，中文版由AI翻译', minutes: (n: number) => `约${n}分钟`, keep: '收藏', kept: '已收藏', keepHint: '只保存在这台设备上',
     share: '分享', copy: '复制链接', copied: '已复制', email: '用邮件发送', native: '更多方式', older: '上一期', newer: '下一期', other: 'English', otherLong: '阅读英文版', inThis: '本期内容', figure: '图表', wrong: '发现错误？', wrongBody: '回复任意一期邮件，这里就会改正。',
     end: '这一期到这里。下一期早上7点见。',
   },

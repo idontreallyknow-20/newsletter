@@ -40,7 +40,7 @@ export default function Previews({ date }: { date?: string }) {
       <h1 className="desk-h">Preview</h1>
       {error && !data ? <p className="now-line">{error} <button type="button" className="link" onClick={load}>Try again</button></p> : (
         <Skeleton ready={!!data} rows={6} height={64} label="Loading the next issue">
-          {data && !item && <div className="empty"><p>Nothing is queued for today or later. The writer starts at 2:41 AM, and the issue shows up here as soon as it’s written.</p><Link className="btn" href="/compose/en">Write one now</Link></div>}
+          {data && !item && <div className="empty"><p>Nothing is written for today or later. It shows up here as soon as it is.</p><Link className="btn" href="/dashboard">See what’s next</Link></div>}
           {data && item && (
             <>
               {data.items.length > 1 && <Glide label="Which issue" value={item.issueDate} onChange={setPicked} options={data.items.map(i => ({ value: i.issueDate, label: day(i.issueDate) }))} />}
@@ -50,6 +50,7 @@ export default function Previews({ date }: { date?: string }) {
                   <h2>{item.subject}</h2>
                   {item.previewText && <p>{item.previewText}</p>}
                   <p className="now-line">{item.sent ? 'This went out to readers.' : held ? 'It’s past noon, so this one was held. Nobody got it, and it won’t go out late.' : item.blocker ?? `It goes out around 7:00 AM. Your copy was emailed ${item.previewSentAt ? stamp(item.previewSentAt) : ''}.`}</p>
+                  <p className="when">{item.writtenBy === 'owner' ? 'By you.' : 'Drafted with AI.'}{item.zhStale ? ' The Chinese edition was for the AI draft you replaced, so Chinese readers get this in English unless you write one.' : ''}</p>
                   {item.tooLongKb && <p className="now-miss">It’s {item.tooLongKb} KB. Gmail cuts emails off near 100 KB and hides the Unsubscribe link. Shorten it.</p>}
                   <div className="row">
                     {item.source === 'github' ? <button type="button" className="btn btn--sun" disabled={!!busy} onClick={() => act('import')}>{busy ? 'Picking it up' : 'Pick it up'}</button> : (

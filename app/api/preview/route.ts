@@ -9,6 +9,7 @@ import { ensureSchema } from '@/lib/ensure-schema'
 import { buildEmailHtml } from '@/lib/email-template'
 import { markdownToHtml } from '@/lib/markdown'
 import { listQueuedDates, queuedFromGitHub } from '@/lib/queue'
+import { aiDrafts, ownersDraft, usable, writer, type Writer } from '@/lib/byline'
 import { sendOwnerPreview } from '@/lib/preview'
 import { settingsWarnings } from '@/lib/settings'
 import { tooLong } from '@/lib/send-issue'
@@ -33,6 +34,9 @@ export interface PreviewItem {
   /** For opening the draft in Write. Null while the file is only on GitHub. */
   draftId: number | null
   zhDraftId: number | null
+  writtenBy: Writer
+  /** There is a Chinese draft, but it is for the story this one replaced. */
+  zhStale: boolean
 }
 
 /** Today's and upcoming issues: drafts in the database plus files on GitHub not yet imported. */
@@ -46,7 +50,7 @@ export async function GET() {
     const [rows, sent, ghDates] = await Promise.all([
       db.select().from(drafts).where(gte(drafts.issueDate, today)).orderBy(desc(drafts.issueDate)),
       db.select({ issueDate: sentEmails.issueDate }).from(sentEmails).where(gte(sentEmails.issueDate, today)),
-      listQueuedDates(),
+      aiDrafts(s) ? listQueuedDates() : [],
     ])
     const sentDates = new Set(sent.map(r => r.issueDate))
     const byDate = new Map<string, { en?: typeof rows[number]; zh?: typeof rows[number] }>()
@@ -57,14 +61,15 @@ export async function GET() {
       byDate.set(r.issueDate, entry)
     }
 
-    const render = (subject: string, bodyMarkdown: string, issueDate: string, language: 'en' | 'zh', previewText?: string | null) =>
-      buildEmailHtml({ newsletterName, subject, issueDate, language, bodyHtml: markdownToHtml(bodyMarkdown, baseUrl), mailingAddress, replies: !!replyTo, unsubscribeUrl: `${baseUrl}/unsubscribe`, preferencesUrl: `${baseUrl}/preferences`, siteUrl: baseUrl, previewText: previewText || undefined })
+    const render = (subject: string, bodyMarkdown: string, issueDate: string, language: 'en' | 'zh', previewText?: string | null, by?: { writtenBy: Writer; writtenByZh?: Writer }) =>
+      buildEmailHtml({ newsletterName, subject, issueDate, language, bodyHtml: markdownToHtml(bodyMarkdown, baseUrl), mailingAddress, replies: !!replyTo, unsubscribeUrl: `${baseUrl}/unsubscribe`, preferencesUrl: `${baseUrl}/preferences`, siteUrl: baseUrl, previewText: previewText || undefined, ...by })
 
     const size = (html: string) => ({ html, tooLongKb: tooLong(html) })
     const items: PreviewItem[] = []
-    for (const [issueDate, { en, zh }] of Array.from(byDate.entries())) {
+    for (const [issueDate, { en, zh: zhRow }] of Array.from(byDate.entries())) {
+      const zh = usable(zhRow), by = { writtenBy: writer(en?.writtenBy), writtenByZh: writer(zh?.writtenBy) }
       if (!en?.bodyMarkdown) {
-        if (en?.skippedAt) items.push({ issueDate, source: 'database', subject: '(skipped, no draft)', previewText: '', words: 0, hasZh: false, previewSentAt: null, skipped: true, sent: false, blocker: SEND_REASON_TEXT.skipped, tooLongKb: null, html: '', zhHtml: null, draftId: null, zhDraftId: null })
+        if (en?.skippedAt) items.push({ issueDate, source: 'database', subject: '(skipped, no draft)', previewText: '', words: 0, hasZh: false, previewSentAt: null, skipped: true, sent: false, blocker: SEND_REASON_TEXT.skipped, tooLongKb: null, html: '', zhHtml: null, draftId: null, zhDraftId: null, writtenBy: 'ai', zhStale: false })
         continue
       }
       const decision = evaluateSend({ settings: s, issueDate, draft: en, alreadySent: sentDates.has(issueDate) })
@@ -75,9 +80,9 @@ export async function GET() {
         previewSentAt: en.previewSentAt ? en.previewSentAt.toISOString() : null,
         skipped: !!en.skippedAt, sent: sentDates.has(issueDate),
         blocker: decision.ok ? null : SEND_REASON_TEXT[decision.reason],
-        ...size(render(en.subject || newsletterName, en.bodyMarkdown, issueDate, 'en', en.previewText)),
-        zhHtml: zh?.bodyMarkdown ? render(zh.subject || en.subject || newsletterName, zh.bodyMarkdown, issueDate, 'zh', zh.previewText) : null,
-        draftId: en.id, zhDraftId: zh?.id ?? null,
+        ...size(render(en.subject || newsletterName, en.bodyMarkdown, issueDate, 'en', en.previewText, by)),
+        zhHtml: zh?.bodyMarkdown ? render(zh.subject || en.subject || newsletterName, zh.bodyMarkdown, issueDate, 'zh', zh.previewText, by) : null,
+        draftId: en.id, zhDraftId: zh?.id ?? null, writtenBy: by.writtenBy, zhStale: !!zhRow?.bodyMarkdown && !zh,
       })
     }
 
@@ -92,7 +97,7 @@ export async function GET() {
         blocker: 'Committed on GitHub but not imported yet. Import it to send the preview.',
         ...size(render(en.subject, en.bodyMarkdown, d, 'en', en.previewText)),
         zhHtml: zh ? render(zh.subject, zh.bodyMarkdown, d, 'zh', zh.previewText) : null,
-        draftId: null, zhDraftId: null,
+        draftId: null, zhDraftId: null, writtenBy: 'ai', zhStale: false,
       })
     }
 
@@ -115,14 +120,15 @@ export async function POST(req: Request) {
     const s = await loadSettings()
 
     if (body.action === 'import') {
+      if (await ownersDraft(issueDate)) return NextResponse.json({ error: 'You already wrote one for that day' }, { status: 409 })
       const en = await queuedFromGitHub(issueDate, 'en')
       if (!en) return NextResponse.json({ error: `queue/${issueDate}.en.json not found on GitHub` }, { status: 404 })
       const zh = await queuedFromGitHub(issueDate, 'zh')
       for (const [language, issue] of [['en', en], ['zh', zh]] as const) {
         if (!issue) continue
         const [existing] = await db.select({ id: drafts.id }).from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, language))).limit(1)
-        if (existing) await db.update(drafts).set({ ...issue, updatedAt: new Date() }).where(eq(drafts.id, existing.id))
-        else await db.insert(drafts).values({ ...issue, language, issueDate })
+        if (existing) await db.update(drafts).set({ ...issue, writtenBy: 'ai', skippedAt: null, updatedAt: new Date() }).where(eq(drafts.id, existing.id))
+        else await db.insert(drafts).values({ ...issue, language, issueDate, writtenBy: 'ai' })
       }
       const { to } = await sendOwnerPreview({ settings: s, issueDate, issue: en })
       await logRun({ job: 'generate', issueDate, status: 'ok', message: `Imported queue/${issueDate}.en.json from the dashboard, preview sent to ${to}` })
@@ -134,7 +140,7 @@ export async function POST(req: Request) {
 
     if (body.action === 'email') {
       const [sentRow] = await db.select({ id: sentEmails.id }).from(sentEmails).where(eq(sentEmails.issueDate, issueDate)).limit(1)
-      const { to } = await sendOwnerPreview({ settings: s, issueDate, issue: { subject: en.subject || 'Daily Brief', bodyMarkdown: en.bodyMarkdown, previewText: en.previewText }, alreadySent: !!sentRow })
+      const { to } = await sendOwnerPreview({ settings: s, issueDate, issue: { subject: en.subject || 'Daily Brief', bodyMarkdown: en.bodyMarkdown, previewText: en.previewText, writtenBy: en.writtenBy }, alreadySent: !!sentRow })
       await logRun({ job: 'generate', issueDate, status: 'ok', message: `Preview re-sent to ${to} from the dashboard` })
       return NextResponse.json({ ok: true, sentTo: to })
     }

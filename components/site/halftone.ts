@@ -88,9 +88,12 @@ const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16
 export const INKS = { paper: '#E6E8E4', ink: '#101A38', hot: '#F0431E', lamp: '#FFCF70' }
 
 /** Null when the browser cannot draw it. The still picture underneath is the answer then. */
-export function printSky(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power', preserveDrawingBuffer: false })
+export function printSky(canvas: HTMLCanvasElement, anyway = false) {
+  // A computer with no graphics chip would draw this on its processor and stall the page.
+  const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power', preserveDrawingBuffer: false, failIfMajorPerformanceCaveat: !anyway })
   if (!gl) return null
+  const chip = gl.getExtension('WEBGL_debug_renderer_info')
+  if (!anyway && chip && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(chip.UNMASKED_RENDERER_WEBGL)))) return null
   const shader = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s }
   const p = gl.createProgram()!
   gl.attachShader(p, shader(gl.VERTEX_SHADER, VERT)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(p)
@@ -105,12 +108,12 @@ export function printSky(canvas: HTMLCanvasElement) {
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
   for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
-  let dpr = 1
+  let dpr = 1, limit = 2
   return {
     gl,
     size(w: number, h: number, room = h * 0.32, ground = h * 0.12) {
       // Two device pixels to a CSS pixel is as fine as a dot screen can show.
-      dpr = Math.min(window.devicePixelRatio || 1, w * h > 1_600_000 ? 1.5 : 2)
+      dpr = Math.min(window.devicePixelRatio || 1, w * h > 1_600_000 ? 1.5 : 2, limit)
       canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr)
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, drawStreet(canvas.width, canvas.height, room * dpr, ground * dpr))
@@ -124,6 +127,8 @@ export function printSky(canvas: HTMLCanvasElement) {
       gl.uniform2f(u('uPtr'), s.pointer[0] * dpr, s.pointer[1] * dpr)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     },
+    /** Coarser, for a chip that can't keep up. False when it is already as coarse as it gets. */
+    ease() { if (dpr <= 1) return false; limit = 1; return true },
     end() { gl.getExtension('WEBGL_lose_context')?.loseContext() },
   }
 }

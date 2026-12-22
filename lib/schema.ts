@@ -25,6 +25,9 @@ export const sentEmails = pgTable('sent_emails', {
   subjectZh: text('subject_zh'),
   previewTextZh: text('preview_text_zh'),
   bodyMarkdownZh: text('body_markdown_zh'),
+  // 'owner' | 'ai'. Empty means AI (see lib/byline.ts).
+  writtenBy: text('written_by'),
+  writtenByZh: text('written_by_zh'),
   slug: text('slug'),
   // Toronto calendar date (YYYY-MM-DD) this issue belongs to. Unique so the
   // daily cron can never send the same issue twice.
@@ -87,7 +90,9 @@ export const drafts = pgTable('drafts', {
   language: text('language').notNull().default('en'),
   issueDate: text('issue_date'),
   previewSentAt: timestamp('preview_sent_at'),
+  // On the English draft: the day is skipped. On the Chinese one: it is for a story that was replaced.
   skippedAt: timestamp('skipped_at'),
+  writtenBy: text('written_by'), // 'owner' | 'ai'
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 }, t => ({
   issueDateIdx: index('drafts_issue_date_idx').on(t.issueDate, t.language),

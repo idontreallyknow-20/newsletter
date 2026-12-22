@@ -7,12 +7,12 @@ export default function Header({ lang, here, twin, front = false }: { lang: Lang
   const other = lang === 'en' ? 'zh' : 'en'
   return (
     <header className={`head${front ? ' head--front' : ''}`}>
-      <a className="head-mark" href={home(lang)} aria-label={t.home}>Daily<span className="dot" />Brief</a>
+      <a className="head-mark" href={home(lang)}>Daily<span className="dot" />Brief</a>
       <GlideNav>
         <a href={at(lang, '/issues')} aria-current={here === 'archive' ? 'page' : undefined}>{t.archive}</a>
         <a href={at(lang, '/words')} aria-current={here === 'words' ? 'page' : undefined}>{t.words}</a>
         <a href="/about" hrefLang="en" aria-current={here === 'about' ? 'page' : undefined}>{t.about}</a>
-        <a href={twin ?? home(other)} hrefLang={other === 'zh' ? 'zh-CN' : 'en-CA'} lang={other === 'zh' ? 'zh-CN' : 'en-CA'} aria-label={t.otherLabel}>{t.other}</a>
+        <a href={twin ?? home(other)} hrefLang={other === 'zh' ? 'zh-CN' : 'en-CA'} lang={other === 'zh' ? 'zh-CN' : 'en-CA'}>{t.other}</a>
       </GlideNav>
       <a className="btn btn--sun head-sub" href={front ? '#subscribe' : at(lang, '/subscribe')} aria-current={here === 'subscribe' ? 'page' : undefined}>{t.subscribe}</a>
     </header>

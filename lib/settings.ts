@@ -28,6 +28,7 @@ export const EDITABLE_SETTINGS: Record<string, Check> = {
   mailing_address: text(300),
   double_opt_in: flag,
   autosend_enabled: flag,
+  ai_drafts: flag,
   schedule_frequency: v => v === 'daily' || v === 'weekdays' || v === 'weekly' || v === 'manual' ? v : null,
   schedule_day: v => /^[0-6]$/.test(String(v)) ? String(v) : null,
 }

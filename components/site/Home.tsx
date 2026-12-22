@@ -61,7 +61,7 @@ export default async function Home({ lang }: { lang: Lang }) {
         {all.some(i => i.hasZh) && <Editions lang={lang} issue={all.find(i => i.hasZh)!} />}
         <Who lang={lang} />
         <section className="close" id="subscribe" aria-labelledby="close-h">
-          <picture className="close-sky" aria-hidden="true">
+          <picture className="close-sky">
             <source media="(max-aspect-ratio: 3/4)" srcSet="/sky/night-tall.webp" />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/sky/night-wide.webp" alt="" width={1440} height={900} loading="lazy" decoding="async" />

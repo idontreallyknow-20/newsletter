@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { and, desc, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
+import { writer } from '@/lib/byline'
 import { drafts } from '@/lib/schema'
 
 /** The newest drafts, without their text. Open one with /api/drafts/<id>. */
@@ -20,6 +21,8 @@ const string = (v: unknown) => typeof v === 'string' ? v : null
  * Save a draft. With `issueDate`, it becomes that morning's issue: the preview
  * job mails it to the owner and it goes out at 7:00 like any other. One day has
  * one draft per language, so a second one for the same day replaces the first.
+ * When the owner's own issue replaces an AI draft, the Chinese edition of the
+ * old story is set aside, or Chinese readers would get a different issue.
  */
 export async function POST(req: Request) {
   try {
@@ -33,11 +36,16 @@ export async function POST(req: Request) {
       const [there] = await db.select({ id: drafts.id }).from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, language))).limit(1)
       id = there?.id ?? null
     }
+    const writtenBy = body.writtenBy === undefined ? undefined : writer(body.writtenBy)
     if (id !== null) {
-      const [row] = await db.update(drafts).set({ ...text, updatedAt: new Date() }).where(eq(drafts.id, id)).returning()
+      const [before] = await db.select().from(drafts).where(eq(drafts.id, id)).limit(1)
+      if (before?.issueDate && language === 'en' && before.bodyMarkdown && writtenBy === 'owner' && before.writtenBy !== 'owner') {
+        await db.update(drafts).set({ skippedAt: new Date() }).where(and(eq(drafts.issueDate, before.issueDate), eq(drafts.language, 'zh')))
+      }
+      const [row] = await db.update(drafts).set({ ...text, writtenBy, ...(language === 'zh' ? { skippedAt: null } : {}), updatedAt: new Date() }).where(eq(drafts.id, id)).returning()
       return row ? NextResponse.json(row) : NextResponse.json({ error: 'That draft was deleted. Save it again as a new one.' }, { status: 404 })
     }
-    const [row] = await db.insert(drafts).values({ ...text, language, issueDate }).returning()
+    const [row] = await db.insert(drafts).values({ ...text, language, issueDate, writtenBy: writtenBy ?? 'owner' }).returning()
     return NextResponse.json(row, { status: 201 })
   } catch {
     return NextResponse.json({ error: 'Failed to save draft' }, { status: 500 })

@@ -43,7 +43,7 @@ export function previewBanner(opts: { issueDate: string; skipUrl: string; previe
 export async function sendOwnerPreview(opts: {
   settings: Record<string, string>
   issueDate: string
-  issue: { subject: string; bodyMarkdown: string; previewText?: string | null }
+  issue: { subject: string; bodyMarkdown: string; previewText?: string | null; writtenBy?: string | null }
   /** Override the recipient (Settings owner email by default). */
   to?: string
   /** True when the issue already went out and the banner should say so. */
@@ -58,7 +58,7 @@ export async function sendOwnerPreview(opts: {
   const skipUrl = `${baseUrl}/api/skip?date=${issueDate}&token=${signAction(`skip:${issueDate}`)}`
   const previewUrl = `${baseUrl}/preview`
   const shared = {
-    newsletterName, subject: issue.subject, issueDate, previewText: issue.previewText || undefined, siteUrl: baseUrl, mailingAddress, replies: !!replyTo,
+    newsletterName, subject: issue.subject, issueDate, previewText: issue.previewText || undefined, siteUrl: baseUrl, mailingAddress, replies: !!replyTo, writtenBy: issue.writtenBy,
     preferencesUrl: `${baseUrl}/preferences`, unsubscribeUrl: `${baseUrl}/unsubscribe`,
   }
   const render = (warnings: string[]) => buildEmailHtml({ ...shared, bodyHtml: markdownToHtml(issue.bodyMarkdown, baseUrl), banner: previewBanner({ issueDate, skipUrl, previewUrl, alreadySent: opts.alreadySent, warnings }) })

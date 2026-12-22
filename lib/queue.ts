@@ -2,7 +2,7 @@
 // Read straight from raw.githubusercontent.com / api.github.com, no token
 // needed: the repository is public and the issue is public at 7 AM anyway.
 
-export const QUEUE_REPO = process.env.QUEUE_REPO || 'claudeforeveryone/dailybrief'
+export const QUEUE_REPO = process.env.QUEUE_REPO || 'idontreallyknow-20/newsletter'
 const RAW = `https://raw.githubusercontent.com/${QUEUE_REPO}`
 // The nightly Routine commits to the `queue` branch, which does not trigger a
 // Vercel deploy. `main` is checked second so a hand-committed file also works.

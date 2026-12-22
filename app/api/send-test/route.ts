@@ -17,7 +17,7 @@ export async function POST(req: Request) {
 
     const zh = body.language === 'zh', previewText = oneLine(body.previewText, 200) || null
     const mail = issueComposer(s, {
-      subject, previewText, bodyMarkdown, slug: null, issueDate: null, sentAt: new Date(),
+      subject, previewText, bodyMarkdown, slug: null, issueDate: null, writtenBy: body.writtenBy === 'owner' ? 'owner' : 'ai', writtenByZh: zh && body.writtenBy === 'owner' ? 'owner' : 'ai', sentAt: new Date(),
       subjectZh: zh ? subject : null, previewTextZh: zh ? previewText : null, bodyMarkdownZh: zh ? bodyMarkdown : null,
     })({ email: ownerEmail, language: zh ? 'zh' : 'en' })
     await sendEmail({ ...mail, subject: `[TEST] ${subject}` }, mailSender(s))

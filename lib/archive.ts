@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { sentEmails } from '@/lib/schema'
+import { writer, type Writer } from '@/lib/byline'
 import { printed } from '@/lib/printed'
 
 // Daily issues readers can see: the ones that went out on a date. Test sends and
@@ -16,6 +17,8 @@ export interface DailyIssue {
   bodyZh: string | null
   previewText: string | null
   previewTextZh: string | null
+  writtenBy: Writer
+  writtenByZh: Writer
 }
 
 const published = and(isNotNull(sentEmails.issueDate), isNotNull(sentEmails.slug), inArray(sentEmails.status, ['sent', 'partial']))
@@ -26,6 +29,7 @@ function toIssue(r: Row): DailyIssue {
     date: r.issueDate!, slug: r.slug!, subject: printed(r.subject), subjectZh: r.subjectZh && printed(r.subjectZh),
     hasZh: Boolean(r.subjectZh && r.bodyMarkdownZh), body: printed(r.bodyMarkdown ?? ''), bodyZh: r.bodyMarkdownZh && printed(r.bodyMarkdownZh),
     previewText: r.previewText, previewTextZh: r.previewTextZh,
+    writtenBy: writer(r.writtenBy), writtenByZh: writer(r.writtenByZh),
   }
 }
 

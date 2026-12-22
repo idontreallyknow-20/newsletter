@@ -98,3 +98,52 @@ describe('dashboard data', () => {
     expect((await find('ada')).byStatus).toEqual({ active: 2 })
   })
 })
+
+describe('who wrote it', () => {
+  const save = async (o: object) => { const { POST } = await import('@/app/api/drafts/route'); return read(await POST(w.post('/x', o))) }
+  const draft = async (language: string) => (await w.sql<Record<string, unknown>>('SELECT * FROM drafts WHERE language = $1', [language]))[0]
+
+  it('an issue you write goes out under your name, on the site too', async () => {
+    await w.sql("UPDATE sent_emails SET written_by = NULL")
+    await put({ slug: 'old' })
+    await put({ slug: 'mine', date: '2026-12-18' }); await w.sql("UPDATE sent_emails SET written_by = 'owner' WHERE slug = 'mine'")
+    const { dailyIssues } = await import('@/lib/archive')
+    expect((await dailyIssues()).map(i => [i.slug, i.writtenBy])).toEqual([['mine', 'owner'], ['old', 'ai']])
+  })
+  it('replacing the AI draft sets its Chinese edition aside, and writing a new one brings it back', async () => {
+    await save({ subject: 'AI', bodyMarkdown: w.BODY, issueDate: '2026-12-23', writtenBy: 'ai' })
+    await save({ subject: '机', bodyMarkdown: w.BODY_ZH, issueDate: '2026-12-23', language: 'zh', writtenBy: 'ai' })
+    await save({ subject: 'AI, fixed', bodyMarkdown: w.BODY, issueDate: '2026-12-23', writtenBy: 'ai' })
+    expect((await draft('zh')).skipped_at).toBeNull()
+    await save({ subject: 'Mine', bodyMarkdown: w.BODY, issueDate: '2026-12-23', writtenBy: 'owner' })
+    expect((await draft('zh')).skipped_at).toBeTruthy(); expect((await draft('en')).skipped_at).toBeNull()
+    await save({ subject: '我的', bodyMarkdown: w.BODY_ZH, issueDate: '2026-12-23', language: 'zh', writtenBy: 'owner' })
+    expect((await draft('zh')).skipped_at).toBeNull()
+  })
+  it('a late AI draft never replaces what you wrote', async () => {
+    await save({ subject: 'Mine', bodyMarkdown: w.BODY, issueDate: '2026-12-23', writtenBy: 'owner' })
+    vi.stubGlobal('fetch', async () => Response.json({ subject: 'AI', bodyMarkdown: w.BODY + w.BODY }))
+    const { POST } = await import('@/app/api/cron/preview/route')
+    const r = await read(await POST(new Request(`${w.BASE}/api/cron/preview?date=2026-12-23`, { method: 'POST', headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } })))
+    vi.unstubAllGlobals()
+    expect(r.body).toMatchObject({ skipped: true, reason: 'owner_wrote_it' })
+    expect((await draft('en')).subject).toBe('Mine')
+  })
+})
+
+describe('sending today by hand', () => {
+  it('counts as today’s issue: both editions, the right readers, once', async () => {
+    w.at('2026-12-22T15:00:00Z')
+    await w.addReader('en@example.com', { frequency: 'daily' }); await w.addReader('zh@example.com', { frequency: 'daily', language: 'zh' })
+    const drafts = await import('@/app/api/drafts/route'), { POST } = await import('@/app/api/send/route')
+    await drafts.POST(w.post('/x', { subject: '利率', bodyMarkdown: w.BODY_ZH, language: 'zh', issueDate: '2026-12-22', writtenBy: 'owner' }))
+    const body = { subject: 'Rates', bodyMarkdown: w.BODY, issueDate: '2026-12-22', writtenBy: 'owner' }
+    expect((await read(await POST(w.post('/x', body)))).body).toMatchObject({ success: true, sent: 2 })
+    expect((await read(await POST(w.post('/x', { ...body, bodyMarkdown: `${w.BODY} fixed` })))).body).toMatchObject({ alreadySent: true })
+    const mail = w.resend.mails.map(m => [m.to[0], m.subject])
+    expect(mail.sort()).toEqual([['en@example.com', 'Rates'], ['zh@example.com', '利率']])
+    expect(w.resend.mails.find(m => m.subject === 'Rates')!.html).toContain('Joseph Leung wrote this issue.')
+    expect((await w.sql('SELECT issue_date, written_by, written_by_zh FROM sent_emails'))[0]).toEqual({ issue_date: '2026-12-22', written_by: 'owner', written_by_zh: 'owner' })
+    expect((await read(await POST(w.post('/x', { ...body, issueDate: '2026-12-23' })))).status).toBe(400)
+  })
+})

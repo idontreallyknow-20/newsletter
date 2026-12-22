@@ -131,7 +131,7 @@ export function articleJsonLd(a: { path: string; title: string; description: str
     isAccessibleForFree: true,
     mainEntityOfPage: `${SITE_URL}${a.path}`,
     image: [`${SITE_URL}${a.image}`],
-    // Daily issues are drafted with AI, so the publication signs them and a person is named as editor.
+    // When AI drafted it, the publication signs it and a person is named as editor.
     ...(a.ai
       ? { author: { '@id': `${SITE_URL}/#publication`, '@type': 'Organization', name: SITE_NAME, url: SITE_URL }, editor: { '@id': PERSON_ID, '@type': 'Person', name: AUTHOR_NAME, url: HUB_URL } }
       : { author: { '@id': PERSON_ID, '@type': 'Person', name: AUTHOR_NAME, url: HUB_URL } }),

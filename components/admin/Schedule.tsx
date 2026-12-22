@@ -9,7 +9,7 @@ import { previewAt } from '@/lib/morning'
 import { ask, why } from './ask'
 import { say } from './Say'
 
-type Data = { schedule_frequency: string; autosend_enabled: string; schedule_day: string; nextSend: string; issueDate: string }
+type Data = { schedule_frequency: string; autosend_enabled: string; schedule_day: string; ai_drafts: string; nextSend: string; issueDate: string }
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 export default function Schedule() {
@@ -51,9 +51,15 @@ export default function Schedule() {
                 </section>
               )}
               <section>
+                <h2>If you don’t write one</h2>
+                <Switch label={data.ai_drafts === 'true' ? 'AI drafts it' : 'Nothing goes out'} checked={data.ai_drafts === 'true'} onChange={on => save({ ai_drafts: on ? 'true' : 'false' })} />
+                <p>{data.ai_drafts === 'true' ? 'Readers see “Drafted overnight with AI” on those. It never replaces something you wrote.' : 'The morning shows as a gap on the site’s calendar.'}</p>
+              </section>
+              <section>
                 <h2>How a morning works</h2>
                 <ol className="steps">
-                  <li><b>2:41 AM</b><span>The writer drafts the issue in English and Chinese.</span></li>
+                  <li><b>The night before</b><span>You write it, any time you like.</span></li>
+                  {data.ai_drafts === 'true' && <li><b>2:41 AM</b><span>If you didn’t, AI drafts one in English and Chinese.</span></li>}
                   <li><b>{clockText(previewAt(data.issueDate))}</b><span>The preview is emailed to you with a link to stop it. That job runs on UTC, so it’s an hour later in summer.</span></li>
                   <li><b>7:00 AM</b><span>It goes out, unless you stopped it or never got the preview.</span></li>
                   <li><b>Noon</b><span>If something broke, retries end here. A late issue is held, not sent.</span></li>

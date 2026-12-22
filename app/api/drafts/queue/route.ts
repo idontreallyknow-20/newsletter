@@ -25,7 +25,7 @@ export async function POST(req: Request) {
     .replace(/[*_`]/g, '').slice(0, 140)
 
   try {
-    const [row] = await db.insert(drafts).values({ subject, previewText, bodyMarkdown, language }).returning({ id: drafts.id })
+    const [row] = await db.insert(drafts).values({ subject, previewText, bodyMarkdown, language, writtenBy: 'ai' }).returning({ id: drafts.id })
     return NextResponse.json({ ok: true, id: row.id, language, subject, words: bodyMarkdown.split(/\s+/).length })
   } catch {
     return NextResponse.json({ error: 'Failed to save draft' }, { status: 500 })

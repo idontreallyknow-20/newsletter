@@ -4,10 +4,11 @@ import { NextResponse } from 'next/server'
 import { desc } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { settings, sendLog } from '@/lib/schema'
+import { aiDrafts } from '@/lib/byline'
 import { settingsWarnings } from '@/lib/settings'
 import { nextSendLabel, normalizeFrequency, getIssueDate, weeklyDay } from '@/lib/schedule'
 
-const SCHEDULE_KEYS = ['schedule_frequency', 'autosend_enabled', 'schedule_day'] as const
+const SCHEDULE_KEYS = ['schedule_frequency', 'autosend_enabled', 'schedule_day', 'ai_drafts'] as const
 
 export async function GET() {
   try {
@@ -22,6 +23,7 @@ export async function GET() {
       schedule_frequency: normalizeFrequency(map.schedule_frequency),
       autosend_enabled: map.autosend_enabled === 'true' ? 'true' : 'false',
       schedule_day: String(weeklyDay(map)),
+      ai_drafts: aiDrafts(map) ? 'true' : 'false',
     }
     return NextResponse.json({
       ...current,

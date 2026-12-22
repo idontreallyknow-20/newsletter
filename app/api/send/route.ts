@@ -3,8 +3,9 @@ export const maxDuration = 60
 import { NextResponse } from 'next/server'
 import { and, count, eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { sentEmails, subscribers } from '@/lib/schema'
-import { getIssueDate } from '@/lib/schedule'
+import { usable, writer } from '@/lib/byline'
+import { drafts, sentEmails, subscribers } from '@/lib/schema'
+import { getIssueDate, recipientFrequenciesFor } from '@/lib/schedule'
 import { subscriberFrequenciesFor } from '@/lib/preferences'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { errorMessage, loadSettings, logRun, mailSender } from '@/lib/cron'
@@ -20,14 +21,15 @@ const pick = <T extends string>(value: unknown, allowed: readonly T[]): T[] => {
 
 const audience = (frequencies: unknown) => Array.from(new Set(pick(frequencies, ['daily', 'weekly'] as const).flatMap(f => subscriberFrequenciesFor(f))))
 
-/** How many readers a send would reach. ?languages=en&frequencies=daily,weekly */
+/** How many readers a send would reach. ?languages=en&frequencies=daily,weekly, or ?date=today for today's issue. */
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams
   try {
+    const today = q.get('date') === 'today'
     const [{ readers }] = await db.select({ readers: count() }).from(subscribers).where(and(
       eq(subscribers.status, 'active'),
       inArray(subscribers.language, pick(q.get('languages')?.split(','), ['en', 'zh'] as const)),
-      inArray(subscribers.frequency, audience(q.get('frequencies')?.split(','))),
+      inArray(subscribers.frequency, today ? recipientFrequenciesFor(await loadSettings(), getIssueDate()) : audience(q.get('frequencies')?.split(','))),
     ))
     return NextResponse.json({ readers })
   } catch {
@@ -35,7 +37,11 @@ export async function GET(req: Request) {
   }
 }
 
-/** Send from Compose. The same issue pressed twice on one day is one send. */
+/**
+ * Send from Write. The same issue pressed twice on one day is one send.
+ * With today's `issueDate` it is today's daily issue, sent by hand instead of
+ * by the morning job: same readers, same place in the archive, both editions.
+ */
 export async function POST(req: Request) {
   const deadline = Date.now() + 52_000
   try {
@@ -44,8 +50,10 @@ export async function POST(req: Request) {
     const bodyMarkdown = typeof body?.bodyMarkdown === 'string' ? body.bodyMarkdown.trim() : ''
     if (!subject || !bodyMarkdown) return NextResponse.json({ error: 'Subject and body are required' }, { status: 400 })
     const previewText = oneLine(body.previewText, 200) || null
-    const languages = pick(body.languages, ['en', 'zh'] as const)
-    const frequencies = audience(body.frequencies)
+    const daily = body.issueDate === getIssueDate()
+    if (body.issueDate && !daily) return NextResponse.json({ error: 'Only today’s issue can be sent by hand. The others go out on their morning.' }, { status: 400 })
+    const languages = daily ? ['en', 'zh'] : pick(body.languages, ['en', 'zh'] as const)
+    const by = writer(body.writtenBy)
 
     await ensureSchema()
     const s = await loadSettings()
@@ -53,15 +61,19 @@ export async function POST(req: Request) {
     mailSender(s)
 
     const date = getIssueDate()
-    const edition = { subject, previewText, bodyMarkdown }
+    const frequencies = daily ? recipientFrequenciesFor(s, date) : audience(body.frequencies)
+    const edition = { subject, previewText, bodyMarkdown, writtenBy: by }
+    const [zhRow] = daily ? await db.select().from(drafts).where(and(eq(drafts.issueDate, date), eq(drafts.language, 'zh'))).limit(1) : []
+    const zhDraft = usable(zhRow)
+    const zhToday = zhDraft && { subject: zhDraft.subject || subject, previewText: zhDraft.previewText, bodyMarkdown: zhDraft.bodyMarkdown!, writtenBy: zhDraft.writtenBy }
     const zhOnly = languages.length === 1 && languages[0] === 'zh'
     const sendKey = sendKeyFor({ date, subject, body: bodyMarkdown, frequencies, languages })
-    const created = await createIssue({ sendKey, date, en: edition, zh: zhOnly ? edition : null, frequencies, languages })
+    const created = await createIssue({ ...(daily ? { issueDate: date } : { sendKey }), date, en: edition, zh: zhOnly ? edition : zhToday, frequencies, languages })
 
     let id: number
     if (created) id = created.id
     else {
-      const earlier = await findIssue({ sendKey })
+      const earlier = await findIssue(daily ? { issueDate: date } : { sendKey })
       if (!earlier) return NextResponse.json({ error: 'Send failed' }, { status: 500 })
       if (earlier.status === 'sent') return NextResponse.json({ success: true, alreadySent: true, sent: earlier.recipientCount ?? 0, errors: 0, id: earlier.id })
       id = earlier.id

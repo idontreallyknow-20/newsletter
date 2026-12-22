@@ -32,7 +32,7 @@ const KEY_LIFE_MS = 23 * 3_600_000
 
 type Settings = Record<string, string>
 
-export interface Edition { subject: string; previewText?: string | null; bodyMarkdown: string }
+export interface Edition { subject: string; previewText?: string | null; bodyMarkdown: string; writtenBy?: string | null }
 
 export interface NewIssue {
   /** Set for the scheduled daily issue: one per day. */
@@ -86,9 +86,9 @@ export async function createIssue(issue: NewIssue): Promise<{ id: number; reader
   const list = (values: string[]) => sql.join(values.map(v => sql`${v}`), sql`, `)
   const { rows } = await db.execute(sql`
     WITH issue AS (
-      INSERT INTO sent_emails (subject, preview_text, body_html, body_markdown, subject_zh, preview_text_zh, body_markdown_zh, slug, issue_date, send_key, recipient_count, status, sent_at)
+      INSERT INTO sent_emails (subject, preview_text, body_html, body_markdown, subject_zh, preview_text_zh, body_markdown_zh, written_by, written_by_zh, slug, issue_date, send_key, recipient_count, status, sent_at)
       VALUES (${subject}, ${en.previewText ?? null}, ${markdownToHtml(en.bodyMarkdown)}, ${en.bodyMarkdown},
-        ${zh ? oneLine(zh.subject, 250) : null}, ${zh?.previewText ?? null}, ${zh?.bodyMarkdown ?? null},
+        ${zh ? oneLine(zh.subject, 250) : null}, ${zh?.previewText ?? null}, ${zh?.bodyMarkdown ?? null}, ${en.writtenBy ?? null}, ${zh?.writtenBy ?? null},
         ${slug}, ${issue.issueDate ?? null}, ${issue.sendKey ?? null}, 0, 'sending', ${now}::timestamp)
       ON CONFLICT DO NOTHING
       RETURNING id
@@ -118,7 +118,7 @@ export async function findIssue(by: { id?: number; issueDate?: string; sendKey?:
 }
 
 /** The email for each language, ready for one reader's links. Same input, same bytes: a repeated request must match. */
-export function issueComposer(s: Settings, issue: Pick<SentEmail, 'subject' | 'previewText' | 'bodyMarkdown' | 'subjectZh' | 'previewTextZh' | 'bodyMarkdownZh' | 'slug' | 'issueDate' | 'sentAt'>) {
+export function issueComposer(s: Settings, issue: Pick<SentEmail, 'subject' | 'previewText' | 'bodyMarkdown' | 'subjectZh' | 'previewTextZh' | 'bodyMarkdownZh' | 'slug' | 'issueDate' | 'sentAt'> & Partial<Pick<SentEmail, 'writtenBy' | 'writtenByZh'>>) {
   const { newsletterName, baseUrl, mailingAddress, replyTo } = senderFrom(s)
   const cache = new Map<string, { edition: Edition; html: string; text: string; own: boolean }>()
   const edition = (language: EmailLanguage) => {
@@ -138,7 +138,7 @@ export function issueComposer(s: Settings, issue: Pick<SentEmail, 'subject' | 'p
     const links = readerLinks(reader.email, baseUrl)
     const slug = issue.slug || slugify(issue.subject)
     const shared = {
-      newsletterName, language, subject: e.subject, previewText: e.previewText || undefined, siteUrl: baseUrl, mailingAddress, replies: !!replyTo,
+      newsletterName, language, subject: e.subject, previewText: e.previewText || undefined, siteUrl: baseUrl, mailingAddress, replies: !!replyTo, writtenBy: issue.writtenBy, writtenByZh: issue.writtenByZh,
       issueDate: issue.issueDate ?? torontoDate(issue.sentAt),
       readOnlineUrl: slug ? `${baseUrl}${language === 'zh' && own ? '/zh' : ''}/issues/${slug}` : undefined,
       notice: own ? undefined : '这一期没有中文版，下面是英文原文。',

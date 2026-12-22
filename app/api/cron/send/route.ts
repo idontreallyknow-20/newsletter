@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { and, eq, inArray } from 'drizzle-orm'
 import Anthropic from '@anthropic-ai/sdk'
 import { db } from '@/lib/db'
+import { usable } from '@/lib/byline'
 import { subscribers, drafts } from '@/lib/schema'
 import { getIssueDate, evaluateSend, recipientFrequenciesFor, sendWindow, isSendDay, weeklyDay } from '@/lib/schedule'
 import { translateIssue } from '@/lib/translate'
@@ -36,7 +37,7 @@ export async function GET(req: Request) {
     const window = sendWindow()
     if (window === 'too_early') return skip('too_early') // in winter the first run is at 6; nothing to log
 
-    const [[enDraft], [zhDraft], existing] = await Promise.all([
+    const [[enDraft], [zhRow], existing] = await Promise.all([
       db.select().from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'en'))).limit(1),
       db.select().from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'zh'))).limit(1),
       findIssue({ issueDate }),
@@ -72,10 +73,11 @@ export async function GET(req: Request) {
     signingSecret()
     mailSender(s)
     const { newsletterName } = senderFrom(s)
-    const en: Edition = { subject: enDraft.subject || newsletterName, previewText: enDraft.previewText, bodyMarkdown: enDraft.bodyMarkdown! }
+    const en: Edition = { subject: enDraft.subject || newsletterName, previewText: enDraft.previewText, bodyMarkdown: enDraft.bodyMarkdown!, writtenBy: enDraft.writtenBy }
     const frequencies = recipientFrequenciesFor(s, issueDate)
+    const zhDraft = usable(zhRow)
     const zh = zhDraft?.bodyMarkdown
-      ? { subject: zhDraft.subject || en.subject, previewText: zhDraft.previewText, bodyMarkdown: zhDraft.bodyMarkdown }
+      ? { subject: zhDraft.subject || en.subject, previewText: zhDraft.previewText, bodyMarkdown: zhDraft.bodyMarkdown, writtenBy: zhDraft.writtenBy }
       : await translateNow(en, frequencies, issueDate)
 
     // The unique index on issue_date means a second trigger gets nothing back.
@@ -104,8 +106,10 @@ async function translateNow(en: Edition, frequencies: string[], issueDate: strin
   if (!reader) return null
   try {
     const zh = await translateIssue(new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }), en.subject, en.bodyMarkdown, 20_000)
-    await db.insert(drafts).values({ ...zh, language: 'zh', issueDate })
-    return zh
+    const [old] = await db.select({ id: drafts.id }).from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'zh'))).limit(1)
+    if (old) await db.update(drafts).set({ ...zh, writtenBy: 'ai', skippedAt: null, updatedAt: new Date() }).where(eq(drafts.id, old.id))
+    else await db.insert(drafts).values({ ...zh, language: 'zh', issueDate, writtenBy: 'ai' })
+    return { ...zh, writtenBy: 'ai' }
   } catch (err) {
     console.error('[send] zh translation failed, sending English to Chinese readers:', errorMessage(err))
     return null

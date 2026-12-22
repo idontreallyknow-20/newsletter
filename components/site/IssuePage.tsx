@@ -57,11 +57,11 @@ export function Daily({ lang, issue, older, newer, sentAt, bodyHtml }: { lang: L
   const parts = body ? blocks(body) : []
   const path = at(lang, `/issues/${issue.slug}`)
   const ld = [
-    articleJsonLd({ path, title, description: describe(issue, lang), datePublished: sentAt.toISOString(), section: 'Economics and AI', wordCount: body.split(/\s+/).length, lang, image: `${path}/opengraph-image`, ai: true }),
+    articleJsonLd({ path, title, description: describe(issue, lang), datePublished: sentAt.toISOString(), section: 'Economics and AI', wordCount: body.split(/\s+/).length, lang, image: `${path}/opengraph-image`, ai: issue.writtenBy === 'ai' }),
     breadcrumbJsonLd([{ name: 'Daily Brief', url: `${SITE_URL}${zh ? '/zh' : ''}` }, { name: COPY[lang].archive.title, url: `${SITE_URL}${at(lang, '/issues')}` }, { name: title, url: `${SITE_URL}${path}` }]),
   ]
   return (
-    <Frame lang={lang} twin={zh ? `/issues/${issue.slug}` : issue.hasZh ? `/zh/issues/${issue.slug}` : undefined} slug={issue.slug} date={issue.date} kind={i.daily} by={i.by} title={title} mins={minutes(body)} older={older} newer={newer} ld={ld}>
+    <Frame lang={lang} twin={zh ? `/issues/${issue.slug}` : issue.hasZh ? `/zh/issues/${issue.slug}` : undefined} slug={issue.slug} date={issue.date} kind={i.daily} by={issue.writtenBy === 'ai' ? i.by : zh && issue.writtenByZh === 'ai' ? i.byTranslated : i.byLong} title={title} mins={minutes(body)} older={older} newer={newer} ld={ld}>
       {parts.length ? parts.map((b, n) => (
         <div className="block" key={n}>
           <div dangerouslySetInnerHTML={{ __html: b.html }} />

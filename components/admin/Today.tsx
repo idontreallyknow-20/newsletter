@@ -16,7 +16,7 @@ import Missed, { type Got } from './Missed'
 import { say } from './Say'
 
 interface Facts {
-  items: PreviewItem[]; settings: { schedule_frequency: string; autosend_enabled: string; schedule_day: string }
+  items: PreviewItem[]; settings: { schedule_frequency: string; autosend_enabled: string; schedule_day: string; ai_drafts: string }
   log: SendLogRow[]; warnings: SettingsWarning[]; latest: SentEmail | null; got: Got | null
 }
 
@@ -69,7 +69,7 @@ export default function Today() {
             <h1>{m.title}</h1>
             <p className="now-line">{m.line}{m.state === 'out' && f.latest && ` ${readers(f.got?.counts.sent || f.latest.recipientCount || 0)} ${(f.got?.counts.sent || f.latest.recipientCount) === 1 ? 'has' : 'have'} it.`}</p>
             {m.missedToday && <p className="now-miss">Nothing went out today. {spoken(f.log.find(r => r.job === 'send') ?? { message: null } as SendLogRow) ?? ''}</p>}
-            {subject && <p className="now-subject">{subject}{item && <span className="when">{item.words} words{item.hasZh ? ', with a Chinese edition' : ', no Chinese edition yet'}</span>}</p>}
+            {subject && <p className="now-subject">{subject}{item && <span className="when">{item.writtenBy === 'owner' ? 'By you' : 'Drafted with AI'}, {item.words} words, {item.hasZh ? 'with a Chinese edition' : 'no Chinese edition'}</span>}</p>}
             {item?.tooLongKb && <p className="now-miss">It’s {item.tooLongKb} KB. Gmail cuts emails off near 100 KB and hides the Unsubscribe link. Shorten it.</p>}
             <div className="row">
               {(m.state === 'ready' || m.state === 'due' || m.state === 'held') && <Link className="btn btn--sun" href={`/preview?date=${m.date}`}>Read it</Link>}
@@ -77,7 +77,8 @@ export default function Today() {
               {m.state === 'held' && item?.source === 'database' && !item.previewSentAt && <button type="button" className="btn" disabled={busy} onClick={() => act(m.date, 'email', 'Preview sent')}>Email me the preview</button>}
               {m.state === 'skipped' && <button type="button" className="btn btn--sun" disabled={busy} onClick={() => act(m.date, 'unskip', 'Back on. It goes out at 7:00.')}>Send it after all</button>}
               {m.state === 'found' && <button type="button" className="btn btn--sun" disabled={busy} onClick={() => act(m.date, 'import', 'Picked up')}>{busy ? 'Picking it up' : 'Pick it up'}</button>}
-              {(m.state === 'missing' || m.state === 'waiting') && <Link className="btn" href={`/compose/en?date=${m.date}`}>Write it yourself</Link>}
+              {(m.state === 'missing' || m.state === 'waiting') && <Link className="btn btn--sun" href={`/compose/en?date=${m.date}`}>Write {m.tomorrow ? 'tomorrow’s' : 'today’s'} issue</Link>}
+              {m.state === 'ready' && item?.writtenBy === 'ai' && <Link className="btn" href={`/compose/en?date=${m.date}`}>Write your own instead</Link>}
               {(m.state === 'off' || m.state === 'rest') && <Link className="btn btn--sun" href="/schedule">Open the schedule</Link>}
               {m.state === 'out' && f.latest?.slug && <a className="btn btn--sun" href={`/issues/${f.latest.slug}`}>See it on the site</a>}
             </div>

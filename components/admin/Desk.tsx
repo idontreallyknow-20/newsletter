@@ -30,7 +30,7 @@ export default function Desk({ children }: { children: ReactNode }) {
     <>
       <a className="jump" href="#main">Skip to the page</a>
       <header className="desk-head">
-        <Link className="head-mark" href="/dashboard" aria-label="Daily Brief dashboard">Daily<span className="dot" />Brief</Link>
+        <Link className="head-mark" href="/dashboard">Daily<span className="dot" />Brief</Link>
         <nav className="desk-nav" aria-label="Dashboard">{MAIN.map(link)}</nav>
         <nav className="desk-rest" aria-label="More">{REST.map(link)}<a href="/">Site</a><button type="button" onClick={signOut}>Sign out</button></nav>
       </header>

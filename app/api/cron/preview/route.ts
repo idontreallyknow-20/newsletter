@@ -8,6 +8,7 @@ import { drafts, sentEmails } from '@/lib/schema'
 import { cronAuthorized, loadSettings, logRun, notifyOwner, errorMessage } from '@/lib/cron'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { queuedFromGitHub } from '@/lib/queue'
+import { aiDrafts, ownersDraft } from '@/lib/byline'
 import { sendOwnerPreview } from '@/lib/preview'
 import { getIssueDate } from '@/lib/schedule'
 
@@ -34,6 +35,12 @@ async function handle(req: Request) {
       return NextResponse.json({ skipped: true, reason: 'already_sent', issueDate })
     }
 
+    const own = await ownersDraft(issueDate)
+    if (own || !aiDrafts(s)) {
+      await logRun({ job: 'generate', issueDate, status: 'skipped', message: own ? 'You wrote this one yourself, so the AI draft was left out' : 'AI drafts are off, so the new file was left out' })
+      return NextResponse.json({ skipped: true, reason: own ? 'owner_wrote_it' : 'ai_drafts_off', issueDate })
+    }
+
     const en = await queuedFromGitHub(issueDate, 'en')
     if (!en) {
       await logRun({ job: 'generate', issueDate, status: 'error', message: `queue/${issueDate}.en.json not found or invalid on GitHub` })
@@ -42,14 +49,13 @@ async function handle(req: Request) {
     const zh = await queuedFromGitHub(issueDate, 'zh')
 
     // The committed file is the source of truth for that day. Replace whatever
-    // draft is there (a Compose draft the 5 AM job stamped, an older commit),
-    // but keep a skip the owner already recorded.
+    // draft is there, but keep a skip the owner already recorded.
     for (const [language, issue] of [['en', en], ['zh', zh]] as const) {
       if (!issue) continue
       const [existing] = await db.select({ id: drafts.id }).from(drafts)
         .where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, language))).limit(1)
-      if (existing) await db.update(drafts).set({ ...issue, updatedAt: new Date() }).where(eq(drafts.id, existing.id))
-      else await db.insert(drafts).values({ ...issue, language, issueDate })
+      if (existing) await db.update(drafts).set({ ...issue, writtenBy: 'ai', updatedAt: new Date() }).where(eq(drafts.id, existing.id))
+      else await db.insert(drafts).values({ ...issue, language, issueDate, writtenBy: 'ai' })
     }
 
     const { to } = await sendOwnerPreview({ settings: s, issueDate, issue: en })

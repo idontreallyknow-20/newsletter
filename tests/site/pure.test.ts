@@ -11,7 +11,7 @@ import { clockText, localMinutes, sunriseMinutes } from '@/lib/sun'
 import type { PreviewItem } from '@/app/api/preview/route'
 
 const issue = (o: Partial<DailyIssue> = {}): DailyIssue => ({
-  date: '2026-12-17', slug: 'a', subject: 'Rates', subjectZh: null, hasZh: false, bodyZh: null, previewText: null, previewTextZh: null,
+  date: '2026-12-17', slug: 'a', subject: 'Rates', subjectZh: null, hasZh: false, writtenBy: 'ai', writtenByZh: 'ai', bodyZh: null, previewText: null, previewTextZh: null,
   body: 'The Bank held today.\n\n## What happened\n\nThe policy rate stayed at 2.25% for a third straight meeting in Ottawa. Tiff Macklem said “we have room to wait and see” on Wednesday.\n\nThat hits **term premium**, which means the extra yield lenders ask for on long loans.\n\n## The takeaway\n\nWatch January 27. Then check your renewal date.', ...o,
 })
 
@@ -72,7 +72,7 @@ describe('Toronto sunrise', () => {
 
 describe('is the next issue going out?', () => {
   const on = { autosend_enabled: 'true', schedule_frequency: 'daily', schedule_day: '1' }
-  const item = (o: Partial<PreviewItem> = {}): PreviewItem => ({ issueDate: '2026-12-22', source: 'database', subject: 'S', previewText: '', words: 600, hasZh: true, previewSentAt: '2026-12-22T09:02:00Z', skipped: false, sent: false, blocker: null, tooLongKb: null, html: 'x', zhHtml: null, draftId: 1, zhDraftId: null, ...o })
+  const item = (o: Partial<PreviewItem> = {}): PreviewItem => ({ issueDate: '2026-12-22', source: 'database', subject: 'S', previewText: '', words: 600, hasZh: true, previewSentAt: '2026-12-22T09:02:00Z', skipped: false, sent: false, blocker: null, tooLongKb: null, html: 'x', zhHtml: null, draftId: 1, zhDraftId: null, writtenBy: 'ai', zhStale: false, ...o })
   const six = '2026-12-22T11:00:00Z'
   const ask = (now: string, items: PreviewItem[] = [], latest: Parameters<typeof morning>[0]['latest'] = null, settings: Record<string, string> = on) => morning({ now: new Date(now), settings, items, latest })
 
