@@ -7,6 +7,7 @@ import Header from '@/components/site/Header'
 import { ArchivePage } from '@/components/site/pages'
 import { COPY, SKY } from '@/lib/copy'
 import { asked, choose, fold, matcher, unbroken } from '@/lib/find'
+import { held } from '@/lib/reading'
 import { relabelled } from '@/lib/printed'
 
 const css = readFileSync('app/site.css', 'utf8'), said = (lang: 'en' | 'zh') => JSON.stringify([COPY[lang], SKY[lang]]) + Object.values(COPY[lang]).flatMap(v => Object.values(v)).map(String).join(' ')
@@ -66,6 +67,9 @@ describe('the search', () => {
     await user.keyboard('{ArrowUp}'); expect(last.getAttribute('aria-selected')).toBe('true'); await user.keyboard('{Enter}'); expect(opened).toHaveBeenCalledOnce()
   })
   it('keeps GPT-4-level in one piece', () => { expect(unbroken('GPT-4-level')).toBe('GPT-\u20604-\u2060level'); expect(unbroken('a low-cost run - 4')).toBe('a low-cost run - 4') })
+  it('holds it in an issue with a span, so what is copied is what was written', () => {
+    expect(held('<p>GPT-3.5-level, <a href="https://x.ca/2026-12-16-a">10-year</a> and low-cost</p>')).toBe('<p>GP<span class="word">T-3.5-l</span>evel, <a href="https://x.ca/2026-12-16-a">1<span class="word">0-y</span>ear</a> and low-cost</p>')
+  })
 })
 
 describe('the layout holds', () => {

@@ -35,19 +35,19 @@ ${Object.entries(made).map(([n, p]) => `  ${n}: [${p.map(x => `'${x}'`).join(', 
 `)
 console.log(`${Object.keys(SCENES).length} pictures, ${Math.round(total / 1024)} KB`)
 
-// The moments further down the page. Text is set round the ones it stands
-// beside, so their edge is read off the print itself.
+// The moments further down the page. Text is set round the ones on
+// its right, so their edge is read off the print itself.
 const stamp = createHash('sha1'), lines = []
 const mask = async (svg, w, h) => { const { data, info } = await sharp(Buffer.from(svg)).resize(w, h).extractChannel('alpha').raw().toBuffer({ resolveWithObject: true }); return (x, y) => x >= 0 && x < info.width && y >= 0 && y < info.height && data[y * info.width + x] > 90 }
 const edge = async (m, still, move) => {
-  const [w, h] = m.size, on = await mask(still, w, h), go = move && await mask(move, w, h), left = m.form === 'in', rows = [], [f, t] = [m.from ?? [0, 0], m.to ?? [0, 0]], way = [[0, 0], ...Array.from({ length: 25 }, (_, i) => [0, 1].map(k => f[k] + (t[k] - f[k]) * i / 24))]
+  const [w, h] = m.size, on = await mask(still, w + (m.more ?? 0), h), go = move && await mask(move, w, h), rows = [], [f, t] = [m.from ?? [0, 0], m.to ?? [0, 0]], way = [[0, 0], ...Array.from({ length: 25 }, (_, i) => [0, 1].map(k => f[k] + (t[k] - f[k]) * i / 24))]
   for (let y = 0; y < h; y++) {
-    let x = 0; const at = k => (left ? w - 1 - k : k), moves = way.map(([a, b]) => [a * w / 100, b * h / 100].map(Math.round))
-    while (x < w && !on(at(x), y) && !(go && (!m.behind || m.clip) && !m.fades && moves.some(([a, b]) => go(at(x) - a, y - b)))) x++
+    let x = 0; const moves = way.map(([a, b]) => [a * w / 100, b * h / 100].map(Math.round))
+    while (x < w && !on(x, y) && !(go && (!m.behind || m.clip) && !m.fades && moves.some(([a, b]) => go(x - a, y - b)))) x++
     rows.push(x)
   }
   // one step for every fourteenth of the height, as wide as the widest thing on it
-  const n = 14, step = Array.from({ length: n }, (_, i) => Math.min(...rows.slice(Math.floor(i * h / n), Math.ceil((i + 1) * h / n)))), pc = (x, y) => `${Math.round((left ? w - x : x) / w * 100)}% ${Math.round(y / n * 100)}%`
+  const n = 14, step = Array.from({ length: n }, (_, i) => Math.min(...rows.slice(Math.floor(i * h / n), Math.ceil((i + 1) * h / n)))), pc = (x, y) => `${Math.round(x / w * 100)}% ${Math.round(y / n * 100)}%`
   const pts = [pc(w, 0), ...step.flatMap((x, i) => [pc(x, i), pc(x, i + 1)]), pc(w, n)]
   return `polygon(${pts.filter((p, i) => p !== pts[i - 1] && !(i && pts[i + 1] && [pts[i - 1], p, pts[i + 1]].every(q => q.split(' ')[0] === p.split(' ')[0]))).join(', ')})`
 }
@@ -61,17 +61,17 @@ for (const [scene, list] of Object.entries(MOMENTS)) {
   const out = []
   for (const [i, m] of list.entries()) {
     const at = `${scene}-${i + 1}`, base = 1000 + Object.keys(MOMENTS).indexOf(scene) * 10 + i, cut = (part, [pw, ph], seed) => { const b = block(seed); m[part](b); return b.svg({ w: pw, h: ph, night: true }) }
-    const still = cut('still', m.size, base), move = m.move && cut('move', m.run ?? m.size, base + 500), back = m.back && cut('back', m.size, base + 700)
+    const sheet = [m.size[0] + (m.more ?? 0), m.size[1]], still = cut('still', sheet, base), move = m.move && cut('move', m.run ?? m.size, base + 500), back = m.back && cut('back', m.size, base + 700)
     for (const [name, svg] of [[at, still], [`${at}-go`, move], [`${at}-back`, back]]) if (svg) { writeFileSync(new URL(`${name}.svg`, dir), svg); stamp.update(svg); const z = gzipSync(svg).length; weight += z; if (z > 8000 || process.argv.includes('-v')) console.log(name, svg.length, z) }
     const rest = Object.fromEntries(Object.entries(m).filter(([, v]) => typeof v !== 'function'))
-    out.push(`    ${JSON.stringify({ ...rest, go: Boolean(move), ...(back && { back: true }), ...(['out', 'in', 'tall'].includes(m.form) && { edge: await edge(m, still, move) }) })},`)
+    out.push(`    ${JSON.stringify({ ...rest, go: Boolean(move), ...(back && { back: true }), ...(['out', 'tall'].includes(m.form) && { edge: await edge(m, still, move) }) })},`)
   }
   lines.push(`  ${scene}: [\n${out.join('\n')}\n  ],`)
 }
 writeFileSync(new URL('../../components/site/art/spots.ts', import.meta.url), `// Written by npm run art.
 import type { Cover } from '@/lib/covers'
 
-export interface Spot { form: 'out' | 'in' | 'tall' | 'band' | 'end'; size: number[]; go: boolean; back?: boolean; run?: number[]; side?: string; ground?: string; from?: number[]; to?: number[]; around?: number[]; clip?: number[]; over?: boolean; behind?: boolean; fades?: boolean; edge?: string }
+export interface Spot { form: 'out' | 'in' | 'tall' | 'band' | 'end'; size: number[]; more?: number; go: boolean; back?: boolean; run?: number[]; side?: string; ground?: string; from?: number[]; to?: number[]; around?: number[]; clip?: number[]; over?: boolean; behind?: boolean; fades?: boolean; edge?: string }
 export const STAMP = '${stamp.digest('hex').slice(0, 8)}'
 /** "street" is for an issue without a picture. */
 export const SPOTS: Record<Cover | 'street', readonly Spot[]> = {

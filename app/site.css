@@ -31,7 +31,8 @@
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 76px; }
 /* On a very wide screen the name grows with the window, so the small type goes some of the way with it. */
 @media (min-width: 2100px) { html { font-size: 125%; } }
-@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+/* Only for a link pressed on this page. Coming from another one the page is still settling, and a slow scroll would end beside its mark. */
+@media (prefers-reduced-motion: no-preference) { html:focus-within { scroll-behavior: smooth; } }
 body { margin: 0; background: var(--paper); color: var(--text); font: 400 1.0625rem/1.6 var(--body); overflow-wrap: break-word; }
 h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote, fieldset { margin: 0; padding: 0; border: 0; }
 ul, ol { list-style: none; }
@@ -519,6 +520,8 @@ mark { background: var(--lamp); color: #101a38; }
 
 /* ---- read aloud ---- */
 ::highlight(spoken) { background-color: #ffcf70; color: #101a38; }
+/* Set tight, the mark of one line would cover the foot of the line above. */
+:is(h1, h1 *)::highlight(spoken) { background-color: transparent; color: #ffcf70; } .prose :is(h2, h2 *, h3, h3 *)::highlight(spoken) { background-color: transparent; color: var(--sun-text); }
 .aloud { position: fixed; z-index: 25; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); translate: -50% 0; display: flex; border: 2px solid #e6e8e4; background: #101a38; color: #e6e8e4; }
 .aloud button { min-width: 72px; min-height: 48px; padding: 0 18px; border: 0; background: none; font: 600 1rem var(--small); cursor: pointer; }
 .aloud button + button { border-left: 1px solid #47557f; }
@@ -603,22 +606,26 @@ mark { background: var(--lamp); color: #101a38; }
 .issue { --u: .8px; --out: var(--pad); --gap: clamp(32px, 9vw, 180px); }
 @media (min-width: 700px) { .issue { --u: 1.6px; --out: max(var(--pad), 50vw - 20.5rem); } }
 @media (min-width: 1001px) { .issue { --u: 1.35px; --out: max(var(--pad), 100vw - var(--pad) - 62rem - var(--gap)); } .issue:not(:has(.rail)) { --out: max(var(--pad), 50vw - 20.5rem); } }
-@media (min-width: 1200px) { .issue { --u: 1.8px; } } @media (min-width: 1400px) { .issue { --u: 2.3px; } } @media (min-width: 1800px) { .issue { --u: 2.8px; } }
+@media (min-width: 1200px) { .issue { --u: 1.8px; } } @media (min-width: 1400px) { .issue { --u: 2.3px; } } @media (min-width: 1800px) { .issue { --u: 2.8px; } } @media (min-width: 2100px) { .issue { --u: 3.5px; } .spot[data-more] { --u: max(3.5px, var(--out) / (.7 * var(--w) + var(--more))); } }
 .spot { position: relative; width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u)); pointer-events: none; view-timeline: --spot block; }
 .spot img { display: block; width: 100%; height: 100%; max-width: none; }
 .spot > img { position: relative; } .spot-back { position: absolute; inset: 0; } .spot-go { position: absolute; inset: 0; transform-origin: var(--o, 50% 50%); }
 .spot--out, .spot--tall { float: right; margin: .4em max(-1 * var(--out), -.7 * var(--w) * var(--u)) 0 20px; shape-outside: var(--edge) border-box; shape-margin: 20px; }
+/* These run off the page, so a wide page shows more of them. */
+.spot[data-more] > img { width: max(100%, 100% + var(--out) - .7 * var(--w) * var(--u)); object-fit: cover; object-position: 0 0; }
 .spot--band { container-type: inline-size; clear: both; width: auto; height: calc(max(var(--h), var(--rh)) * var(--u) + 11px); margin: 2.6em calc(-1 * var(--out)) 0 0; background: url('/art/ground.svg') 0 100% / 480px 11px repeat-x; overflow: clip; --u: 1.15px; }
-@media (min-width: 700px) { .spot--band { --u: 1.6px; } } @media (min-width: 1400px) { .spot--band { --u: 2.1px; } } @media (min-width: 1800px) { .spot--band { --u: 2.5px; } }
+@media (min-width: 700px) { .spot--band { --u: 1.6px; } } @media (min-width: 1400px) { .spot--band { --u: 2.1px; } } @media (min-width: 1800px) { .spot--band { --u: 2.5px; } } @media (min-width: 2100px) { .spot--band { --u: 3.1px; } }
 @media (max-width: 1000px) { .spot--band { margin-left: calc(-1 * var(--out)); } }
 .spot--band[data-ground='sea'] { background-image: url('/art/sea.svg'); }
-.spot--in { float: left; margin: .4em 20px 0 calc(-1 * var(--pad)); shape-outside: var(--edge) border-box; shape-margin: 20px; } @media (min-width: 1200px) { .spot--in { margin-left: calc(-1 * min(var(--gap) - 40px, .45 * var(--w) * var(--u))); } }
+.spot--in { float: left; margin: .4em 20px 0 calc(-1 * var(--pad)); } @media (min-width: 1200px) { .spot--in { margin-left: calc(-1 * min(var(--gap) - 40px, .45 * var(--w) * var(--u))); } }
 .spot--band > img { position: absolute; bottom: 10px; width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u)); } .spot--band[data-side='right'] > img { right: calc(6 * var(--u)); }
 .spot--band .spot-go { --far: 100cqi - (var(--w) + var(--rw) + 10) * var(--u); --near: 0px; inset: auto auto 10px 0; width: calc(var(--rw) * var(--u)); height: calc(var(--rh) * var(--u)); translate: calc(.7 * (var(--far))); }
 .spot--band[data-over] .spot-go { --far: 100cqi - .9 * var(--rw) * var(--u); }
 .spot--band[data-side='left'] .spot-go { --near: (var(--w) - 8) * var(--u); --far: 100cqi - .8 * var(--rw) * var(--u); translate: calc(var(--near) + .4 * (var(--far) - (var(--near)))); }
 .figure, .sources, .fin { clear: both; }
-.spot + .block { margin-top: 1.15em; } .block:has(> h2) + .spot + .block, .prose h2 + .spot + .block { margin-top: .6em; } .spot--band + * { margin-top: 0; } .spot--band + h2, .spot--band + .block > h2:first-child { margin-top: .8em; }
+.spot + .block { margin-top: 1.15em; } .block:has(> h2) + .spot + .block, .prose h2 + .spot + .block { margin-top: .6em; } @media screen { .spot--band + * { margin-top: 0; } .spot--band + h2, .spot--band + .block > h2:first-child { margin-top: .8em; } }
+/* Large type leaves no room for words beside a drawing, so it gets a line of its own. */
+.prose { container: prose / inline-size; } @media (max-width: 699px) { @container prose (max-width: 13em) { .spot--out, .spot--tall, .spot--in { float: none; margin-top: 1.4em; } .spot--out, .spot--tall { margin-left: auto; } } } @media (min-width: 700px) { @container prose (max-width: 23em) { .spot--out, .spot--tall, .spot--in { float: none; margin-top: 1.4em; } .spot--out, .spot--tall { margin-left: auto; } } }
 @media (prefers-reduced-motion: no-preference) { @supports (animation-timeline: view()) {
   .spot-go { animation: spot-go linear both; animation-timeline: --spot; animation-range: entry 40% exit 30%; }
   .spot--band .spot-go { animation-name: spot-cross; } .spot[data-fades] .spot-go { animation-name: art-lit; animation-range: entry 60% cover 55%; }
@@ -629,10 +636,10 @@ mark { background: var(--lamp); color: #101a38; }
 .prose > .block:first-child { display: flow-root; }
 .prose > .block:first-child > p:first-child::first-letter { float: left; margin: .02em .12em 0 0; padding: .1em .12em .08em; font: 800 4.6em/.74 var(--f-headline), var(--head); font-stretch: 50%; color: #101a38; background: radial-gradient(circle, #101a38 24%, transparent 30%) 0 100% / 6px 6px repeat-x, var(--sun); }
 :lang(zh) .prose > .block:first-child > p:first-child::first-letter { margin-right: .16em; font-size: 2.95em; }
-.block > h2:first-child, .prose > h2 { display: flow-root; padding-top: .42em; border-top: 1px solid var(--ink); } :is(.spot--band, .figure) + h2, .spot--band + .block > h2:first-child { padding-top: 0; border-top: 0; }
+.block > h2:first-child, .prose > h2 { display: flow-root; padding-top: .42em; border-top: 1px solid var(--ink); } .figure + h2 { padding-top: 0; border-top: 0; } @media screen { .spot--band + h2, .spot--band + .block > h2:first-child { padding-top: 0; border-top: 0; } }
 
 .issue-next { align-self: end; } .spot--end { --u: min(2.6px, 100cqi / 236); margin-bottom: 0; } .issue-next { container-type: inline-size; }
-@media print { .spot { display: none; } .prose h2 { break-after: avoid; } .prose > .block:first-child > p:first-child::first-letter { padding: 0; background: none; } }
+@media print { .spot, .fin { display: none; } .prose h2 { break-after: avoid; } .prose > .block:first-child > p:first-child::first-letter { padding: 0; background: none; } }
 
 .turn { align-self: end; border-bottom: 1px solid var(--ink); }
 .turn a { display: block; padding: 16px 0 20px; border-top: 1px solid var(--ink); text-decoration: none; }
@@ -660,11 +667,13 @@ mark { background: var(--lamp); color: #101a38; }
 .page-p, .lost > p { margin-top: clamp(16px, 2.4vw, 40px); max-width: 34em; font-size: clamp(1.125rem, 1.5vw, 1.375rem); line-height: 1.5; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .page--join .join { max-width: 620px; margin-top: 28px; } .page--join .page-p + p:has(.btn) { margin-top: 24px; }
+/* The answer says when it goes out, so it takes the place of the line that did. */
+.page--join > div:has(> .join--done) > .page-p { display: none; }
 /* A form and its piece of the street, which stands on the footer. */
 main:is(.page--join, .simple--cut) { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 36vw, 900px); column-gap: clamp(24px, 4vw, 72px); padding-bottom: 0; }
 .page--join { grid-template-rows: auto 1fr; } .page--join > h1 { grid-column: 1 / -1; } .page--join > div { padding-bottom: clamp(40px, 5vw, 80px); }
-.cut { align-self: end; width: 100%; height: auto; }
-@media (max-width: 860px) { main:is(.page--join, .simple--cut) { grid-template-columns: minmax(0, 1fr); } .cut { width: calc(100% + 2 * var(--pad)); max-width: none; margin: 0 calc(-1 * var(--pad)); } }
+.cut { align-self: end; width: calc(100% + var(--pad)); max-width: none; height: auto; margin-right: calc(-1 * var(--pad)); }
+@media (max-width: 860px) { main:is(.page--join, .simple--cut) { grid-template-columns: minmax(0, 1fr); } .cut { width: calc(100% + 2 * var(--pad)); margin-left: calc(-1 * var(--pad)); } }
 /* Somebody who pressed 中文 on a page there is no Chinese of lands on #english, and only they see why they are here. */
 .only-en { scroll-margin-top: 100vh; } .only-en:not(:target) { display: none; }
 .page--join .field-error { margin-top: 18px; }

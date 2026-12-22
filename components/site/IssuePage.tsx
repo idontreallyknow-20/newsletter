@@ -1,8 +1,9 @@
 import { Fragment, type ReactNode } from 'react'
 import { COPY, SKY, at, dateText, isoDate, type Lang } from '@/lib/copy'
 import { SITE_URL, articleJsonLd, breadcrumbJsonLd, shareImage } from '@/lib/seo'
+import { unbroken } from '@/lib/find'
 import { issueNumber, sourcesIn } from '@/lib/frontpage'
-import { blocks, minutes } from '@/lib/reading'
+import { blocks, held, minutes } from '@/lib/reading'
 import { describe } from '@/lib/describe'
 import { byline, speaksAsI } from '@/lib/byline'
 import { markdownToHtml } from '@/lib/markdown'
@@ -47,7 +48,7 @@ function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, ch
             </div>
           </header>
           <div className="read">
-            {contents.length > 1 && <Contents title={i.inThis} items={contents} />}
+            {contents.length > 1 && <Contents title={i.inThis} items={contents.map(c => ({ id: c.id, text: <Phrases text={c.text} lang={lang} /> }))} />}
             <div className="prose">
               {children}
               {sources.length > 0 && <section className="sources" aria-labelledby="sources-h"><h2 id="sources-h">{SKY[lang].sources}</h2><ol>{sources.map(s => <li key={s.href}><a href={s.href} rel="noopener">{s.label}</a> <span>{s.host}</span></li>)}</ol></section>}
@@ -60,8 +61,8 @@ function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, ch
           <div className="issue-next">
           <Spot cover={cover ?? 'street'} n={SPOTS[cover ?? 'street'].length - 1} />
           <nav className="turn" aria-label={t.nav.archive}>
-            {newer && <a href={newer.href} rel="next"><span className="when">{i.newer}{i.comma}{dateText(newer.date, lang, { month: 'short', day: 'numeric' })}</span><strong>{newer.title}</strong></a>}
-            {older && <a href={older.href} rel="prev"><span className="when">{i.older}{i.comma}{dateText(older.date, lang, { month: 'short', day: 'numeric' })}</span><strong>{older.title}</strong></a>}
+            {newer && <a href={newer.href} rel="next"><span className="when">{i.newer}{i.comma}{dateText(newer.date, lang, { month: 'short', day: 'numeric' })}</span><strong>{unbroken(newer.title)}</strong></a>}
+            {older && <a href={older.href} rel="prev"><span className="when">{i.older}{i.comma}{dateText(older.date, lang, { month: 'short', day: 'numeric' })}</span><strong>{unbroken(older.title)}</strong></a>}
           </nav>
           </div>
         </section>
@@ -88,7 +89,7 @@ export function Daily({ lang, issue, cover, older, newer, sentAt, bodyHtml }: { 
   ]
   return (
     <Frame lang={lang} twin={zh ? `/issues/${issue.slug}` : issue.hasZh ? `/zh/issues/${issue.slug}` : undefined} slug={issue.slug} date={issue.date} kind={i.daily} by={i[byline(issue, lang)]} title={title} mins={minutes(body)} older={older} newer={newer} ld={ld} voice={(zh ? issue.writtenByZh : issue.writtenBy) === 'ai' && speaksAsI(issue.date, body)} cover={cover} figure={n && { value: n.figure, label: n.text, short: n.label }} contents={parts.flatMap((b, k) => (b.heading ? [{ id: `part-${k}`, text: b.heading }] : []))} sources={sourcesIn(body)}>
-      {parts.length ? set(parts.map((b, n) => ({ ...pieceOf(b.html, b.heading !== null), node: <div className="block" id={b.heading ? `part-${n}` : undefined} dangerouslySetInnerHTML={{ __html: b.html }} /> })), cover) : <div dangerouslySetInnerHTML={{ __html: bodyHtml ?? '' }} />}
+      {parts.length ? set(parts.map((b, n) => ({ ...pieceOf(b.html, b.heading !== null), node: <div className="block" id={b.heading ? `part-${n}` : undefined} dangerouslySetInnerHTML={{ __html: held(b.html) }} /> })), cover) : <div dangerouslySetInnerHTML={{ __html: held(bodyHtml ?? '') }} />}
     </Frame>
   )
 }
@@ -104,11 +105,11 @@ export function Long({ article: a, cover, older, newer }: { article: Article; co
   return (
     <Frame lang="en" slug={a.slug} date={date} kind={i.long} by={i.byLong} title={a.title} mins={minutes([a.intro, ...a.sections.map(s => `${s.heading ?? ''} ${s.body}`)].join(' '))} older={older} newer={newer} ld={ld} cover={cover} figure={headline(a)} contents={a.sections.flatMap((s, n) => (s.heading ? [{ id: `part-${n}`, text: s.heading }] : []))} sources={sourcesIn(a.sections.map(s => s.body).join('\n\n'))}>
       {set([
-        { kind: 'text', size: a.intro.length, node: <div className="block"><p>{a.intro}</p></div> },
+        { kind: 'text', size: a.intro.length, node: <div className="block"><p><Phrases text={a.intro} lang="en" /></p></div> },
         ...a.sections.flatMap((s, n) => [
           ...(n === mid ? [{ kind: 'other' as const, size: 0, node: <Figure figure={a.figure} id={`fig-${a.slug}`} /> }] : []),
-          ...(s.heading ? [{ kind: 'head' as const, size: s.heading.length, node: <h2 id={`part-${n}`}>{s.heading}</h2> }] : []),
-          ...s.body.split('\n\n').map(p => { const html = markdownToHtml(p); return { ...pieceOf(html, false), node: <div className="block" dangerouslySetInnerHTML={{ __html: html }} /> } }),
+          ...(s.heading ? [{ kind: 'head' as const, size: s.heading.length, node: <h2 id={`part-${n}`}><Phrases text={s.heading} lang="en" /></h2> }] : []),
+          ...s.body.split('\n\n').map(p => { const html = markdownToHtml(p); return { ...pieceOf(html, false), node: <div className="block" dangerouslySetInnerHTML={{ __html: held(html) }} /> } }),
         ]),
       ], cover)}
     </Frame>

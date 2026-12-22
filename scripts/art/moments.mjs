@@ -4,10 +4,12 @@ import { climbing, lamp, paper, pigeon, pushing, reading, running, sitting, wait
 // What happens further down the page: the character of each opening picture
 // comes back between the sections, and at the end sits down with the paper.
 // `size` is the sheet it is drawn on. `out` hangs off the right of the column
-// with the words set round it, `in` off the left, `tall` runs down the margin,
+// with the words set round it, `in` off the left with the words in a straight column, `tall` runs down the margin,
 // `band` crosses the page and `end` stands on the line over the next issue.
 // `move` is the loose part, from one place (percent of the sheet, then degrees)
-// to another; where it is drawn is where it rests.
+// to another; where it is drawn is where it rests. `more` is how much further
+// the sheet goes on to the right, for a drawing that runs off the page: a wide
+// window shows more of it.
 
 const slab = (b, x, y, w, h = 8) => { b.rect(x, y, w, h, N, 0.8); b.comb(x + 5, y + 2.4, x + w - 12, y + 2.4, Math.round(w / 17), 9, 0.4, 1.1) }
 const bag = (b, x, y, k = 1, c = O) => b.at(x, y, k, q => { q.rect(-11, -17, 22, 17, c); q.line('-5,-17 0,-22.4 5,-17', 1.8, c); q.gouge(-8, -11, 8, -11, 1.3, c === O ? N : P) })
@@ -86,13 +88,13 @@ export const MOMENTS = {
   ],
 
   bank: [
-    { form: 'out', size: [212, 206], from: [-26, 19.6, 0], to: [10.4, -7.8, 0],
+    { form: 'out', size: [212, 206], more: 180, from: [-26, 19.6, 0], to: [10.4, -7.8, 0],
       still(b) {
-        for (const x of [142, 180]) { b.rect(x - 4, 2, 32, 7, P); b.rect(x, 9, 24, 54, P); for (let k = 0; k < 4; k++) b.gouge(x + 4 + k * 5.4, 12, x + 4 + k * 5.4 + b.j(0.5), 60, 1.4, N); b.rect(x - 4, 62, 32, 7, P) }
-        b.rect(168, 9, 11, 54, L)
-        const step = [[212, 206], [212, 70], [128, 70]]; for (let i = 0; i < 8; i++) step.push([128 - i * 16, 70 + (i + 1) * 16], [128 - (i + 1) * 16, 70 + (i + 1) * 16]); step.push([0, 206])
-        b.poly(step, N, 0.5); for (let i = 0; i < 9; i++) b.rect(128 - i * 16 - 1, 69 + i * 16, i ? 19 : 85, 4.4, P, 0.4)
-        b.comb(120, 96, 34, 182, 9, 26, 0, 1.6); b.dots([[212, 100], [212, 206], [106, 206]], 6, 0.6, 3.6, O)
+        for (const x of [142, 180, 218, 256, 294, 332, 370]) { b.rect(x - 4, 2, 32, 7, P); b.rect(x, 9, 24, 54, P); for (let k = 0; k < 4; k++) b.gouge(x + 4 + k * 5.4, 12, x + 4 + k * 5.4 + b.j(0.5), 60, 1.4, N); b.rect(x - 4, 62, 32, 7, P) }
+        b.rect(168, 9, 11, 54, L); b.rect(320, 9, 11, 54, L)
+        const step = [[394, 206], [394, 70], [128, 70]]; for (let i = 0; i < 8; i++) step.push([128 - i * 16, 70 + (i + 1) * 16], [128 - (i + 1) * 16, 70 + (i + 1) * 16]); step.push([0, 206])
+        b.poly(step, N, 0.5); for (let i = 0; i < 9; i++) b.rect(128 - i * 16 - 1, 69 + i * 16, i ? 19 : 267, 4.4, P, 0.4)
+        b.comb(120, 96, 34, 182, 9, 26, 0, 1.6); b.dots([[212, 100], [394, 100], [394, 206], [106, 206]], 6, 0.6, 3.6, O)
       },
       move(b) { b.at(86, 116, 1.16, q => { walking(q, { k: O, hat: 'toque', scarf: P, arm: '13,-24', step: 7 }); bag(q, 18, -4, 0.86, P) }) } },
     { form: 'in', size: [142, 168], behind: true, clip: [16, 6, 12, 6], from: [0, 4, 0], to: [0, -33, 0],
@@ -182,12 +184,12 @@ export const MOMENTS = {
   ],
 
   loaf: [
-    { form: 'out', size: [216, 186], from: [0, 0, 13], to: [0, 0, -19], around: [206, 60],
+    { form: 'out', size: [216, 186], more: 180, from: [0, 0, 13], to: [0, 0, -19], around: [206, 60],
       still(b) {
-        b.soft('112,162! 112,92 104,82 110,64 130,56 150,60 164,54 184,60 202,54 216,58! 216,162!', O); b.dots('~156,162! 156,72 216,66! 216,162!', 5, 0.4, 3.8, N)
+        b.soft('112,162! 112,92 104,82 110,64 130,56 150,60 164,54 184,60 202,54 222,60 240,54 260,60 280,55 300,61 318,55 338,60 358,54 378,60 398,56! 398,162!', O); b.dots('~156,162! 156,72 216,66 398,66! 398,162!', 5, 0.4, 3.8, N); for (const x of [238, 280, 322, 364]) b.gouge(x, 60, x + 13, 78, 4.4, P, 1)
         b.soft('98,162! 98,98 88,88 91,71 106,61 124,62 140,67 147,80 140,92 141,162!', N); b.soft('101,160! 101,97 92,87 95,73 107,65 124,65 137,70 143,80 137,91 137.6,160!', P); for (let i = 0; i < 14; i++) b.oval(106 + b.r() * 26, 74 + b.r() * 78, 1 + b.r() * 1.5, 0.8 + b.r(), N)
         slice(b, 54, 163, 1.16, -38); slice(b, 78, 162, 1.5, -13)
-        b.rect(4, 160, 212, 8, P); b.rect(10, 167, 206, 9, N, 0.7); b.comb(18, 171, 196, 171, 11, 11, 0, 1.2)
+        b.rect(4, 160, 394, 8, P); b.rect(10, 167, 388, 9, N, 0.7); b.comb(18, 171, 380, 171, 21, 11, 0, 1.2)
         for (const [x, y] of [[92, 158], [100, 157], [20, 158]]) b.oval(x, y, 1.8, 1.2, O)
       },
       move(b) { b.poly([[92, 30], [172, 34], [172, 52], [104, 48], [94, 40]], P, 0.4); for (let i = 0; i < 9; i++) b.poly([[104 + i * 7, 48.4 + i * 0.4], [111 + i * 7, 48.8 + i * 0.4], [107 + i * 7, 51.8 + i * 0.4]], P, 0.1); b.gouge(100, 36, 168, 39, 1.2, N); b.poly([[170, 31], [212, 34], [215, 42], [212, 54], [170, 55]], N, 0.4); b.oval(182, 43, 2, 2, P); b.oval(200, 44, 2, 2, P) } },
@@ -246,11 +248,11 @@ export const MOMENTS = {
     { form: 'tall', size: [124, 300], from: [0, -20, -3], to: [0, 16, 4], around: [60, 96],
       still(b) {
         cloud(b, 24, 60, 1.1); cloud(b, 100, 128, 0.9, P); cloud(b, 18, 178, 0.8)
-        b.at(4, 292, 1, q => roofs(q, 0, 0, 4, [1])); slab(b, 0, 291, 124, 7)
+        b.at(4, 292, 0.86, q => roofs(q, 0, 0, 4, [1])); slab(b, 0, 291, 124, 7)
       },
       move(b) { b.at(62, 34, 1, q => { envelope(q); for (const x of [-9, -3, 3, 9]) q.line([[x, 81], [x * 0.86, 97]], 0.9, N, false); q.poly([[-1.6, 86], [1.6, 86], [0, 80]], L, 0.1); q.at(0, 97, 1, z => basket(z)) }) } },
-    { form: 'band', size: [300, 46], side: 'right', over: true, run: [104, 132],
-      still(b) { b.at(6, 45, 1, q => roofs(q, 0, 0, 9, [2, 6])) },
+    { form: 'band', size: [288, 46], side: 'right', over: true, run: [104, 132],
+      still(b) { b.at(6, 45, 1, q => roofs(q, 0, 0, 8, [2, 6])) },
       move(b) { b.at(66, 2, 0.74, q => { envelope(q, 42); for (const x of [-9, -3, 3, 9]) q.line([[x, 81], [x * 0.86, 94]], 1, N, false); q.at(0, 94, 1, z => basket(z)) }, { turn: 24 }); for (let i = 0; i < 3; i++) b.gouge(4 + i * 4, 66 + i * 7, 20 + i * 3, 65 + i * 7, 1.3, N) } },
     { form: 'end', size: [236, 118], from: [16, 0, 0], to: [-8, 0, 0],
       still(b) {
@@ -266,7 +268,7 @@ export const MOMENTS = {
   vault: [
     { form: 'out', size: [214, 200], from: [18, 0, 32], to: [-7, 0, -13], around: [78, 116],
       still(b) {
-        b.rect(76, 8, 136, 184, N, 0.7); b.rect(71, 3, 143, 8, P); b.comb(204, 22, 204, 180, 14, -13, 0, 1.4); b.comb(82, 22, 82, 52, 4, 18, 0, 1.3)
+        b.rect(76, 8, 136, 184, N, 0.7); b.rect(71, 3, 141, 8, P); b.comb(204, 22, 204, 180, 14, -13, 0, 1.4); b.comb(82, 22, 82, 52, 4, 18, 0, 1.3)
         b.oval(142, 116, 62, 62, P); b.oval(142, 116, 56, 56, L)
         for (const y of [96, 126]) b.rect(94, y, 94, 3.4, K, 0.4)
         for (let i = 0; i < 9; i++) b.rect(106 + i * 8, 80 + (i * 7) % 6, 6, 16 - (i * 7) % 6, i % 3 === 1 ? O : K, 0.4)
@@ -297,11 +299,11 @@ export const MOMENTS = {
   ],
 
   peaks: [
-    { form: 'out', size: [216, 218], from: [-15, 17.4, 0], to: [9, -10.4, 0],
+    { form: 'out', size: [216, 218], more: 180, from: [-15, 17.4, 0], to: [9, -10.4, 0],
       still(b) {
-        b.poly([[0, 218], [34, 176], [72, 128], [104, 86], [128, 56], [156, 20], [172, 6], [190, 26], [216, 62], [216, 218]], N, 1.1)
+        b.poly([[0, 218], [34, 176], [72, 128], [104, 86], [128, 56], [156, 20], [172, 6], [190, 26], [216, 62], [240, 98], [258, 86], [284, 56], [298, 46], [316, 64], [342, 96], [360, 90], [398, 128], [398, 218]], N, 1.1); b.poly([[298, 46], [316, 64], [328, 80], [318, 77], [310, 88], [300, 76], [290, 88], [282, 76], [270, 72], [284, 56]], P, 0.8)
         b.poly([[172, 6], [190, 26], [204, 46], [192, 44], [184, 58], [172, 46], [162, 62], [152, 48], [136, 58], [128, 56], [156, 20]], P, 0.8)
-        b.poly([[190, 78], [216, 100], [216, 218], [150, 218], [186, 134]], O, 0.9); b.comb(214, 112, 186, 206, 10, -20, 10, 1.9, N)
+        b.poly([[190, 78], [216, 100], [236, 134], [246, 176], [264, 218], [150, 218], [186, 134]], O, 0.9); b.comb(214, 112, 186, 206, 10, -20, 10, 1.9, N); b.poly([[310, 104], [338, 122], [362, 164], [398, 200], [398, 218], [292, 218], [312, 158]], O, 0.9); b.comb(282, 92, 268, 204, 9, 13, 11, 1.6); b.comb(330, 134, 312, 208, 6, -14, 8, 1.8, N)
         b.comb(140, 74, 40, 196, 15, 15, 10, 1.7); b.comb(172, 76, 128, 180, 9, 15, 13, 1.6)
         for (const [x, y] of [[118, 66], [62, 138]]) b.line([[x - 7, y - 6], [x + 3, y + 4]], 2.2, O, false)
         b.line('118,62 96,92 62,133', 1.3, O)
@@ -371,18 +373,21 @@ export const MOMENTS = {
   ],
 
   bridge: [
-    { form: 'band', size: [118, 92], side: 'right', run: [100, 44],
+    { form: 'band', size: [122, 92], side: 'right', run: [100, 44],
       still(b) {
-        b.line('0,66 26,52 60,8! 84,40 118,58', 2.6, N); for (const [x, y] of [[8, 62], [20, 56], [32, 44], [44, 30], [72, 26], [84, 41], [96, 50], [108, 55]]) b.line([[x, y], [x, 92]], 1.1, N, false)
+        b.line('4,64 26,52 60,8! 84,40 118,58', 2.6, N); b.rect(1, 62, 9, 30, N); b.rect(112, 56, 9, 36, N); for (const [x, y] of [[20, 56], [32, 44], [44, 30], [72, 26], [84, 41], [96, 50], [108, 55]]) b.line([[x, y], [x, 92]], 1.1, N, false)
         b.rect(48, 6, 6, 86, O); b.rect(66, 6, 6, 86, O); b.rect(45, 2, 30, 6, P); b.rect(52, 48, 16, 4, O); for (const y of [12, 54]) { b.line([[53, y], [67, y + 32]], 2, O, false); b.line([[67, y], [53, y + 32]], 2, O, false) } b.comb(70, 14, 70, 88, 11, -3, 0, 1, N)
       },
       move(b) { b.rect(4, 4, 60, 32, P); for (let i = 0; i < 9; i++) b.gouge(10 + i * 6, 8, 10 + i * 6, 32, 1, N); b.rect(4, 35, 88, 3.4, N); b.soft('66,36! 66,9! 78,8! 86,12 91,23! 96,26! 96,36!', O); b.poly([[74, 12], [82.4, 12.4], [87.6, 23], [74, 23]], L, 0.2); b.oval(94, 32, 2, 2, L); for (const x of [16, 30, 74, 88]) { b.oval(x, 38, 5.6, 5.6, N); b.oval(x, 38, 2, 2, P) } } },
-    { form: 'out', size: [216, 190], from: [0, 0, -20], to: [0, 0, 38], around: [172, 112],
+    { form: 'out', size: [216, 190], more: 180, from: [0, 0, -20], to: [0, 0, 38], around: [172, 112],
       still(b) {
         b.rect(4, 58, 40, 94, P); for (let i = 0; i < 5; i++) b.gouge(12 + i * 7, 66, 12 + i * 7, 144, 1.4, N); b.rect(4, 150, 118, 7, N)
         b.soft('46,152! 46,66! 82,62! 100,72 112,104! 124,110! 124,152!', O); b.poly([[68, 72], [88, 72], [103, 102], [68, 102]], L, 0.3); b.oval(80, 88, 6, 7, K); b.poly([[70, 102], [73, 95], [80, 93], [88, 95], [91, 102]], K); b.poly([[70, 83.6], [92, 83.6], [86, 83], [84, 77], [75, 77], [74, 83]], K, 0.2); b.gouge(56, 74, 56, 144, 1.6, N); b.oval(119, 134, 4.4, 4.4, L); b.comb(98, 114, 98, 146, 5, 14, 0, 1.4, N)
         for (const x of [24, 98]) { b.oval(x, 164, 14, 14, N); b.oval(x, 164, 5, 5, P) }
-        b.rect(164, 104, 14, 74, N); b.rect(184, 78, 32, 100, N, 0.5); b.rect(180, 72, 36, 8, P); b.rect(190, 88, 26, 34, L); b.oval(204, 104, 5.4, 6.2, K); b.soft('192,122! 194,113 204,110 214,113 216,122!', K); b.comb(188, 130, 188, 172, 6, 13, 0, 1.2); slab(b, 2, 177, 214, 10)
+        b.rect(164, 104, 14, 74, N); b.rect(184, 78, 64, 100, N, 0.5); b.rect(180, 72, 74, 8, P); b.rect(190, 88, 40, 34, L); b.oval(204, 104, 5.4, 6.2, K); b.soft('192,122! 194,113 204,110 214,113 216,122!', K); b.comb(188, 130, 188, 172, 6, 13, 0, 1.2); b.comb(244, 88, 244, 172, 8, -10, 0, 1.2)
+        // one that is through already
+        b.rect(280, 58, 118, 94, P); for (let i = 0; i < 15; i++) b.gouge(288 + i * 7.4, 66, 288 + i * 7.4, 144, 1.4, N); b.rect(276, 150, 122, 7, N); b.rect(274, 138, 7, 10, O); for (const x of [304, 336]) { b.oval(x, 164, 14, 14, N); b.oval(x, 164, 5, 5, P) }
+        slab(b, 2, 177, 396, 10)
       },
       move(b) { b.at(172, 112, 1, q => { q.rect(-116, -4.4, 134, 9, P, 0.4); for (let i = 0; i < 6; i++) q.poly([[-112 + i * 20, -4.4], [-102 + i * 20, -4.4], [-106 + i * 20, 4.6], [-116 + i * 20, 4.6]], O, 0.2); q.rect(10, -10, 14, 20, N); q.oval(0, 0, 4.4, 4.4, O) }, { turn: 14 }) } },
     { form: 'end', size: [236, 118], from: [0, 30, 0], to: [0, -4, 0], behind: true,
@@ -399,7 +404,7 @@ export const MOMENTS = {
       still(b) {
         b.line('66,0 66,30', 2, N, false)
         slab(b, 0, 290, 132, 10); b.poly([[24, 291], [28, 280], [104, 280], [108, 291]], P, 0.4); for (let i = 0; i < 6; i++) b.gouge(34 + i * 12, 285, 42 + i * 12, 285, 1, N)
-        b.at(16, 290, 0.92, q => { walking(q, { k: N, hat: 'toque', arm: '14,-50', step: 3 }); q.line('-2,-40 -10,-50 -12,-60', 4, N) }); b.at(120, 290, 0.92, q => { walking(q, { k: O, hat: 'brim', scarf: P, arm: '14,-50', step: 3 }) }, { flip: true })
+        b.at(16, 290, 0.92, q => { walking(q, { k: N, hat: 'toque', arm: '14,-50', step: 3 }); q.line('-2,-40 -10,-50 -12,-60', 4, N) }); b.at(114, 290, 0.92, q => { walking(q, { k: O, hat: 'brim', scarf: P, arm: '14,-50', step: 3 }) }, { flip: true })
       },
       move(b) { b.line('66,0 66,64', 2, N, false); b.oval(66, 68, 5, 5, O); b.line('66,70 47,107', 1.6, N, false); b.line('66,70 99,109', 1.6, N, false); house(b, 14, 196, 1.28, { door: N }); b.poly([[18, 195], [114, 195], [104, 204], [86, 201], [66, 206], [44, 201], [28, 204]], N) } },
     { form: 'band', size: [92, 86], side: 'right', run: [142, 66],
@@ -414,7 +419,7 @@ export const MOMENTS = {
   ],
 
   ladder: [
-    { form: 'out', size: [190, 212], from: [0, 0, -40], to: [0, 0, 30], around: [77, 118],
+    { form: 'out', size: [198, 212], from: [0, 0, -40], to: [0, 0, 30], around: [77, 118],
       still(b) {
         slab(b, 2, 203, 186, 9); const at = (y, s) => 112 + (204 - y) * 0.3 + s * 21
         for (const s of [-1, 1]) b.line([[at(203, s), 203], [at(2, s), 2]], 6, O, false); for (let i = 0; i < 9; i++) if (i < 5 || i === 8) { const y = 16 + i * 21; b.line([[at(y, -1), y], [at(y, 1), y]], 5, i === 8 ? N : O, false) }
@@ -442,12 +447,13 @@ export const MOMENTS = {
         b.rect(78, 36, 14, 24, N); b.rect(82, 41, 6, 5, L, 0.2); for (const [x, y] of [[34, 6], [50, 1]]) { b.rect(x, y, 7, 22, O); b.rect(x, y + 4, 7, 3.4, P, 0.2) }
       },
       move(b) { b.poly([[2, 30], [76, 30], [66, 48], [11, 48]], O); b.rect(2, 28, 74, 3.6, P, 0.3); b.rect(12, 11, 16, 18, P); b.rect(15.6, 14.6, 8, 6, L, 0.2); b.rect(15, 2, 7, 9, N); b.rect(38, 9, 25, 20, N); b.rect(43, 14, 15, 10, P, 0.2); for (let i = 0; i < 4; i++) { b.rect(41 + i * 5.6, 5.4, 2.6, 4, N, 0.1); b.rect(41 + i * 5.6, 28, 2.6, 3, N, 0.1) } } },
-    { form: 'out', size: [212, 206], from: [0, 18, 0], to: [0, -12, 0], behind: true, clip: [46, 0, 0, 0],
+    { form: 'out', size: [212, 206], more: 180, from: [0, 18, 0], to: [0, -12, 0], behind: true, clip: [46, 0, 0, 0],
       still(b) {
-        b.poly([[0, 176], [212, 172], [212, 206], [0, 206]], N, 0.9); for (let i = 0; i < 20; i++) { const x = 4 + b.r() * 184, y = 181 + (i % 4) * 6; b.gouge(x, y, x + 10 + b.r() * 12, y + b.j(0.6), 1.7) }
-        b.soft('84,177! 88,150 98,140 104,118 134,112 212,110! 212,177!', O); shadeOf(b, '~120,177! 128,126 212,120! 212,177!'); b.comb(94, 160, 122, 172, 5, 14, 3, 1.8, N)
-        b.rect(144, 62, 68, 50, P); b.rect(140, 58, 72, 6, N); for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) b.rect(152 + i * 15, 70 + k * 18, 10, 11, (i + k * 2) % 3 ? L : N, 0.2); for (const [x, y] of [[156, 26], [178, 18]]) { b.rect(x, y, 11, 34, O); b.rect(x, y + 6, 11, 5, P, 0.2) }
+        b.poly([[0, 176], [212, 172], [398, 175], [398, 206], [0, 206]], N, 0.9); for (let i = 0; i < 38; i++) { const x = 4 + b.r() * 184 + (i > 19 ? 186 : 0), y = 181 + (i % 4) * 6; b.gouge(x, y, x + 10 + b.r() * 12, y + b.j(0.6), 1.7) }
+        b.soft('84,177! 88,150 98,140 104,118 134,112 212,110 262,113 284,124 292,146 306,156 312,177!', O); shadeOf(b, '~120,177! 128,126 212,120 268,124 284,150 312,177!'); b.comb(94, 160, 122, 172, 5, 14, 3, 1.8, N)
+        b.rect(144, 62, 102, 50, P); b.rect(140, 58, 110, 6, N); for (let i = 0; i < 6; i++) for (let k = 0; k < 2; k++) b.rect(152 + i * 15, 70 + k * 18, 10, 11, (i + k * 2) % 3 ? L : N, 0.2); for (const [x, y] of [[156, 26], [178, 18]]) { b.rect(x, y, 11, 34, O); b.rect(x, y + 6, 11, 5, P, 0.2) }
         b.at(116, 115, 1.2, q => { sitting(q, { k: N, hat: 'toque', read: false }); q.line('0,-38 9,-31 17,-33', 4, N) }, { flip: true }); b.line('96,76 60,52 34,46', 2.6, O); b.oval(96, 76, 3, 3, N)
+        b.at(306, 177, 0.84, q => { q.poly([[28, -17], [28, -65], [62, -19]], P); q.poly([[24, -19], [24, -53], [4, -21]], O); q.poly([[0, -14], [72, -14], [60, 0], [12, 0]], P); q.line('12,-7 64,-7', 1.4, N, false) })
       },
       move(b) { b.line('35,0 35,122', 1.2, N, false); b.rect(22, 122, 26, 26, N); b.rect(28, 128, 14, 14, L, 0.2); for (let i = 0; i < 4; i++) { b.rect(24.4 + i * 6, 117, 3, 5, N, 0.1); b.rect(24.4 + i * 6, 148, 3, 5, N, 0.1); b.rect(17, 124.4 + i * 6, 5, 3, N, 0.1); b.rect(48, 124.4 + i * 6, 5, 3, N, 0.1) } } },
     { form: 'end', size: [236, 118], fades: true, behind: true,
@@ -493,7 +499,7 @@ export const MOMENTS = {
   tap: [
     { form: 'tall', size: [126, 300], from: [0, -13, 0], to: [0, 33, 0],
       still(b) {
-        b.rect(112, 0, 14, 104, N); b.soft('114,34! 82,32 52,36 34,54 30,82! 60,82! 62,68 74,62 114,64!', P); b.rect(104, 26, 9, 46, O); b.poly([[25, 79], [65, 79], [63, 91], [27, 91]], O); b.poly([[72, 36], [75, 20], [96, 20], [99, 36]], P); b.rect(81, 8, 8, 13, N); b.poly([[52, 3], [118, 3], [118, 11], [52, 11]], O); b.oval(52, 7, 6.4, 6.4, O); b.oval(85, 7, 7.4, 7.4, P)
+        b.rect(112, 0, 12, 104, N); b.soft('114,34! 82,32 52,36 34,54 30,82! 60,82! 62,68 74,62 114,64!', P); b.rect(104, 26, 9, 46, O); b.poly([[25, 79], [65, 79], [63, 91], [27, 91]], O); b.poly([[72, 36], [75, 20], [96, 20], [99, 36]], P); b.rect(81, 8, 8, 13, N); b.poly([[52, 3], [118, 3], [118, 11], [52, 11]], O); b.oval(52, 7, 6.4, 6.4, O); b.oval(85, 7, 7.4, 7.4, P)
         b.comb(56, 46, 40, 74, 7, 12, 6, 1.8, N); b.comb(72, 56, 104, 58, 7, -2, -11, 1.8, N); b.gouge(66, 40, 104, 40, 1.8, N)
         slab(b, 0, 290, 126, 10); pail(b, 45, 290, 2.1); b.soft('18,248 30,243 46,246 62,242 72,248 60,253 30,253', P); b.at(104, 290, 0.9, q => reading(q, { k: O, hat: 'brim', scarf: P }), { flip: true })
       },
@@ -512,11 +518,11 @@ export const MOMENTS = {
   ],
 
   coaster: [
-    { form: 'out', size: [218, 214], from: [12, -15.6, 0], to: [-13, 16.9, 0],
+    { form: 'out', size: [218, 214], more: 180, from: [12, -15.6, 0], to: [-13, 16.9, 0],
       still(b) {
-        const rail = [[4, 206], [40, 196], [64, 176], [92, 138], [136, 76], [162, 40], [184, 24], [218, 20]], y = x => { for (let i = 1; i < rail.length; i++) if (x <= rail[i][0]) { const [a, c] = [rail[i - 1], rail[i]]; return a[1] + (c[1] - a[1]) * (x - a[0]) / (c[0] - a[0]) } return 20 }
-        for (let x = 24; x < 218; x += 24) { b.line([[x, y(x) + 3], [x, 212]], 3.2, N, false); if (x < 200) for (let k = y(x) + 8; k < 196; k += 27) { const e = Math.min(206, k + 25); b.line([[x, k], [x + 24, e]], 1.6, N, false); b.line([[x + 24, k], [x, e]], 1.6, N, false); b.line([[x, k], [x + 24, k]], 1.9, N, false) } }
-        b.line(rail, 9, N); b.line(rail.map(([x, v]) => [x - 0.6, v - 1.6]), 4, O); slab(b, 0, 205, 218, 9)
+        const rail = [[4, 206], [40, 196], [64, 176], [92, 138], [136, 76], [162, 40], [184, 24], [218, 20], [240, 24], [262, 44], [288, 88], [312, 122], [338, 134], [364, 122], [400, 84]], y = x => { for (let i = 1; i < rail.length; i++) if (x <= rail[i][0]) { const [a, c] = [rail[i - 1], rail[i]]; return a[1] + (c[1] - a[1]) * (x - a[0]) / (c[0] - a[0]) } return 20 }
+        for (let x = 24; x < 398; x += 24) { b.line([[x, y(x) + 3], [x, 212]], 3.2, N, false); for (let k = Math.max(y(x), y(x + 24)) + 8; k < 196; k += 27) { const e = Math.min(206, k + 25); b.line([[x, k], [x + 24, e]], 1.6, N, false); b.line([[x + 24, k], [x, e]], 1.6, N, false); b.line([[x, k], [x + 24, k]], 1.9, N, false) } }
+        b.line(rail, 9, N); b.line(rail.map(([x, v]) => [x - 0.6, v - 1.6]), 4, O); slab(b, 0, 205, 398, 9)
       },
       move(b) {
         const car = (x, y, turn, c, h) => b.at(x, y, 1.16, q => {
@@ -543,7 +549,7 @@ export const MOMENTS = {
       move(b) { [[24, N, 'toque', O], [66, O, 'hood', P], [108, P, 'brim', O], [150, N, 'hair', O], [188, P, 'toque', O]].forEach(([x, k, hat, scarf], i) => b.at(x, 69, 1.02 + (i % 2) * 0.04, q => { walking(q, { k, hat, scarf, arm: i === 2 ? '9,-22' : '10,-26', step: 7 + i % 3 }); if (i === 2) bag(q, 12, -8, 0.7, N) })) } },
     { form: 'out', size: [184, 212], from: [0, 0, 18], to: [0, 0, -16], around: [120, 148],
       still(b) {
-        b.rect(84, 4, 96, 160, N, 0.6); b.rect(79, 0, 105, 6, P); b.comb(90, 16, 90, 154, 10, 9, 0, 1.4); b.comb(174, 16, 174, 154, 10, -9, 0, 1.4); for (const y of [64, 130]) { b.rect(104, y, 32, 32, P); b.rect(108, y + 4, 24, 24, O, 0.3) } b.rect(112, 60, 5, 20, N); b.rect(123, 60, 5, 20, N); b.poly([[122, 14], [108, 34], [118, 34], [112, 52], [130, 28], [120, 28], [128, 14]], L, 0.2)
+        b.rect(84, 4, 96, 160, N, 0.6); b.rect(79, 0, 103, 6, P); b.comb(90, 16, 90, 154, 10, 9, 0, 1.4); b.comb(174, 16, 174, 154, 10, -9, 0, 1.4); for (const y of [64, 130]) { b.rect(104, y, 32, 32, P); b.rect(108, y + 4, 24, 24, O, 0.3) } b.rect(112, 60, 5, 20, N); b.rect(123, 60, 5, 20, N); b.poly([[122, 14], [108, 34], [118, 34], [112, 52], [130, 28], [120, 28], [128, 14]], L, 0.2)
         for (const [x, y] of [[156, 40], [156, 62], [156, 84]]) { b.oval(x, y, 7, 7, P); b.oval(x, y, 4.6, 4.6, y > 70 ? O : L) } b.line('120,152 120,178 146,186 146,204', 4, N)
         slab(b, 2, 203, 180, 9); b.at(48, 203, 1.42, q => { walking(q, { k: P, hat: 'toque', arm: '11,-48 20,-65', step: 6 }) })
       },
@@ -568,7 +574,7 @@ export const MOMENTS = {
       },
       move(b) { b.at(92, 62, 1.3, q => { q.rect(-11, -4.6, 22, 9.2, P, 0.4); q.rect(-2.4, -4.6, 4.6, 9.2, O, 0.2); q.gouge(-9, -1, -4, -1, 0.9, N); q.gouge(4, 1, 9, 1, 0.9, N) }, { turn: -20 }) } },
     { form: 'band', size: [190, 60], side: 'right', run: [74, 72],
-      still(b) { b.at(2, 60, 1.2, q => roofs(q, 0, 0, 5, [0, 3])) },
+      still(b) { b.at(2, 60, 1.08, q => roofs(q, 0, 0, 5, [0, 3])) },
       move(b) { b.at(32, 71, 1.05, q => { walking(q, { k: N, hat: 'toque', arm: '9,-26', step: 9 }); q.soft('-10,-24! -8,-32 6,-32 9,-22! 7,-13 -9,-13', O); q.line('-6,-30 4,-44', 2.4, O, false); q.poly([[-7, -32], [-4, -40], [1, -38], [2, -32]], P, 0.3) }) } },
     { form: 'end', size: [236, 118], from: [-10, 0, 0], to: [6, 0, 0],
       still(b) { house(b, 122, 106, 1.24); b.rect(108, 104, 128, 14, N); b.rect(104, 101, 132, 4.6, P); b.at(116, 118, 1.12, q => sitting(q, { k: O, hat: 'hair', scarf: P }), { flip: true }); lamp(b, 22, 118, 78) },

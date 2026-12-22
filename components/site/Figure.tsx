@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Figure as FigureSpec } from '@/lib/articles'
+import Phrases from './Phrases'
 
 const INK = 'var(--ink)', RED = 'var(--sun)', SAID = 'var(--sun-text)', RULE = 'var(--rule)', MUTED = 'var(--muted)'
 
@@ -68,9 +69,9 @@ export default function Figure({ figure, id }: { figure: FigureSpec; id: string 
   const d = figure.data[0]
   return (
     <figure className={`figure${figure.kind === 'stat' ? ' figure--stat' : ''}`}>
-      <div className="figure-title">{figure.title}</div>
+      <div className="figure-title"><Phrases text={figure.title} lang="en" /></div>
       {figure.kind === 'stat' ? <div><div className="big">{fmt(d.value, figure.unit, 2)}</div><div className="big-label">{d.label}</div></div> : <><Plot figure={figure} id={`${id}-t`} /><Plot figure={figure} id={`${id}-s`} phone /></>}
-      <figcaption className="figure-cap">{figure.caption}</figcaption>
+      <figcaption className="figure-cap"><Phrases text={figure.caption} lang="en" /></figcaption>
     </figure>
   )
 }
