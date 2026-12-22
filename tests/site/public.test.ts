@@ -157,7 +157,7 @@ describe('what the public pages claim', () => {
   it('a long read takes as long as its words do, and nobody types the time', async () => {
     expect(readFileSync('lib/articles.ts', 'utf8')).not.toMatch(/readTime|min read/)
     const { Long } = await import('@/components/site/IssuePage')
-    for (const a of ARTICLES) expect((await new Response((await prerender(createElement(Long, { article: a, cover: null, older: null, newer: null }))).prelude).text()).replaceAll('<!-- -->', '')).toContain(`${COPY.en.issue.long}${COPY.en.issue.comma}${COPY.en.issue.minutes(minutes([a.intro, ...a.sections.map(s => `${s.heading ?? ''} ${s.body}`)].join(' ')))}`)
+    for (const a of ARTICLES) expect((await new Response((await prerender(createElement(Long, { article: a, cover: undefined, older: null, newer: null }))).prelude).text()).replaceAll('<!-- -->', '')).toContain(`${COPY.en.issue.long}${COPY.en.issue.comma}${COPY.en.issue.minutes(minutes([a.intro, ...a.sections.map(s => `${s.heading ?? ''} ${s.body}`)].join(' ')))}`)
   })
   it('names no editor for an issue AI drafted', () => {
     const ld = (ai: boolean) => articleJsonLd({ path: '/issues/a', title: 'A', description: 'B', datePublished: '2026-12-17', section: 'C', lang: 'en', image: '/a.png', ai })
