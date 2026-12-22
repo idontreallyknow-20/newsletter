@@ -11,7 +11,7 @@
 //  - Readers who left, bounced or complained are dropped right before each batch.
 //  - lock_until lets only one run work on an issue at a time.
 import { createHash } from 'crypto'
-import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { deliveries, sentEmails, type Delivery, type SentEmail } from '@/lib/schema'
 import { buildEmailHtml, buildEmailText, emailBytes, MAX_EMAIL_BYTES, type EmailLanguage } from '@/lib/email-template'
@@ -23,6 +23,7 @@ import { signingSecret } from '@/lib/secret'
 import { mailSender, senderFrom } from '@/lib/cron'
 import { slugify, uniqueSlug } from '@/lib/slug'
 import { oneLine } from '@/lib/settings'
+import { erasedMark } from '@/lib/erase'
 
 const BATCH = 100
 /** Longer than any function can run, so a lock never outlives its owner by much and never expires under it. */
@@ -58,7 +59,7 @@ export interface Report {
   missed: number
   /** We never heard back and the key is too old to repeat safely. They may have it. */
   unknown: number
-  /** Left the list before their turn. */
+  /** Left out: they left the list before their turn, or have this text already. */
   skipped: number
   errors: string[]
   /** An older version stopped partway and kept no list, so nobody can say who has it. */
@@ -75,19 +76,35 @@ export function sendKeyFor(parts: { date: string; subject: string; body: string;
   return createHash('sha256').update(JSON.stringify([parts.date, parts.subject, parts.body, [...parts.frequencies].sort(), [...parts.languages].sort()])).digest('hex')
 }
 
+const trimmed = (column: string) => sql`btrim(${sql.raw(column)}, E' \\n\\r\\t')`
+
+/**
+ * Does this address already have this text from another issue of the last week,
+ * or might it? A request nobody answered (batch_key is still there) may have
+ * arrived, so it counts. Someone who was erased is known by their mark only.
+ */
+function alreadyHas(reader: { email: SQL; language: SQL }, issue: { en: string; zh: string | null; since: Date; id?: number }): SQL {
+  return sql`EXISTS (
+    SELECT 1 FROM deliveries x JOIN sent_emails e ON e.id = x.sent_email_id
+    WHERE x.email IN (${reader.email}, ${erasedMark(reader.email)}) AND (x.status IN ('sent', 'sending') OR x.batch_key IS NOT NULL)
+      AND e.id <> ${issue.id ?? 0} AND e.sent_at > ${issue.since.toISOString()}::timestamp
+      AND (${trimmed('e.body_markdown')} = ${issue.en} OR (${reader.language} = 'zh' AND ${issue.zh}::text IN (${trimmed('e.body_markdown')}, ${trimmed('e.body_markdown_zh')}))))`
+}
+const WEEK_MS = 7 * 86_400_000
+
 /**
  * Record the issue and its whole audience in one statement, so there is never
  * an issue without its readers. Returns null when this day or this send already
  * exists. Someone who already has the same text in the last week is left out.
  * So is everyone who was on the list when an older version sent it: that one
  * kept no record of who got what. Spaces and line ends do not make a new text.
+ * An issue that reached nobody blocks nothing.
  */
 export async function createIssue(issue: NewIssue): Promise<{ id: number; readers: number } | null> {
   const { zh } = issue, en = { ...issue.en, bodyMarkdown: issue.en.bodyMarkdown.trim() }
   const subject = oneLine(en.subject, 250)
   const slug = await uniqueSlug(subject, issue.date)
-  const now = new Date().toISOString(), weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString()
-  const trimmed = (column: string) => sql`btrim(${sql.raw(column)}, E' \\n\\r\\t')`
+  const now = new Date().toISOString()
   const list = (values: string[]) => sql.join(values.map(v => sql`${v}`), sql`, `)
   const { rows } = await db.execute(sql`
     WITH issue AS (
@@ -102,12 +119,9 @@ export async function createIssue(issue: NewIssue): Promise<{ id: number; reader
       SELECT issue.id, ${issue.issueDate ?? null}, s.id, s.email, s.language, ${now}::timestamp, ${now}::timestamp
       FROM issue CROSS JOIN subscribers s
       WHERE s.status = 'active' AND s.frequency IN (${list(issue.frequencies)}) AND s.language IN (${list(issue.languages)})
+        AND NOT ${alreadyHas({ email: sql`s.email`, language: sql`s.language` }, { en: en.bodyMarkdown, zh: zh?.bodyMarkdown.trim() ?? null, since: new Date(Date.now() - WEEK_MS) })}
         AND NOT EXISTS (
-          SELECT 1 FROM deliveries d JOIN sent_emails e ON e.id = d.sent_email_id
-          WHERE d.email = s.email AND d.status IN ('sent', 'sending') AND e.sent_at > ${weekAgo}::timestamp
-            AND (${trimmed('e.body_markdown')} = ${en.bodyMarkdown} OR (s.language = 'zh' AND ${zh?.bodyMarkdown.trim() ?? null}::text IN (${trimmed('e.body_markdown')}, ${trimmed('e.body_markdown_zh')}))))
-        AND NOT EXISTS (
-          SELECT 1 FROM sent_emails o WHERE o.status <> 'failed' AND o.sent_at >= s.created_at AND ${trimmed('o.body_markdown')} = ${en.bodyMarkdown}
+          SELECT 1 FROM sent_emails o WHERE o.status <> 'failed' AND NOT (o.status = 'sent' AND COALESCE(o.recipient_count, 1) = 0) AND o.sent_at >= s.created_at AND ${trimmed('o.body_markdown')} = ${en.bodyMarkdown}
             AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.sent_email_id = o.id))
       ORDER BY s.id
       ON CONFLICT DO NOTHING
@@ -118,6 +132,9 @@ export async function createIssue(issue: NewIssue): Promise<{ id: number; reader
   return row ? { id: Number(row.id), readers: Number(row.readers) } : null
 }
 
+/** No run is working on this issue. */
+const free = () => sql`(${sentEmails.lockUntil} IS NULL OR ${sentEmails.lockUntil} < ${new Date().toISOString()}::timestamp)`
+
 /**
  * The first try reached nobody and the text has changed since: send the new
  * one. False when anyone has the old text, or might.
@@ -126,7 +143,7 @@ export async function reviseUnsent(id: number, en: Edition, zh: Edition | null):
   const rows = await db.update(sentEmails).set({
     subject: oneLine(en.subject, 250), previewText: en.previewText ?? null, bodyMarkdown: en.bodyMarkdown.trim(), bodyHtml: markdownToHtml(en.bodyMarkdown), writtenBy: en.writtenBy ?? null,
     subjectZh: zh ? oneLine(zh.subject, 250) : null, previewTextZh: zh?.previewText ?? null, bodyMarkdownZh: zh?.bodyMarkdown ?? null, writtenByZh: zh?.writtenBy ?? null,
-  }).where(and(eq(sentEmails.id, id), eq(sentEmails.status, 'failed'),
+  }).where(and(eq(sentEmails.id, id), eq(sentEmails.status, 'failed'), free(), // a run that is mailing the old text right now keeps it
     sql`EXISTS (SELECT 1 FROM deliveries d WHERE d.sent_email_id = ${id}) AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.sent_email_id = ${id} AND (d.status IN ('sent', 'sending') OR d.batch_key IS NOT NULL))`,
   )).returning({ id: sentEmails.id })
   return rows.length > 0
@@ -165,7 +182,7 @@ export function issueComposer(s: Settings, issue: Pick<SentEmail, 'subject' | 'p
     const slug = issue.slug || slugify(issue.subject)
     const shared = {
       newsletterName, language, subject: e.subject, previewText: e.previewText || undefined, siteUrl: baseUrl, mailingAddress, replies: !!replyTo, writtenBy: issue.writtenBy,
-      writtenByZh: own ? issue.writtenByZh : 'owner', // the English text carries no "translated by AI" line
+      writtenByZh: own ? issue.writtenByZh : 'none', // the English text says nothing about a Chinese edition
       issueDate: issue.issueDate ?? torontoDate(issue.sentAt),
       // Only an issue with a day has a page.
       readOnlineUrl: slug && issue.issueDate ? `${baseUrl}${language === 'zh' && own ? '/zh' : ''}/issues/${slug}` : undefined,
@@ -194,7 +211,7 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
   signingSecret() // throws here, before anyone is mailed, rather than halfway
   const sender = mailSender(s)
   const [issue] = await db.update(sentEmails).set({ lockUntil: new Date(Date.now() + LOCK_MS) })
-    .where(and(eq(sentEmails.id, id), sql`(${sentEmails.lockUntil} IS NULL OR ${sentEmails.lockUntil} < ${new Date().toISOString()}::timestamp)`))
+    .where(and(eq(sentEmails.id, id), free()))
     .returning()
   if (!issue) return null
 
@@ -219,6 +236,9 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
     const work: { key: string | null; rows: Delivery[] }[] = Array.from(waiting, ([key, rows]) => ({ key, rows }))
     for (let i = 0; i < fresh.length; i += BATCH) work.push({ key: null, rows: fresh.slice(i, i + BATCH) })
 
+    const gotIt = alreadyHas({ email: sql`${deliveries.email}`, language: sql`${deliveries.language}` }, {
+      id, en: (issue.bodyMarkdown ?? '').trim(), zh: issue.bodyMarkdownZh?.trim() ?? null, since: new Date(Math.min(Date.now(), issue.sentAt.getTime()) - WEEK_MS),
+    })
     let stopped = false
     for (const job of work) {
       if (stopped || Date.now() + 5_000 > opts.deadline) break
@@ -230,7 +250,10 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
       // Anyone who left since the list was made, even a second ago, is out.
       const ids = job.rows.map(r => r.id)
       const active = new Set((await db.select({ id: deliveries.id }).from(deliveries).where(and(inArray(deliveries.id, ids), stillActive))).map(r => r.id))
-      const go = job.rows.filter(r => active.has(r.id)), left = job.rows.filter(r => !active.has(r.id))
+      // The same text may have reached them as another issue since the list was made. An unanswered batch is only ever repeated whole, with its key.
+      const had = job.key ? new Set<number>() : new Set((await db.select({ id: deliveries.id }).from(deliveries).where(and(inArray(deliveries.id, ids), gotIt))).map(r => r.id))
+      await set(job.rows.filter(r => active.has(r.id) && had.has(r.id)).map(r => r.id), { status: 'skipped', error: 'Already has this text' })
+      const go = job.rows.filter(r => active.has(r.id) && !had.has(r.id)), left = job.rows.filter(r => !active.has(r.id))
       if (!job.key) await set(left.map(r => r.id), { status: 'skipped', error: 'No longer on the list' })
       if (go.length === 0) {
         if (job.key) await set(left.map(r => r.id), { status: 'skipped', batchKey: null, error: 'No longer on the list' })
@@ -266,7 +289,8 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
       errors.add(res.message)
       // A batch that was unknown before this run stays unknown, whatever today's refusal says. It keeps its key until Resend takes it or the key expires.
       const known = res.kind !== 'unknown' && !job.key
-      await set(go.map(r => r.id), { status: 'failed', error: oneLine(res.message, 300), retryable: !known || res.kind !== 'rejected', ...(known ? { batchKey: null } : {}) })
+      // A refusal of the whole batch is about the sender or the text, not about these readers. Once that is fixed, the next run may ask again.
+      await set(go.map(r => r.id), { status: 'failed', error: oneLine(res.message, 300), retryable: true, ...(known ? { batchKey: null } : {}) })
       if (res.kind === 'stop' || res.halt) stopped = true
     }
   } finally {

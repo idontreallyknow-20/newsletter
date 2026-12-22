@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { subscribers } from '@/lib/schema'
 import { eq } from 'drizzle-orm'
+import { ensureSchema } from '@/lib/ensure-schema'
+import { eraseReader } from '@/lib/erase'
 import { leave } from '@/lib/readers'
 
 /** Take someone off the list because they asked. Body: { status: 'unsubscribed' }. The record stays, which is what keeps them off. */
@@ -20,11 +22,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 }
 
+/** Delete someone's details because they asked. Their address goes from the record of who got what, too. */
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const id = parseInt((await params).id, 10)
     if (isNaN(id)) return NextResponse.json({ error: 'Invalid id' }, { status: 400 })
-    await db.delete(subscribers).where(eq(subscribers.id, id))
+    await ensureSchema()
+    await eraseReader(id)
     return NextResponse.json({ success: true })
   } catch {
     return NextResponse.json({ error: 'Failed to delete subscriber' }, { status: 500 })

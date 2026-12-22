@@ -226,6 +226,44 @@ describe('resend to those who missed it', () => {
   })
 })
 
+describe('Send now', () => {
+  const now = async () => { const [d] = await w.sql<{ id: number }>(`SELECT id FROM drafts WHERE language='en'`); return compose({ draftId: d.id }) }
+  it('a whole batch refused: once the cause is fixed the next run reaches them, and so does Send now', async () => {
+    for (const how of ['run', 'button']) {
+      await w.sql(`TRUNCATE drafts, sent_emails, deliveries, subscribers`); w.resend.reset()
+      await w.addReaders(3); await w.readyIssue(DAY, { zh: false }); seven()
+      w.resend.plan = ({ path }) => path.endsWith('/batch') ? error(422, 'invalid_from_address') : null
+      await w.runSend(); w.resend.plan = null
+      if (how === 'run') { eight(); await w.runSend() } else expect((await now()).body).toMatchObject({ success: true, sent: 3 })
+      once(3)
+    }
+  })
+  it('says why nothing went out', async () => {
+    await w.addReaders(3); await w.readyIssue(DAY, { zh: false }); seven(); w.resend.plan = ({ path }) => path.endsWith('/batch') ? 'network' : null
+    await w.runSend(); w.resend.plan = null; await w.sql(`UPDATE deliveries SET batch_at = batch_at - interval '1 day'`); await now()
+    expect((await now()).body.error).toMatch(/^Nothing was sent\. .*3 may have it already/)
+  })
+  it('on a stopped day: the stop is over, and the later runs finish what it started', async () => {
+    await w.addReaders(150); await w.readyIssue(DAY, { zh: false }); await w.sql(`UPDATE drafts SET skipped_at = now()`); w.at(`${DAY}T10:30:00Z`)
+    let n = 0; w.resend.plan = ({ path }) => path.endsWith('/batch') && n++ ? error(429, 'daily_quota_exceeded') : null
+    await now(); w.resend.plan = null
+    for (const go of [seven, eight, nine]) { go(); await w.runSend() }
+    once(150)
+  })
+  it('a run that is mailing the old text right now is not handed a new one', async () => {
+    await w.addReaders(1); await w.readyIssue(DAY, { zh: false }); seven(); w.resend.plan = () => error(403, 'x'); await w.runSend(); w.resend.plan = null
+    await w.sql(`UPDATE sent_emails SET lock_until = $1`, [`${DAY} 11:07:00`]); await w.sql(`UPDATE drafts SET body_markdown = body_markdown || ' More.'`)
+    expect(await now()).toMatchObject({ status: 409, body: { error: expect.stringContaining('right now') } }); once(0)
+  })
+  it('the day’s own issue is found, whatever was sent after it', async () => {
+    await w.addReaders(1); await w.readyIssue(DAY, { zh: false }); seven(); await w.runSend(); nine()
+    await compose({ subject: 'Extra', bodyMarkdown: `${w.BODY} Extra.`, frequencies: ['daily'], languages: ['en'] })
+    const { GET } = await import('@/app/api/history/route')
+    expect(await (await GET(w.get('/x?limit=1'))).json()).toMatchObject({ emails: [{ subject: 'Extra' }], today: { subject: 'Rates went up' } })
+    expect((await now()).body).toMatchObject({ alreadySent: true, sent: 1 }); expect(got()).toHaveLength(2)
+  })
+})
+
 describe('sending from Compose', () => {
   const mail = { subject: 'By hand', bodyMarkdown: w.BODY, frequencies: ['daily'], languages: ['en'] }
   it('a double click is one send', async () => {

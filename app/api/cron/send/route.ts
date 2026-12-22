@@ -5,10 +5,10 @@ import { NextResponse } from 'next/server'
 import { and, eq, inArray, like } from 'drizzle-orm'
 import Anthropic from '@anthropic-ai/sdk'
 import { db } from '@/lib/db'
-import { usable } from '@/lib/byline'
+import { hasText, usable } from '@/lib/byline'
 import { draftFor, markUsed, placeAiChinese } from '@/lib/drafts'
 import { sendLog, subscribers } from '@/lib/schema'
-import { getIssueDate, evaluateSend, recipientFrequenciesFor, sendWindow, isSendDay, weeklyDay } from '@/lib/schedule'
+import { getIssueDate, anotherRun, evaluateSend, recipientFrequenciesFor, sendWindow, isSendDay, weeklyDay } from '@/lib/schedule'
 import { translateIssue } from '@/lib/translate'
 import { cronAuthorized, loadSettings, senderFrom, mailSender, logRun, notifyOwner, errorMessage } from '@/lib/cron'
 import { ensureSchema } from '@/lib/ensure-schema'
@@ -45,7 +45,7 @@ export async function GET(req: Request) {
     ])
 
     const zhDraft = usable(zhRow, enDraft?.bodyMarkdown)
-    const written: Edition | null = enDraft?.bodyMarkdown ? { subject: enDraft.subject || senderFrom(s).newsletterName, previewText: enDraft.previewText, bodyMarkdown: enDraft.bodyMarkdown, writtenBy: enDraft.writtenBy } : null
+    const written: Edition | null = enDraft && hasText(enDraft.bodyMarkdown) ? { subject: enDraft.subject || senderFrom(s).newsletterName, previewText: enDraft.previewText, bodyMarkdown: enDraft.bodyMarkdown, writtenBy: enDraft.writtenBy } : null
     const chinese: Edition | null = zhDraft?.bodyMarkdown ? { subject: zhDraft.subject || written?.subject || zhDraft.bodyMarkdown.slice(0, 60), previewText: zhDraft.previewText, bodyMarkdown: zhDraft.bodyMarkdown, writtenBy: zhDraft.writtenBy } : null
 
     // Today's issue is out. Finish it for anyone an earlier run missed.
@@ -97,7 +97,7 @@ export async function GET(req: Request) {
     console.error('[send] failed:', message)
     // Out of the window or not a send day, there is nothing the owner has to fix this morning.
     await logRun({ job: 'send', issueDate, status: 'error', message })
-    if (isSendDay(s.schedule_frequency, issueDate, weeklyDay(s))) {
+    if (s.autosend_enabled === 'true' && isSendDay(s.schedule_frequency, issueDate, weeklyDay(s))) {
       await notifyOwner(s, `[Daily Brief] Send failed for ${issueDate}`, `Today's issue did not go out.\n\nError: ${message}`)
     }
     return NextResponse.json({ error: 'Send failed', message, issueDate }, { status: 500 })
@@ -134,7 +134,7 @@ async function finish(s: Record<string, string>, issueDate: string, subject: str
   const notes = [
     r.missed ? `${r.missed} not reached` : '',
     r.unknown ? `${r.unknown} unknown` : '',
-    r.skipped ? `${r.skipped} left the list first` : '',
+    r.skipped ? `${r.skipped} left out (off the list, or has this text already)` : '',
     senderFrom(s).mailingAddress ? '' : 'no mailing address in the footer (Settings)',
   ].filter(Boolean)
   await logRun({
@@ -144,7 +144,7 @@ async function finish(s: Record<string, string>, issueDate: string, subject: str
   })
   if (short) {
     await notifyOwner(s, r.sent ? `[Daily Brief] ${short} readers missed ${issueDate}` : `[Daily Brief] Send failed for ${issueDate}`,
-      `"${subject}" reached ${r.sent} readers. ${r.missed} did not get it${r.unknown ? `, and ${r.unknown} may or may not have` : ''}.\n\n${r.errors.join('\n') || 'The job ran out of time.'}\n\nThe later runs this morning try the missed ones again. You can also press "Send to those who missed it" in the dashboard. Nobody is mailed twice.`)
+      `"${subject}" reached ${r.sent} readers. ${r.missed} did not get it${r.unknown ? `, and ${r.unknown} may or may not have` : ''}.\n\n${r.errors.join('\n') || 'The job ran out of time.'}\n\n${anotherRun() ? 'The next run this morning tries the missed ones again. You can also press' : 'That was the last run of the morning, so nothing more goes out on its own. To try again, press'} ${r.sent ? '"Send to those who missed it"' : 'Send now'} in the dashboard. Nobody is mailed twice.`)
   }
   if (r.sentNow || r.status === 'sent') revalidateSite()
   return NextResponse.json({ ok: r.status !== 'failed', issueDate, subject, ...r }, { status: r.status === 'failed' ? 500 : 200 })

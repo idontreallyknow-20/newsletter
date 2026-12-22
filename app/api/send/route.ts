@@ -3,15 +3,15 @@ export const maxDuration = 60
 import { NextResponse } from 'next/server'
 import { and, count, eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { usable, writer } from '@/lib/byline'
-import { draftFor, markUsed, saveDraft } from '@/lib/drafts'
+import { hasText, usable, writer } from '@/lib/byline'
+import { draftFor, markUsed, saveDraft, setStopped } from '@/lib/drafts'
 import { drafts, sentEmails, subscribers, type Draft } from '@/lib/schema'
 import { getIssueDate, recipientFrequenciesFor } from '@/lib/schedule'
 import { subscriberFrequenciesFor } from '@/lib/preferences'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { errorMessage, loadSettings, logRun, mailSender, senderFrom } from '@/lib/cron'
 import { MissingSecretError, signingSecret } from '@/lib/secret'
-import { createIssue, deliverIssue, findIssue, reviseUnsent, sameText, sendKeyFor, type Edition } from '@/lib/send-issue'
+import { createIssue, deliverIssue, findIssue, reviseUnsent, sameText, sendKeyFor, type Edition, type Report } from '@/lib/send-issue'
 import { revalidateSite } from '@/lib/revalidate'
 import { oneLine } from '@/lib/settings'
 
@@ -75,7 +75,7 @@ export async function POST(req: Request) {
         if (!saved.ok) return no(`${saved.error} Nothing was sent.`, 409, saved.code)
       }
       const row = draft?.language === 'en' ? draft : await draftFor(date, 'en'), wanted = !draft && open ? text : row
-      if (!row?.bodyMarkdown && !open) return no('Write the English issue for today first. Both editions go out together.', 400)
+      if (!hasText(row?.bodyMarkdown) && !open) return no('Write the English issue for today first. Both editions go out together.', 400)
       if (out && open) {
         // The day has its issue. Pressing again finishes that one, and never passes another text off as it.
         if (wanted && !sameText(out, { subject: wanted.subject ?? '', bodyMarkdown: wanted.bodyMarkdown })) {
@@ -89,6 +89,7 @@ export async function POST(req: Request) {
         const zh: Edition | null = chinese && { subject: chinese.subject || en.subject, previewText: chinese.previewText, bodyMarkdown: chinese.bodyMarkdown!, writtenBy: chinese.writtenBy }
         if (out) {
           // The first try reached nobody. Send what is saved now, unless someone may have the old one.
+          if (out.lockUntil && out.lockUntil > new Date()) return no('This issue is being sent right now. Give it a minute.', 409)
           if (!sameText(out, en) && !await reviseUnsent(out.id, en, zh)) return no(`An earlier version, “${out.subject}”, may have reached some readers. Send it to those who missed it from Today instead.`, 409, 'day_sent')
           id = out.id
         } else {
@@ -99,6 +100,8 @@ export async function POST(req: Request) {
         }
         revalidateSite()
       }
+      // Sending it by hand is the answer to "stop this day". Left on, the stop would keep the later runs from finishing the job.
+      await setStopped(date, false)
     } else {
       const edition: Edition = draft ? { subject: draft.subject!, previewText: draft.previewText, bodyMarkdown: draft.bodyMarkdown!, writtenBy: draft.writtenBy } : { ...text, writtenBy: writer(body.writtenBy) }
       const languages = pick(body.languages, ['en', 'zh'] as const), frequencies = audience(body.frequencies)
@@ -112,13 +115,13 @@ export async function POST(req: Request) {
     }
 
     const subject = (await findIssue({ id }))?.subject ?? text.subject
-    const report = await deliverIssue(id, s, { deadline })
+    const report = await deliverIssue(id, s, { deadline, includeRefused: true })
     if (!report) return NextResponse.json({ error: 'This issue is being sent right now. Give it a minute.' }, { status: 409 })
     if (report.noRecord) return no(report.errors[0], 409)
     await logRun({ job: 'send', issueDate: date, status: report.missed + report.unknown ? 'error' : 'ok', message: `Sent "${subject}" from Write: ${report.sent} readers have it${report.missed ? `; ${report.missed} not reached` : ''}`, detail: report.errors.length ? report.errors : undefined })
     // Used means it left the building, even if some still wait for it.
     if (report.sent + report.unknown > 0) await (daily ? markUsed(date) : draft ? db.update(drafts).set({ usedAt: new Date() }).where(eq(drafts.id, draft.id)) : null)
-    if (report.sent === 0) return NextResponse.json({ error: `Nothing was sent. ${report.errors[0] ?? ''}`.trim(), ...report }, { status: 502 })
+    if (report.sent === 0) return NextResponse.json({ error: `Nothing was sent. ${report.errors[0] ?? whyNot(report)}`, ...report }, { status: 502 })
     revalidateSite()
     return NextResponse.json({ success: true, ...report, sent: report.sent, errors: report.missed + report.unknown, messages: report.errors })
   } catch (err) {
@@ -126,6 +129,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: err instanceof MissingSecretError ? err.message : 'Send failed' }, { status: 500 })
   }
 }
+
+/** A send that reached nobody and has no error to show still has a reason. */
+const whyNot = (r: Report) => r.unknown ? `The mail service never answered earlier, so ${r.unknown} may have it already. They aren’t sent it again.`
+  : r.missed ? 'It ran out of time before the first batch. Press Send now again.' : 'Everyone it was for has left the list or has this text already.'
 
 /** Nobody to send to is not an issue. Do not leave an empty one on the site. */
 async function nobody(id: number) {
