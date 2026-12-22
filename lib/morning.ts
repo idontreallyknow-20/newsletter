@@ -47,8 +47,9 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
   let state: State, title: string, line: string
   if (wentOut && !tomorrow) {
     state = wentOut.status === 'sent' || wentOut.status === 'archived' ? 'out' : 'partial'
-    title = state === 'out' ? 'It’s out' : running ? 'Going out now' : 'Not everyone has it'
-    line = state === 'out' ? `Sent ${wentOut.sentAt ? `at ${clockText(minutesNow(new Date(wentOut.sentAt)))}` : 'this morning'}.${wentOut.recipientCount === 0 ? ' Nobody was mailed: either nobody on the list gets this day’s issue, or they all have this text already.' : ''}` : running ? 'Some readers don’t have it yet. This page refreshes on its own.' : byHand ? 'Some readers were missed, and the last run is over. Send to them now.' : 'Some readers were missed. The next run tries them again, or you can send to them now.'
+    const halted = state === 'partial' && !!item?.skipped
+    title = state === 'out' ? 'It’s out' : halted ? 'Stopped partway' : running ? 'Going out now' : 'Not everyone has it'
+    line = state === 'out' ? `Sent ${wentOut.sentAt ? `at ${clockText(minutesNow(new Date(wentOut.sentAt)))}` : 'this morning'}.${wentOut.recipientCount === 0 ? ' Nobody was mailed: either nobody on the list gets this day’s issue, or they all have this text already.' : ''}` : halted ? `${running ? 'One more batch may still arrive. After that, whoever' : 'Whoever'} doesn’t have it won’t get it on their own. You can still send it to them by hand.` : running ? 'Some readers don’t have it yet. This page refreshes on its own.' : byHand ? 'Some readers were missed, and the last run is over. Send to them now.' : 'Some readers were missed. The next run tries them again, or you can send to them now.'
   } else if (failed && !tomorrow && item && !item.skipped) {
     // "Switched off" or "no preview" also stops the next run, and the blocker says so.
     const next = !byHand && !item.blocker

@@ -2,9 +2,12 @@
 // is still missing. Anything not listed here is ignored when it is posted.
 import { isValidEmail, normalizeEmail } from '@/lib/validate-email'
 
+/** The first `max` characters, never half of an emoji. */
+export const cut = (text: string, max: number): string => text.slice(0, max).replace(/[\ud800-\udbff]$/, '')
+
 /** One line, no control characters: safe in an email header. */
 export function oneLine(value: unknown, max = 300): string {
-  return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, max) : ''
+  return typeof value === 'string' ? cut(value.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s{2,}/g, ' ').trim(), max) : ''
 }
 
 type Check = (value: unknown) => string | null // null = not acceptable

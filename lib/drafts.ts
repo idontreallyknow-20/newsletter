@@ -30,7 +30,7 @@ export async function draftFor(issueDate: string, language: Language): Promise<D
 
 /** Stop a day, or put it back on. Every English draft it has, so no old double keeps the other answer. */
 export const setStopped = (issueDate: string, stopped: boolean) =>
-  db.update(drafts).set({ skippedAt: stopped ? new Date() : null }).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'en')))
+  db.update(drafts).set({ skippedAt: stopped ? new Date() : null }).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'en'))).returning({ id: drafts.id })
 
 /** Saved by the owner, changed by the owner, or from before anyone kept track. Nothing automatic may replace it. */
 export const kept = (d: Pick<Draft, 'bodyMarkdown' | 'writtenBy' | 'editedAt'> | null | undefined): boolean => !!d && hasText(d.bodyMarkdown) && (d.writtenBy !== 'ai' || !!d.editedAt)

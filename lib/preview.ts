@@ -23,20 +23,20 @@ const STAYS: Partial<Record<SendBlockReason, string>> = {
 }
 
 /** When this goes out, said so it is true at the moment the preview is sent. */
-export function sendTimeNote(issueDate: string, now = new Date(), blocked: SendBlockReason | null = null): string {
+export function sendTimeNote(issueDate: string, now = new Date(), blocked: SendBlockReason | null = null, last = !runsLeft(now)): string {
   if (blocked && STAYS[blocked]) return STAYS[blocked]
   if (issueDate !== getIssueDate(now)) return `This goes to subscribers at about 7:00 AM Toronto on ${formatIssueDate(issueDate)} unless you stop it.`
   const window = sendWindow(now)
   if (window === 'too_early') return 'This goes to subscribers at about 7:00 AM Toronto today unless you stop it.'
-  if (window === 'open' && runsLeft(now)) return 'It is past 7:00 AM, so this goes out within the hour. Skip it now if you do not want it sent.'
+  if (window === 'open' && !last) return 'It is past 7:00 AM, so this goes out within the hour. Skip it now if you do not want it sent.'
   return 'The last send of the morning has run, so this will not go out on its own today. Press Send now in the dashboard if you want it out.'
 }
 
-export function previewBanner(opts: { issueDate: string; skipUrl: string; previewUrl: string; alreadySent?: boolean; warnings?: string[]; blocked?: SendBlockReason | null }) {
-  const { issueDate, skipUrl, previewUrl, alreadySent, warnings = [], blocked = null } = opts
+export function previewBanner(opts: { issueDate: string; skipUrl: string; previewUrl: string; alreadySent?: boolean; warnings?: string[]; blocked?: SendBlockReason | null; last?: boolean }) {
+  const { issueDate, skipUrl, previewUrl, alreadySent, warnings = [], blocked = null, last } = opts
   const note = alreadySent
     ? `This is what went out on ${formatIssueDate(issueDate)}.`
-    : `<strong>Preview for ${formatIssueDate(issueDate)}.</strong> ${sendTimeNote(issueDate, new Date(), blocked)}`
+    : `<strong>Preview for ${formatIssueDate(issueDate)}.</strong> ${sendTimeNote(issueDate, new Date(), blocked, last)}`
   const font = "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;"
   return `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="band" bgcolor="#0E1526" style="background:#0E1526;padding:18px 20px;${font}font-size:16px;line-height:1.5;color:#F4F5F2;">
@@ -61,8 +61,10 @@ export async function sendOwnerPreview(opts: {
   to?: string
   /** True when the issue already went out and the banner should say so. */
   alreadySent?: boolean
+  /** Sent by the last run of the morning, so none comes after it. */
+  last?: boolean
 }): Promise<{ to: string; current: boolean }> {
-  const { settings: s, issueDate, issue } = opts
+  const { settings: s, issueDate, issue, last } = opts
   const { newsletterName, ownerEmail, baseUrl, mailingAddress, replyTo } = senderFrom(s)
   const to = opts.to || ownerEmail
   if (!to) throw new Error('No owner email configured (Settings or OWNER_EMAIL)')
@@ -77,10 +79,10 @@ export async function sendOwnerPreview(opts: {
     newsletterName, subject: issue.subject, issueDate, previewText: issue.previewText || undefined, siteUrl: baseUrl, mailingAddress, replies: !!replyTo, writtenBy: issue.writtenBy,
     preferencesUrl: `${baseUrl}/preferences`, unsubscribeUrl: `${baseUrl}/unsubscribe`,
   }
-  const render = (warnings: string[]) => buildEmailHtml({ ...shared, bodyHtml: markdownToHtml(issue.bodyMarkdown, baseUrl), banner: previewBanner({ issueDate, skipUrl, previewUrl, alreadySent: out, warnings, blocked }) })
+  const render = (warnings: string[]) => buildEmailHtml({ ...shared, bodyHtml: markdownToHtml(issue.bodyMarkdown, baseUrl), banner: previewBanner({ issueDate, skipUrl, previewUrl, alreadySent: out, warnings, blocked, last }) })
   const kb = tooLong(render([]))
   const html = render(kb ? [`This issue is ${kb} KB. Gmail cuts emails off at about 100 KB, which would hide the unsubscribe link. Shorten it.`] : [])
-  const text = `${out ? `This is what went out on ${issueDate}.` : `Preview for ${issueDate}. ${sendTimeNote(issueDate, new Date(), blocked)}${blocked ? '' : `\nSkip this send: ${skipUrl}`}`}\nDashboard: ${previewUrl}\n\n${buildEmailText({ ...shared, bodyText: markdownToText(issue.bodyMarkdown, baseUrl) })}`
+  const text = `${out ? `This is what went out on ${issueDate}.` : `Preview for ${issueDate}. ${sendTimeNote(issueDate, new Date(), blocked, last)}${blocked ? '' : `\nSkip this send: ${skipUrl}`}`}\nDashboard: ${previewUrl}\n\n${buildEmailText({ ...shared, bodyText: markdownToText(issue.bodyMarkdown, baseUrl) })}`
   // sendEmail throws when Resend refuses. The line below arms the 7 AM job, so it must never run after a refusal.
   await sendEmail({ to, subject: `[Preview ${issueDate}] ${issue.subject}`, html, text }, sender)
   const marked = await db.update(drafts).set({ previewSentAt: new Date() })

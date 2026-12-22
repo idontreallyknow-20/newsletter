@@ -67,7 +67,7 @@ export default function Today() {
 
   async function act(date: string, action: 'skip' | 'unskip' | 'import' | 'email', done: string) {
     setBusy(true)
-    try { const r = await ask<Done>('/api/preview', { date, action }); say(r.sentTo ? `Preview sent to ${r.sentTo}` : action === 'unskip' ? unskipped(f!.items.find(i => i.issueDate === date)!, r, f!.today) : done); await load() }
+    try { const r = await ask<Done>('/api/preview', { date, action }); say(r.sentTo ? `Preview sent to ${r.sentTo}` : action === 'unskip' ? unskipped(f!.items.find(i => i.issueDate === date)!, r, f!.today) : r.stopped ? `Stopped. ${r.stopped}` : done); await load() }
     catch (err) { say(why(err), true) } finally { setBusy(false) }
   }
 
@@ -103,7 +103,8 @@ export default function Today() {
               {(m.state === 'late' || m.state === 'failed') && <Link className="btn" href={`/preview?date=${m.date}`}>Read it</Link>}
               {aiOff && <Link className="btn btn--sun" href={`/compose/en?date=${m.date}&own=1`}>Write your own</Link>}
               {(m.state === 'ready' || m.state === 'due' || m.state === 'held') && <Link className={aiOff ? 'btn' : 'btn btn--sun'} href={`/preview?date=${m.date}`}>Read it</Link>}
-              {(m.state === 'ready' || m.state === 'due' || (m.state === 'failed' && !m.byHand)) && <Hold holding="Keep holding to stop it" disabled={busy} onConfirm={() => act(m.date, 'skip', 'Stopped. Nobody gets this issue.')}>Hold to stop it</Hold>}
+              {(m.state === 'ready' || m.state === 'due' || (m.state === 'failed' && !m.byHand)) && <Hold holding="Keep holding to stop it" disabled={busy} onConfirm={() => act(m.date, 'skip', 'Stopped')}>Hold to stop it</Hold>}
+              {m.state === 'partial' && !m.byHand && !item?.skipped && <Hold holding="Keep holding to stop it" disabled={busy} onConfirm={() => act(m.date, 'skip', 'Stopped')}>Hold to stop the rest</Hold>}
               {m.state === 'held' && item?.reason === 'no_preview' && <button type="button" className="btn" disabled={busy} onClick={() => act(m.date, 'email', 'Preview sent')}>Email me the preview</button>}
               {m.state === 'skipped' && m.byHand && <Link className="btn btn--sun" href="/compose/en">Write the next issue</Link>}
               {m.state === 'skipped' && m.byHand && item?.draftId && <SendNow quiet id={item.draftId} onDone={load} />}

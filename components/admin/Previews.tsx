@@ -17,7 +17,7 @@ import { say } from './Say'
 type Data = { today: string; items: PreviewItem[]; ownerEmail: string }
 
 /** What putting a day back on does, which depends on whether a run is still to come. */
-export interface Done { sentTo?: string; willSend?: boolean; previewTo?: string; previewError?: string }
+export interface Done { sentTo?: string; willSend?: boolean; previewTo?: string; previewError?: string; /** Who is left out, and who isn’t. */ stopped?: string }
 export const unskipped = (item: { issueDate: string; previewSentAt: string | null }, { willSend, previewTo, previewError }: Done, today: string) =>
   !willSend ? 'Back on, but the last run of the morning is over. Press Send now to get it out.'
     : previewError ? `Back on, but your preview couldn’t be sent, so it’s on hold. ${previewError}`
@@ -43,7 +43,7 @@ export default function Previews({ date }: { date?: string }) {
     try {
       const r = await ask<Done>('/api/preview', { date: item.issueDate, action })
       if (action === 'email') { setMailed(item.issueDate); setTimeout(() => setMailed(''), 3000) }
-      say(r.sentTo ? `Sent to ${r.sentTo}` : action === 'skip' ? 'Stopped. Nobody gets this issue.' : unskipped(item, r, data!.today))
+      say(r.sentTo ? `Sent to ${r.sentTo}` : action === 'skip' ? `Stopped. ${r.stopped}` : unskipped(item, r, data!.today))
       await load()
     } catch (err) { say(why(err), true) } finally { setBusy('') }
   }

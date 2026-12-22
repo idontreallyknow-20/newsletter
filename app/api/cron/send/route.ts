@@ -2,19 +2,21 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 import { NextResponse } from 'next/server'
-import { and, eq, inArray, like } from 'drizzle-orm'
+import { and, desc, eq, inArray, like } from 'drizzle-orm'
 import Anthropic from '@anthropic-ai/sdk'
 import { db } from '@/lib/db'
 import { hasText, usable } from '@/lib/byline'
-import { draftFor, markUsed, placeAiChinese } from '@/lib/drafts'
+import { draftFor, markUsed, placeAiChinese, sentOn } from '@/lib/drafts'
 import { sendLog, subscribers } from '@/lib/schema'
 import { getIssueDate, anotherRun, evaluateSend, recipientFrequenciesFor, sendWindow, isSendDay, weeklyDay } from '@/lib/schedule'
 import { translateIssue } from '@/lib/translate'
 import { cronAuthorized, loadSettings, senderFrom, mailSender, logRun, notifyOwner, errorMessage } from '@/lib/cron'
 import { ensureSchema } from '@/lib/ensure-schema'
+import { sendOwnerPreview } from '@/lib/preview'
 import { signingSecret } from '@/lib/secret'
-import { createIssue, deliverIssue, findIssue, reviseUnsent, sameIssue, sameText, summarise, type Edition, type Report } from '@/lib/send-issue'
+import { createIssue, deliverIssue, findIssue, reviseUnsent, sameIssue, sameText, summarise, whoHas, type Edition, type Report } from '@/lib/send-issue'
 import { revalidateSite } from '@/lib/revalidate'
+import { cut } from '@/lib/settings'
 
 const BUDGET_MS = 52_000
 
@@ -46,27 +48,38 @@ export async function GET(req: Request) {
 
     const zhDraft = usable(zhRow, enDraft?.bodyMarkdown)
     const written: Edition | null = enDraft && hasText(enDraft.bodyMarkdown) ? { subject: enDraft.subject || senderFrom(s).newsletterName, previewText: enDraft.previewText, bodyMarkdown: enDraft.bodyMarkdown, writtenBy: enDraft.writtenBy } : null
-    const chinese: Edition | null = zhDraft?.bodyMarkdown ? { subject: zhDraft.subject || written?.subject || zhDraft.bodyMarkdown.slice(0, 60), previewText: zhDraft.previewText, bodyMarkdown: zhDraft.bodyMarkdown, writtenBy: zhDraft.writtenBy } : null
+    const chinese: Edition | null = zhDraft?.bodyMarkdown ? { subject: zhDraft.subject || written?.subject || cut(zhDraft.bodyMarkdown, 60), previewText: zhDraft.previewText, bodyMarkdown: zhDraft.bodyMarkdown, writtenBy: zhDraft.writtenBy } : null
 
     // Today's issue is out. Finish it for anyone an earlier run missed.
     if (existing) {
       const unfinished = existing.status === 'sending' || existing.status === 'partial' || existing.status === 'failed'
       if (!unfinished) return skip('already_sent')
-      // An earlier run reached nobody and the draft was edited since: the new text is the issue.
-      const edited = existing.status === 'failed' && written && !sameIssue(existing, written, chinese)
-      const stop = s.autosend_enabled !== 'true' ? 'autosend_off' : enDraft?.skippedAt ? 'skipped' : window === 'too_late' ? 'too_late' : edited && !enDraft?.previewSentAt && !sameText(existing, written) ? 'no_preview' : null
+      // Some have it: the rest get it too, unless you stopped it.
+      let stop: string | null = s.autosend_enabled !== 'true' ? 'autosend_off' : enDraft?.skippedAt ? 'skipped' : null, edited = false
+      if (existing.status === 'failed') {
+        // An earlier run reached nobody, so everything is asked again, and if the draft was edited since, the new text is the issue.
+        edited = !!written && !sameIssue(existing, written, chinese)
+        const newText = edited && !sameText(existing, written!)
+        const decision = evaluateSend({ settings: s, issueDate, draft: enDraft && { ...enDraft, previewSentAt: newText ? enDraft.previewSentAt : new Date() }, alreadySent: false })
+        stop = decision.ok ? null : decision.reason
+        if (window === 'open' && newText && (decision.ok || stop === 'no_preview')) {
+          const held = await waitForPreview(s, issueDate, written!, stop === 'no_preview')
+          if (held) return skip(held)
+        }
+      }
+      if (window === 'too_late' && (!stop || stop === 'no_preview')) stop = 'too_late'
       if (stop) {
         await logRun({ job: 'send', issueDate, status: 'skipped', message: stop })
         return skip(stop)
       }
-      const revised = edited && await reviseUnsent(existing.id, written, chinese)
+      const revised = edited && await reviseUnsent(existing.id, written!, chinese)
       const report = await deliverIssue(existing.id, s, { deadline })
       if (!report) return skip('already_running')
-      return finish(s, issueDate, revised ? written.subject : existing.subject, report, true)
+      return finish(s, issueDate, revised ? written!.subject : existing.subject, report, true)
     }
 
     const decision = evaluateSend({ settings: s, issueDate, draft: enDraft, alreadySent: false })
-    if (!decision.ok) {
+    if (!decision.ok && decision.reason !== 'no_preview') {
       await logRun({ job: 'send', issueDate, status: 'skipped', message: decision.reason })
       return skip(decision.reason)
     }
@@ -76,6 +89,8 @@ export async function GET(req: Request) {
         `The send job did not run this morning and only started after noon, so "${enDraft?.subject}" was not sent. It will not go out tomorrow either.\n\nTo send it now, open ${senderFrom(s).baseUrl}/compose/en?date=${issueDate} and press Send now.`)
       return skip('too_late')
     }
+    const held = await waitForPreview(s, issueDate, written!, !decision.ok)
+    if (held) return skip(held)
 
     // Check everything that could stop the send before the day is claimed.
     signingSecret()
@@ -85,8 +100,12 @@ export async function GET(req: Request) {
     const zh = chinese ?? await translateNow(en, frequencies, issueDate)
 
     // The unique index on issue_date means a second trigger gets nothing back.
-    const issue = await createIssue({ issueDate, date: issueDate, en, zh, frequencies, languages: ['en', 'zh'] })
-    if (!issue) return skip('already_sent')
+    const issue = await createIssue({ issueDate, date: issueDate, en, zh, frequencies, languages: ['en', 'zh'], unlessStopped: true })
+    if (!issue) {
+      if (await sentOn(issueDate) || !(await draftFor(issueDate, 'en'))?.skippedAt) return skip('already_sent')
+      await logRun({ job: 'send', issueDate, status: 'skipped', message: 'skipped' }) // stopped while this run was getting it ready
+      return skip('skipped')
+    }
     revalidateSite() // the page has to open for the first reader who taps "Read this on the web"
     await markUsed(issueDate)
     const report = issue.readers ? await deliverIssue(issue.id, s, { deadline }) : await summarise(issue.id, { sentNow: 0, errors: [] })
@@ -98,10 +117,59 @@ export async function GET(req: Request) {
     // Out of the window or not a send day, there is nothing the owner has to fix this morning.
     await logRun({ job: 'send', issueDate, status: 'error', message })
     if (s.autosend_enabled === 'true' && isSendDay(s.schedule_frequency, issueDate, weeklyDay(s))) {
-      await notifyOwner(s, `[Daily Brief] Send failed for ${issueDate}`, `Today's issue did not go out.\n\nError: ${message}`)
+      await notifyOwner(s, `[Daily Brief] Send failed for ${issueDate}`, `${await soFar(issueDate)}\n\nError: ${message}`)
     }
     return NextResponse.json({ error: 'Send failed', message, issueDate }, { status: 500 })
   }
+}
+
+/** How often two runs may follow each other before the owner has had no time to read the preview. */
+const READ_MS = 15 * 60_000
+
+/**
+ * The preview never reached the owner, so nobody but the writer has seen this
+ * issue. Mail it again now and send nothing in this run: the time until the
+ * next one is theirs, to read it and stop it. Vercel can start two runs a
+ * minute apart, so a run that comes too soon after that waits as well.
+ * Returns why nothing goes out, or null when it may.
+ */
+async function waitForPreview(s: Record<string, string>, issueDate: string, issue: Edition, missing: boolean): Promise<string | null> {
+  const log = await db.select({ message: sendLog.message, at: sendLog.createdAt }).from(sendLog).where(and(eq(sendLog.job, 'send'), eq(sendLog.issueDate, issueDate), inArray(sendLog.message, ['no_preview', TOLD]))).orderBy(desc(sendLog.createdAt))
+  const last = !anotherRun(), tried = log.find(r => r.message === 'no_preview'), justNow = !!tried && Date.now() - tried.at.getTime() < READ_MS
+  if (!missing && !justNow) return null
+  const byHand = `That was the last run of the morning, so it won't go out on its own. To send it, open ${senderFrom(s).baseUrl}/compose/en?date=${issueDate} and press Send now.`
+  if (justNow) {
+    await logRun({ job: 'send', issueDate, status: 'skipped', message: 'Your preview only just went out, so this run waited' })
+    if (last && !missing) await notifyOwner(s, `[Daily Brief] Today's issue was held (${issueDate})`, `Your preview of "${issue.subject}" only reached you a few minutes ago, so it was not sent.\n\n${byHand}`)
+    return 'no_preview'
+  }
+  // Written down before the preview leaves, so another run that starts now waits too.
+  await logRun({ job: 'send', issueDate, status: 'skipped', message: 'no_preview' })
+  let outcome: string
+  try {
+    const { to } = await sendOwnerPreview({ settings: s, issueDate, issue, last })
+    await logRun({ job: 'generate', issueDate, status: 'ok', message: `Preview sent to ${to} by the send job` })
+    outcome = `It was mailed to you again just now. ${last ? byHand : 'The next run this morning sends it, unless you press Skip this send in the preview.'}`
+  } catch (err) {
+    const message = errorMessage(err)
+    await logRun({ job: 'generate', issueDate, status: 'error', message: `The preview could not be sent: ${message}` })
+    outcome = `It could not be sent this time either.\n\nError: ${message}\n\n${last ? byHand : `Open ${senderFrom(s).baseUrl}/preview and press "Email me this". If that works, the next run this morning sends it.`}`
+  }
+  if (!log.some(r => r.message === TOLD) && await notifyOwner(s, `[Daily Brief] Today's issue is on hold (${issueDate})`, `Your preview of "${issue.subject}" never reached you, so nothing has gone out yet. ${outcome}`)) {
+    await logRun({ job: 'send', issueDate, status: 'skipped', message: TOLD })
+  }
+  return 'no_preview'
+}
+const TOLD = 'Your preview never reached you, so you were told the issue is on hold'
+
+/** After a crash: who has today's issue, as far as anyone can tell. Never throws. */
+async function soFar(issueDate: string): Promise<string> {
+  try {
+    const issue = await findIssue({ issueDate })
+    const { have, maybe, left } = issue ? await whoHas(issue) : { have: 0, maybe: 0, left: 0 }
+    if (!have && !maybe) return "Today's issue did not go out."
+    return `The send stopped partway. ${have} readers have today's issue${maybe ? `, ${maybe} may have it` : ''} and ${left} don't yet. ${anotherRun() ? 'The next run this morning goes on from there.' : 'To finish it, press "Send to those who missed it" in the dashboard.'} Nobody is mailed twice.`
+  } catch { return "The send stopped, and the database can't say who has today's issue. The dashboard shows it once that is back." }
 }
 
 /** The generate step may have run out of time for the Chinese edition. */
@@ -121,7 +189,12 @@ async function translateNow(en: Edition, frequencies: string[], issueDate: strin
 }
 
 async function finish(s: Record<string, string>, issueDate: string, subject: string, r: Report, resumed: boolean) {
-  const short = r.missed + r.unknown
+  const short = r.missed + r.unknown, nobody = !short && !r.sent
+  if (r.stopped) {
+    await logRun({ job: 'send', issueDate, status: 'skipped', message: `You stopped "${subject}" while it was going out: ${r.sent} readers have it, ${short} were not mailed` })
+    revalidateSite()
+    return NextResponse.json({ ...r, skipped: true, reason: 'skipped', issueDate, subject })
+  }
   if (r.noRecord) {
     // "Missed:" is also what keeps tomorrow's check from telling the owner a second time.
     const message = `Missed: "${subject}" may not have reached everyone. ${r.errors[0]}`
@@ -138,13 +211,17 @@ async function finish(s: Record<string, string>, issueDate: string, subject: str
     senderFrom(s).mailingAddress ? '' : 'no mailing address in the footer (Settings)',
   ].filter(Boolean)
   await logRun({
-    job: 'send', issueDate, status: short ? 'error' : 'ok',
+    job: 'send', issueDate, status: short || nobody ? 'error' : 'ok',
     message: `${resumed ? 'Finished' : 'Sent'} "${subject}": ${r.sent} readers have it${notes.length ? `; ${notes.join('; ')}` : ''}`,
     detail: r.errors.length ? r.errors : undefined,
   })
   if (short) {
     await notifyOwner(s, r.sent ? `[Daily Brief] ${short} readers missed ${issueDate}` : `[Daily Brief] Send failed for ${issueDate}`,
       `"${subject}" reached ${r.sent} readers. ${r.missed} did not get it${r.unknown ? `, and ${r.unknown} may or may not have` : ''}.\n\n${r.errors.join('\n') || 'The job ran out of time.'}\n\n${anotherRun() ? 'The next run this morning tries the missed ones again. You can also press' : 'That was the last run of the morning, so nothing more goes out on its own. To try again, press'} ${r.sent ? '"Send to those who missed it"' : 'Send now'} in the dashboard. Nobody is mailed twice.`)
+  }
+  if (nobody) {
+    await notifyOwner(s, `[Daily Brief] Nobody was mailed for ${issueDate}`,
+      `"${subject}" is on the site, but no reader was mailed. ${r.skipped ? 'Everyone it was for has left the list or has this text already.' : "Nobody on the list gets this day's issue, or they all have this text already."}\n\nThe list is at ${senderFrom(s).baseUrl}/subscribers.`)
   }
   if (r.sentNow || r.status === 'sent') revalidateSite()
   return NextResponse.json({ ok: r.status !== 'failed', issueDate, subject, ...r }, { status: r.status === 'failed' ? 500 : 200 })

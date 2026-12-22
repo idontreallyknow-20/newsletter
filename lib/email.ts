@@ -5,6 +5,7 @@
 // sendEmail throws, and sendBatch says exactly what is known about the batch.
 import { Resend } from 'resend'
 import { clock } from '@/lib/clock'
+import { errorMessage, withoutAddresses } from '@/lib/errors'
 import { oneLine } from '@/lib/settings'
 export { buildEmailHtml } from './email-template'
 
@@ -64,7 +65,7 @@ type ResendError = { name?: string; message?: string; statusCode?: number | null
 
 export function classify(error: ResendError, headers?: Record<string, string> | null): Failure {
   const status = error.statusCode ?? 0
-  const message = `${error.name ?? 'error'}: ${error.message ?? 'no message'}${status ? ` (${status})` : ''}`
+  const message = withoutAddresses(`${error.name ?? 'error'}: ${error.message ?? 'no message'}${status ? ` (${status})` : ''}`)
   const fail = (kind: FailureKind): Failure => {
     const after = Number(headers?.['retry-after'])
     return { ok: false, kind, message, ...(after > 0 ? { retryAfterMs: after * 1000 } : {}) }
@@ -86,7 +87,7 @@ async function withTimeout<T>(p: Promise<T>): Promise<T | 'timeout'> {
 }
 
 const TIMED_OUT: Failure = { ok: false, kind: 'unknown', message: `no answer from Resend within ${REQUEST_TIMEOUT_MS / 1000} seconds` }
-const thrown = (err: unknown, kind: FailureKind): Failure => ({ ok: false, kind, message: err instanceof Error ? err.message : String(err) })
+const thrown = (err: unknown, kind: FailureKind): Failure => ({ ok: false, kind, message: errorMessage(err) })
 
 /** One request, up to 100 readers. One bad address does not sink the other 99. */
 async function tryBatch(mails: OutgoingEmail[], sender: Sender, key: string): Promise<BatchResult> {
@@ -96,7 +97,7 @@ async function tryBatch(mails: OutgoingEmail[], sender: Sender, key: string): Pr
     const res = await withTimeout(client.batch.send(mails.map(m => payload(m, sender)), { idempotencyKey: key, batchValidation: 'permissive' }))
     if (res === 'timeout') return TIMED_OUT
     if (res.error) return classify(res.error, res.headers)
-    const refused = new Map((res.data as { errors?: { index: number; message: string }[] }).errors?.map(e => [e.index, e.message]) ?? [])
+    const refused = new Map((res.data as { errors?: { index: number; message: string }[] }).errors?.map(e => [e.index, withoutAddresses(e.message)]) ?? [])
     const accepted = res.data.data ?? []
     // Only the accepted ones come back, in order. If the counts disagree, do not guess which id is whose.
     const lined = accepted.length === mails.length - refused.size
@@ -157,6 +158,6 @@ export async function syncToResendAudience(opts: { email: string; firstName?: st
       : await contacts.create({ audienceId, email: opts.email, firstName: opts.firstName, unsubscribed: false })
     if (res.error) console.error('[resend-audience] sync refused:', res.error.name)
   } catch (err) {
-    console.error('[resend-audience] sync failed:', err instanceof Error ? err.message : err)
+    console.error('[resend-audience] sync failed:', errorMessage(err))
   }
 }

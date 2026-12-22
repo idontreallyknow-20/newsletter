@@ -5,6 +5,7 @@
 // Tables and inline styles carry the whole design, because some versions of
 // Gmail and Outlook throw the <style> block away. The block only adds the phone
 // sizes and the night colours.
+import { SITE_URL } from '@/lib/seo'
 
 /** Escape a string for safe interpolation into HTML. */
 export function escapeHtml(value: string): string {
@@ -176,7 +177,7 @@ export function buildEmailHtml(opts: EmailTemplateOptions): string {
   const author = opts.authorName || 'Joseph Leung'
   const firstName = author.split(/\s+/)[0]
   const name = escapeHtml(rawName)
-  const siteUrl = escapeHtml(opts.siteUrl || 'https://dailybriefhq.com')
+  const siteUrl = escapeHtml(opts.siteUrl || SITE_URL)
   const siteLabel = siteUrl.replace(/^https?:\/\//, '')
   const subject = opts.subject ? escapeHtml(opts.subject) : ''
   const dateline = issueDate ? escapeHtml(formatIssueDate(issueDate, language)) : escapeHtml(t.strap)
@@ -330,7 +331,7 @@ export function buildEmailText(opts: Omit<EmailTemplateOptions, 'bodyHtml' | 'ba
       opts.preferencesUrl ? `${t.preferences}${colon}${opts.preferencesUrl}` : '',
       `${t.unsubscribe}${colon}${opts.unsubscribeUrl}`,
     ].filter(Boolean).join('\n'),
-    [`${name}, ${opts.siteUrl || 'https://dailybriefhq.com'}`, opts.mailingAddress].filter(Boolean).join('\n'),
+    [`${name}, ${opts.siteUrl || SITE_URL}`, opts.mailingAddress].filter(Boolean).join('\n'),
   ].filter(Boolean).join('\n\n') + '\n'
 }
 

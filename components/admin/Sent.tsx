@@ -50,7 +50,7 @@ export default function Sent() {
             </ul>
           ))}
           {data && data.emails.length < data.total && <button type="button" className="btn" disabled={more} onClick={next}>{more ? 'Loading' : `Show more (${data.total - data.emails.length} left)`}</button>}
-          {data && data.emails.some(e => e.status !== 'archived') && (
+          {data && data.emails.some(e => e.status !== 'archived' && e.status !== 'failed') && (
             <section className="whole">
               <details>
                 <summary>Take every issue off the site</summary>

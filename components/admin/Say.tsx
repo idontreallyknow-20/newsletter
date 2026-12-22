@@ -16,7 +16,7 @@ export function say(text: string, bad = false) {
 export default function Say() {
   const [note, setNote] = useState<Note | null>(null)
   useEffect(() => { tell = setNote; if (early) { setNote(early); early = null } return () => { tell = null } }, [])
-  useEffect(() => { if (!note || note.bad) return; const t = setTimeout(() => setNote(null), 5000); return () => clearTimeout(t) }, [note])
+  useEffect(() => { if (!note || note.bad) return; const t = setTimeout(() => setNote(null), Math.max(5000, note.text.length * 60)); return () => clearTimeout(t) }, [note])
   return (
     <div className="say" role={note?.bad ? 'alert' : 'status'}>
       {note && <p key={note.id} data-bad={note.bad || undefined}><span>{note.text}</span><button type="button" className="link" onClick={() => setNote(null)}>Close</button></p>}

@@ -214,7 +214,8 @@ describe('the skip link', () => {
     await died({ lock: '11:06:30' }); await w.sql(`UPDATE drafts SET subject = 'Fixed'`); w.at(`${DAY}T12:05:00Z`); await w.runSend()
     expect(w.resend.to('a@example.com').map(m => m.subject)).toEqual(['Fixed'])
   })
-  it.each([['still running', { lock: '11:21:00' }], ['somebody has it', { lock: '11:06:30', delivery: `status = 'sent'` }], ['somebody may have it', { lock: '11:06:30', delivery: `status = 'failed', batch_key = 'k'` }]])('but not when it is %s', async (_n, o) => {
-    await died(o); expect([await skip(), await stop()]).toEqual([409, 409])
+  it.each([['still running', { lock: '11:21:00' }], ['somebody has it', { lock: '11:06:30', delivery: `status = 'sent'` }], ['somebody may have it', { lock: '11:06:30', delivery: `status = 'failed', batch_key = 'k'` }]])('the rest can still be stopped when it is %s', async (_n, o) => {
+    await died(o); expect([await skip(), await stop()]).toEqual([200, 200])
+    w.at(`${DAY}T12:05:00Z`); expect((await w.runSend()).body.reason).toBe('skipped'); expect(w.resend.mails.filter(m => !m.to.includes('owner@example.com'))).toEqual([])
   })
 })

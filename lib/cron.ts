@@ -4,6 +4,8 @@ import { db } from '@/lib/db'
 import { settings, sendLog } from '@/lib/schema'
 import { sendEmail, type Sender } from '@/lib/email'
 import { escapeHtml } from '@/lib/email-template'
+import { errorMessage } from '@/lib/errors'
+import { SITE_URL } from '@/lib/seo'
 import { oneLine } from '@/lib/settings'
 
 const digest = (s: string) => createHash('sha256').update(s).digest()
@@ -22,13 +24,16 @@ export async function loadSettings(): Promise<Record<string, string>> {
   return s
 }
 
+/** The bare domain redirects to www. A redirect drops the Authorization header, and one-click unsubscribe may not point at one (RFC 8058). */
+const siteBase = () => (process.env.NEXT_PUBLIC_BASE_URL?.trim() || SITE_URL).replace(/\/+$/, '').replace(/^https?:\/\/dailybriefhq\.com(?=\/|$)/i, SITE_URL)
+
 export function senderFrom(s: Record<string, string>) {
   return {
     fromName: s.from_name || 'Joseph',
     fromEmail: s.from_email || process.env.FROM_EMAIL || '',
     ownerEmail: s.owner_email || process.env.OWNER_EMAIL || '',
     newsletterName: oneLine(s.newsletter_name) || 'Daily Brief',
-    baseUrl: (process.env.NEXT_PUBLIC_BASE_URL || 'https://dailybriefhq.com').replace(/\/$/, ''),
+    baseUrl: siteBase(),
     replyTo: s.reply_to || '',
     mailingAddress: oneLine(s.mailing_address),
   }
@@ -50,6 +55,7 @@ export async function logRun(entry: {
 }) {
   try {
     await db.insert(sendLog).values({
+      createdAt: new Date(),
       job: entry.job,
       issueDate: entry.issueDate,
       status: entry.status,
@@ -57,7 +63,7 @@ export async function logRun(entry: {
       detail: entry.detail === undefined ? null : JSON.stringify(entry.detail).slice(0, 4000),
     })
   } catch (err) {
-    console.error('[send_log] write failed:', err instanceof Error ? err.message : err)
+    console.error('[send_log] write failed:', errorMessage(err))
   }
 }
 
@@ -75,6 +81,4 @@ export async function notifyOwner(s: Record<string, string>, subject: string, te
   }
 }
 
-export function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
-}
+export { errorMessage }

@@ -3,7 +3,7 @@ export const maxDuration = 60
 
 import { NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { drafts } from '@/lib/schema'
 import { evaluateSend, getIssueDate, NEWSLETTER_TZ } from '@/lib/schedule'
@@ -130,7 +130,9 @@ export async function GET(req: Request) {
     const key = ai ? process.env.ANTHROPIC_API_KEY : undefined
     if (!hasText(today?.bodyMarkdown) && !key) {
       const [loose] = await db.select({ subject: drafts.subject }).from(drafts)
-        .where(and(eq(drafts.language, 'en'), isNull(drafts.issueDate), isNull(drafts.usedAt), eq(drafts.writtenBy, 'owner'), written(drafts.bodyMarkdown)))
+        .where(and(eq(drafts.language, 'en'), isNull(drafts.issueDate), isNull(drafts.usedAt), sql`COALESCE(${drafts.writtenBy}, '') <> 'ai'`, written(drafts.bodyMarkdown),
+          // The older version never marked a loose draft as sent.
+          sql`NOT EXISTS (SELECT 1 FROM sent_emails e WHERE e.status <> 'failed' AND btrim(e.body_markdown) = btrim(${drafts.bodyMarkdown}))`))
         .orderBy(desc(drafts.updatedAt)).limit(1)
       await logRun({ job: 'generate', issueDate, status: 'skipped', message: ai ? 'No draft for today and no API key to write one' : 'You didn’t write one, and AI drafts are off' })
       if (!quiet) await notifyOwner(s, `[Daily Brief] Nothing queued for ${issueDate}`,

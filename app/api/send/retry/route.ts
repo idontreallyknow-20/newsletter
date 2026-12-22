@@ -24,7 +24,7 @@ export async function POST(req: Request) {
     const issue = await findIssue({ id, issueDate })
     if (!issue) return NextResponse.json({ error: 'No issue was sent for that date' }, { status: 404 })
     if (!(await hasRecord(issue.id))) return NextResponse.json({ error: 'This issue has no list of who got it, so there is nobody to resend to' }, { status: 409 })
-    const report = await deliverIssue(issue.id, await loadSettings(), { deadline, includeRefused: true })
+    const report = await deliverIssue(issue.id, await loadSettings(), { deadline, byHand: true })
     if (!report) return NextResponse.json({ error: 'This issue is being sent right now. Give it a minute.' }, { status: 409 })
     await logRun({
       job: 'send', issueDate: issue.issueDate ?? '', status: report.missed + report.unknown ? 'error' : 'ok',

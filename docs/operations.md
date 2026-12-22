@@ -10,7 +10,7 @@ Everything is keyed by the **issue date**, the calendar day in `America/Toronto`
 |---|---|---|---|
 | 09:00 | 5:00 / 4:00 AM | `/api/cron/generate` | If you wrote today's issue, it uses yours and never replaces it. If nobody did and **If you don't write one** is on (Schedule page, setting `ai_drafts`), it takes the queue file from GitHub, or drafts one when `ANTHROPIC_API_KEY` is set. Either way it emails a **preview to you** with a one-tap *Skip today's send* link. It does nothing on a day that isn't a send day, and mails nothing for a day you stopped or an issue you already sent by hand. |
 | on commit | any time | `/api/cron/preview` | Triggered by GitHub Actions when the Routine commits `queue/<date>.en.json`: stores the draft and emails the preview immediately. It leaves an issue you wrote alone. |
-| 11:00 | 7:00 / 6:00 AM | `/api/cron/send` | Summer: sends to subscribers, unless autosend is off, today is skipped, no preview was delivered, or it already went out. Winter: too early, does nothing. |
+| 11:00 | 7:00 / 6:00 AM | `/api/cron/send` | Summer: sends to subscribers, unless autosend is off, today is skipped, or it already went out. If your preview never reached you, this run only mails it to you again. Winter: too early, does nothing. |
 | 12:00 | 8:00 / 7:00 AM | `/api/cron/send` | Winter: the send. Summer: only reaches readers the first run missed. |
 | 13:00 | 9:00 / 8:00 AM | `/api/cron/send` | Only reaches readers the earlier runs missed, or sends if they never ran. Vercel may start it as late as 13:59 UTC. From 14:00 UTC no run is left, and Today offers **Send now** instead of saying it is on its way. |
 
@@ -21,18 +21,20 @@ Safety rails:
 - A unique index on `sent_emails.issue_date` means one issue a day. `deliveries` has one row per reader per issue, also unique, so nobody gets an issue twice.
 - Every request to Resend carries an idempotency key that is saved first. If the server dies or the answer is lost, the next run repeats the same request and Resend does not mail anyone again.
 - A failed reader stays marked as missed. The later runs, or `POST /api/send/retry` with `{"issueDate":"YYYY-MM-DD"}` or `{"id":n}`, reach only those readers, and only if they are still on the list. `GET /api/deliveries?issueDate=` lists them.
-- When a run reaches nobody, the next one sends the issue as it is saved by then: both editions, their preview lines and who wrote them. A run that died before its first email counts as one of those. About a minute and a half later the day can be stopped or its text changed.
+- When a run reaches nobody, the next one checks everything again (the schedule, AI drafts, a stop, the preview) and sends the issue as it is saved by then: both editions, their preview lines and who wrote them. Once some readers have it, the rest get it too, unless you stop the day or turn automatic sending off. A run that died before its first email counts as one of those. About a minute and a half later the day can be stopped or its text changed.
+- You can stop an issue that is halfway out, with the Skip link or on Today. The answer says how many readers have it already. The batch on its way at that moment still arrives, and nothing after it. **Send to those who missed it** still works, because you press it yourself.
+- An issue that no reader was mailed, because nobody on the list gets that day's, is marked as sent, and you get an email that says so.
 - When Resend refuses a whole batch (a from address it doesn't know, for example), those readers stay in line. The next run, **Send now** and the retry button all reach them once the cause is fixed. One refused address is only tried again when you press a button.
 - A batch that never got an answer keeps its key until Resend takes it or the key expires. A later "too many requests" or "out of quota" says nothing about whether the first try arrived.
 - Nobody gets the same text twice in a week. A batch nobody answered counts as a copy they may have. It is checked when the list is made and again before each retry. An issue that reached nobody blocks nothing. Spaces and line ends don't make it a new text. Issues sent before deliveries were recorded count too: everyone who was on the list then is left out, however long ago it was.
 - After about a day Resend forgets the keys. A batch that never got an answer is then reported as "unknown" and not repeated, because those readers may already have it.
 - A preview Resend refuses does not count as delivered, so it does not arm the send.
-- The send refuses to run if the preview never reached you. That only counts as a hold once the preview job of that day is over (10:00 UTC): something written the night before is ready, not held. If you replace the story, the old preview no longer counts. Saving after the preview job has run mails you a new one, and so does queueing a draft or putting a stopped day back on. If you save while a preview is on its way, that preview doesn't count for your new text.
+- Nothing goes out that you had no chance to stop. If the preview never reached you, the first run of the morning mails it again, tells you once, and sends nothing. The next run sends the issue unless you stop it. A run that starts less than 15 minutes later waits as well. If it was the last run, the issue stays until you press **Send now**, and the next morning you hear that the day was missed. A missing preview only counts as a hold once the preview job of that day is over (10:00 UTC): something written the night before is ready, not held. If you replace the story, the old preview no longer counts. Saving after the preview job has run mails you a new one, and so does queueing a draft or putting a stopped day back on. If you save while a preview is on its way, that preview doesn't count for your new text.
 - An issue an older version of the site left half sent has no list of who got it. Nobody is mailed again, and you hear about it once.
 - Autosend has a kill switch on the Settings and Schedule pages.
 - Every run is written to `send_log` and shown on the dashboard. Failures email you.
 
-Vercel Hobby crons are UTC only and [can fire anywhere inside the hour](https://vercel.com/docs/cron-jobs/usage-and-pricing), so an issue can land between 7:00 and 7:59. If you want the send at exactly 7:00 AM Toronto year-round, add a free [cron-job.org](https://cron-job.org) job for `GET https://dailybriefhq.com/api/cron/send` at 07:00 `America/Toronto` with the header `Authorization: Bearer <CRON_SECRET>`. The idempotency above makes the extra trigger harmless.
+Vercel Hobby crons are UTC only and [can fire anywhere inside the hour](https://vercel.com/docs/cron-jobs/usage-and-pricing), so an issue can land between 7:00 and 7:59. If you want the send at exactly 7:00 AM Toronto year-round, add a free [cron-job.org](https://cron-job.org) job for `GET https://www.dailybriefhq.com/api/cron/send` at 07:00 `America/Toronto` with the header `Authorization: Bearer <CRON_SECRET>`. The idempotency above makes the extra trigger harmless.
 
 ## Who wrote it
 
@@ -70,11 +72,11 @@ A scheduled Claude Code Routine writes tomorrow's issue on a claude.ai subscript
 
 The Routine needs the repository attached to it, otherwise its sandbox has no checkout and a token scoped to nothing. Writing the file through the GitHub API rather than `git push` avoids needing a checkout at all. The `queue` branch is deliberate: `vercel.json` deploys `main` only, so nightly commits never trigger a production build.
 
-**Instant preview.** `.github/workflows/preview.yml` runs on every push to the `queue` branch that touches `queue/*.en.json`. It calls `POST /api/cron/preview?date=<DATE>` (bearer `CRON_SECRET`), which stores the file as that day's draft and emails the preview to the owner within a minute or two of the commit, instead of waiting for 5 AM. Add `CRON_SECRET` as a repository secret (Settings, Secrets and variables, Actions) with the same value as on Vercel. The Routine runs at 2:41 AM Toronto time, all year, so the commit is in place well before the preview job, which starts at 4:00 AM in winter and 5:00 AM in summer. The prompt to paste into the Routine is in `docs/routine-prompt.md`.
+**Instant preview.** `.github/workflows/preview.yml` runs on every push to the `queue` branch that touches `queue/*.en.json`. It calls `POST /api/cron/preview?date=<DATE>` (bearer `CRON_SECRET`), which stores the file as that day's draft and emails the preview to the owner within a minute or two of the commit, instead of waiting for 5 AM. Add `CRON_SECRET` as a repository secret (Settings, Secrets and variables, Actions) with the same value as on Vercel. The Routine runs at 2:41 AM Toronto time, all year, so the commit is in place well before the preview job, which starts at 4:00 AM in winter and 5:00 AM in summer. On **March 14, 2027** the clocks jump from 2:00 to 3:00 AM, so 2:41 never comes. The Routine may then run an hour off or not at all. Write that day's issue yourself the evening before, or check at 6:00 AM that the preview is in your inbox. If it isn't, open Today and press **Pick it up** if the draft is on GitHub, or write one before 7:00. The site's own jobs run on UTC and aren't affected. The prompt to paste into the Routine is in `docs/routine-prompt.md`.
 
 **Read the preview any time.** The dashboard's **Preview** page (`/preview`) lists every issue queued for today or later, from the database and from files on GitHub that have not been imported yet, rendered with the real email template in English and Chinese. From there you can email yourself the preview again, skip or restore a day, or import a GitHub file on the spot.
 
-There is also `POST /api/drafts/queue` (bearer `CRON_SECRET`, same JSON plus `"language"` and an optional `"issueDate"`, otherwise the next morning without an issue) for any machine that can reach the site directly. Claude's sandboxes cannot; `dailybriefhq.com` is blocked by their egress policy, which is why the hand-off goes through GitHub.
+There is also `POST /api/drafts/queue` (bearer `CRON_SECRET`, same JSON plus `"language"` and an optional `"issueDate"`, otherwise the next morning without an issue) for any machine that can reach the site directly. Claude's sandboxes cannot; `www.dailybriefhq.com` is blocked by their egress policy, which is why the hand-off goes through GitHub.
 
 ## Environment variables (Vercel, Production)
 
@@ -90,7 +92,7 @@ There is also `POST /api/drafts/queue` (bearer `CRON_SECRET`, same JSON plus `"l
 | `EMAIL_TOKEN_SECRET` | **Required.** Signs unsubscribe, preferences, confirm and skip links. A long random string. Without it nothing is sent, and the send job says so. It used to fall back to the dashboard password; links signed that way still work, new ones are never made that way. Changing it breaks every link already in an inbox. |
 | `RESEND_WEBHOOK_SECRET` | From Resend, Webhooks. Bounces and complaints are ignored without it |
 | `DASHBOARD_PASSWORD` | Admin login. Also checks old email links, so keep the old value in mind when changing it |
-| `NEXT_PUBLIC_BASE_URL` | `https://dailybriefhq.com` |
+| `NEXT_PUBLIC_BASE_URL` | `https://www.dailybriefhq.com`. With the `www`: the address without it redirects, which one-click unsubscribe may not do and which drops the `Authorization` header. The site corrects that one address itself |
 
 ## First run after deploying
 
@@ -106,16 +108,23 @@ There is also `POST /api/drafts/queue` (bearer `CRON_SECRET`, same JSON plus `"l
    ORDER BY issue_date;
    ```
 
+   Then look for drafts with no day. The older version mails the newest one at 5 AM. This one never picks them up on its own, and only names one in the "Nothing queued" email. If one of these was meant for tomorrow, give it a day in **Write** once the new version is up:
+
+   ```sql
+   SELECT id, language, subject, updated_at FROM drafts
+   WHERE issue_date IS NULL AND btrim(COALESCE(body_markdown, '')) <> ''
+   ORDER BY updated_at DESC;
+   ```
+
 2. Set your email and the from address on **Settings**.
 3. On **Schedule**, pick every day, weekdays, or weekly, choose the weekly edition day, and turn on automatic sending. Daily readers get every issue; weekly readers get the one sent on the weekly edition day. With "once a week" there is one issue, and every active reader gets it. On a weekdays schedule with a Saturday or Sunday weekly day, weekly readers get Friday's.
-4. Optional dry run from a terminal:
+4. To see the preview before the first morning, press **Email me this** on the Preview page, or start the preview job from a terminal:
 
 ```bash
-curl -H "Authorization: Bearer $CRON_SECRET" https://dailybriefhq.com/api/cron/generate
-curl -H "Authorization: Bearer $CRON_SECRET" https://dailybriefhq.com/api/cron/send
+curl -H "Authorization: Bearer $CRON_SECRET" https://www.dailybriefhq.com/api/cron/generate
 ```
 
-The first call returns `{ ok, issueDate, subject, searched, previewSentTo }` and the preview lands in your inbox. The second returns `{ ok, sent }` the first time and `{ skipped, reason: "already_sent" }` if you run it again.
+It returns `{ ok, issueDate, subject, searched, previewSentTo }` and mails only you. With automatic sending on, that issue then goes out with the next send run. There is no such test for the send job: `/api/cron/send` **sends to everyone** when it is called between 7:00 AM and noon.
 
 ## Readers
 
@@ -135,11 +144,25 @@ The first call returns `{ ok, issueDate, subject, searched, previewSentTo }` and
 
 - One address is one reader, however it was typed. Until July 2026 it was stored as typed, so an old list can hold `Ada@Example.com`, or that and `ada@example.com`. Those rows stay as they are. Every lookup ignores capitals (`lib/address.ts`), an address in two spellings gets one email, in the language and at the pace of the newer row, and none if either row left, was archived, bounced or complained. Unsubscribing or erasing one takes both. In Readers they are still two lines, and the total counts both.
 
-**Importing a list.** Nothing is saved until you have seen how many will get mail, how many won't, and which columns weren't used. Any column named like unsubscribed, opted out, suppressed, cancelled or "do not email" with a value in it, a date for example, means that person left, and they come in as `unsubscribed`. So does a "no" under newsletter, consent, active or "accepts email marketing", and words like "unsubscribed in March" or 已退订 in any other column. Columns about texts, phone calls and orders are left alone. A file with a stray quotation mark is refused, because the cells it swallows may be the ones that say who left. When columns or two rows for one address disagree, the strictest one counts: spam complaint, bounced, unsubscribed, archived, not confirmed, active. Nobody already here is changed by an import.
+**Importing a list.** Nothing is saved until you have seen how many will get mail, how many won't, and which columns weren't used. Any column named like unsubscribed, opted out, suppressed, cancelled or "do not email" with a value in it, a date for example, means that person left, and they come in as `unsubscribed`. So does a "no" under newsletter, consent, active or "accepts email marketing", and words like "unsubscribed in March" or 已退订 in any other column. In a status or consent column, a word this page doesn't know (Subscribed: Left) keeps the person off the list, and the check names the word. An address Mailchimp "cleaned" comes in as `bounced`. Substack's `active_subscription` only says who pays, so it isn't used. Files from Excel on Windows are read in its Western or Chinese alphabet. Columns about texts, phone calls and orders are left alone. A file with a stray quotation mark is refused, because the cells it swallows may be the ones that say who left. When columns or two rows for one address disagree, the strictest one counts: spam complaint, bounced, unsubscribed, archived, not confirmed, active. Nobody already here is changed by an import.
 
 **Erasing a reader** removes their address everywhere, also from the record of who got which issue. A mark made from the address with `EMAIL_TOKEN_SECRET` stays there, which nobody can read back. It keeps the same text from reaching them twice if they sign up again.
 
 **Rolling back.** Turn automatic sending off first (Schedule, **Send on its own**), and turn it back on only when you have looked at what is queued. An older version picks up a draft with no date at 5 AM and mails it, even one you already sent by hand. It also ignores **If you don't write one** being off, so an AI draft would go out.
+
+Then, before the older version runs, remove the index that keeps a day to one draft:
+
+```sql
+DROP INDEX IF EXISTS drafts_day_uq;
+```
+
+The older version adds a second row for a day in a few cases (a day you stopped before anything was written, for example). With the index there, that fails and the morning's job stops with an error. No draft is lost by dropping it. A day like that has no stop the older version is sure to see, so stop it again there once it has a draft. After going forward again, put it back:
+
+```sql
+CREATE UNIQUE INDEX IF NOT EXISTS drafts_day_uq ON drafts (issue_date, language) WHERE issue_date >= '2026-12-22';
+```
+
+If that says there are duplicates, find them with the first query under "First run after deploying".
 
 Emails sent by this version link to `/unsubscribe` and `/confirm`, pages an older version does not have. Before rolling back past it, add a redirect from `/unsubscribe` to `/api/unsubscribe` with the query kept, or the Unsubscribe link in mail already delivered stops working. Canadian law keeps that link alive for 60 days. The older version signs links the same way and has nothing behind `/confirm`, so people halfway through confirming have to sign up again. The mail app's own unsubscribe button posts to `/api/unsubscribe` and works in both. Going forward is safe: old emails link to `GET /api/unsubscribe`, which still opens the page. The added columns can stay.
 
@@ -151,7 +174,7 @@ SELECT id, email, status FROM subscribers WHERE email <> lower(btrim(email)) ORD
 
 If there are any, leave automatic sending off for as long as the older version runs, or take those readers off by hand. Going forward again needs nothing. The dashboard asks for the password once after going either way.
 
-**Bounces and complaints.** In Resend, Webhooks, add `https://dailybriefhq.com/api/webhooks/resend` with the events `email.bounced`, `email.complained`, `email.suppressed`, `email.delivered` and `email.failed`. Put its signing secret in Vercel as `RESEND_WEBHOOK_SECRET`.
+**Bounces and complaints.** In Resend, Webhooks, add `https://www.dailybriefhq.com/api/webhooks/resend` with the events `email.bounced`, `email.complained`, `email.suppressed`, `email.delivered` and `email.failed`. Put its signing secret in Vercel as `RESEND_WEBHOOK_SECRET`.
 
 ## Testing the emails
 

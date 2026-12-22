@@ -13,7 +13,8 @@ import { aiDrafts, hasText, usable, writer, type Writer } from '@/lib/byline'
 import { draftFor, kept, placeAiDraft, sentOn, setStopped, written } from '@/lib/drafts'
 import { previewLate, sendOwnerPreview } from '@/lib/preview'
 import { settingsWarnings } from '@/lib/settings'
-import { closeDead, tooLong } from '@/lib/send-issue'
+import { closeDead, findIssue, tooLong } from '@/lib/send-issue'
+import { progress, stopDay } from '@/lib/stop'
 import { getIssueDate, evaluateSend, runsLeft, SEND_REASON_TEXT, type SendBlockReason } from '@/lib/schedule'
 
 export interface PreviewItem {
@@ -144,6 +145,12 @@ export async function POST(req: Request) {
     }
 
     const en = await draftFor(issueDate, 'en')
+    if (body.action === 'skip' && (hasText(en?.bodyMarkdown) || await sentOn(issueDate))) {
+      const stopped = await stopDay(s, issueDate)
+      if (!stopped) return NextResponse.json({ error: OUT }, { status: 409 })
+      await logRun({ job: 'skip', issueDate, status: 'ok', message: stopped.begun ? `Owner stopped the rest from the dashboard. ${stopped.text}` : 'Owner skipped the send from the dashboard' })
+      return NextResponse.json({ ok: true, stopped: stopped.text })
+    }
     // A day can be stopped before anything is written for it, and put back on too.
     if (!en || (!hasText(en.bodyMarkdown) && body.action !== 'unskip')) return NextResponse.json({ error: 'No draft for that date' }, { status: 404 })
 
@@ -155,13 +162,8 @@ export async function POST(req: Request) {
     }
     // Whatever is still to happen for this day: nothing, once the last run is over.
     const willSend = issueDate > getIssueDate() || (issueDate === getIssueDate() && runsLeft())
-    if ((body.action === 'skip' || body.action === 'unskip') && await sentOn(issueDate)) return NextResponse.json({ error: OUT }, { status: 409 })
-    if (body.action === 'skip') {
-      await setStopped(issueDate, true)
-      await logRun({ job: 'skip', issueDate, status: 'ok', message: 'Owner skipped the send from the dashboard' })
-      return NextResponse.json({ ok: true })
-    }
     if (body.action === 'unskip') {
+      if ((await progress(await findIssue({ issueDate }))).over) return NextResponse.json({ error: OUT }, { status: 409 })
       await setStopped(issueDate, false)
       await logRun({ job: 'skip', issueDate, status: 'ok', message: 'Owner restored the send from the dashboard' })
       // The preview job leaves a stopped day alone, so its copy may still have to go to you first.

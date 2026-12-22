@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { sql } from 'drizzle-orm'
 import { cookies } from 'next/headers'
 import { checkSession, COOKIE } from '@/lib/session'
+import { errorMessage } from '@/lib/errors'
 import { SCHEMA_STATEMENTS, DEFAULT_SETTINGS } from '@/lib/ensure-schema'
 
 export async function GET() {
@@ -24,8 +25,7 @@ export async function GET() {
       await db.execute(statement)
       results.push('ok')
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      results.push(`error: ${msg}`)
+      results.push(`error: ${errorMessage(err)}`)
     }
   }
   const hasError = results.some(r => r.startsWith('error'))

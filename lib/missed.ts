@@ -20,13 +20,14 @@ export async function reportMissedDay(s: Record<string, string>, today: string) 
     if (told) return
     let message = ''
     if (issue) {
-      // Stopped after a run that reached nobody is a choice too.
-      if (issue.status === 'sent' || issue.status === 'archived' || (issue.status === 'failed' && draft?.skippedAt)) return
+      // Stopped before it reached everyone is a choice too.
+      if (issue.status === 'sent' || issue.status === 'archived' || draft?.skippedAt) return
       message = `Missed: some readers never got "${issue.subject}" on ${day}. Press "Send to those who missed it" in the dashboard if it is still worth reading.`
     } else {
-      // Skipped, switched off, nothing written, not a send day: all choices, not accidents.
-      if (!evaluateSend({ settings: s, issueDate: day, draft, alreadySent: false }).ok) return
-      message = `Missed: "${draft?.subject ?? 'The issue'}" was ready for ${day} but was never sent. It will not go out on its own now. To send it anyway, open it in Write.`
+      // Skipped, switched off, nothing written, not a send day: all choices, not accidents. A preview that never came is one.
+      const decision = evaluateSend({ settings: s, issueDate: day, draft, alreadySent: false })
+      if (!decision.ok && decision.reason !== 'no_preview') return
+      message = `Missed: "${draft?.subject || 'The issue'}" was ready for ${day} but was never sent${decision.ok ? '' : ', because your preview never reached you'}. It will not go out on its own now. To send it anyway, open it in Write.`
     }
     await logRun({ job: 'send', issueDate: day, status: 'error', message })
     await notifyOwner(s, `[Daily Brief] ${day} was missed`, message)

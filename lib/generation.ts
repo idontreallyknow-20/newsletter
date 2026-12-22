@@ -2,6 +2,7 @@
 // unit tested; the cron route does the API calls.
 
 import type Anthropic from '@anthropic-ai/sdk'
+import { cut } from '@/lib/settings'
 
 /** Join every text block in a response, ignoring tool-use and search blocks. */
 export function extractText(content: Array<{ type: string; text?: string }>): string {
@@ -18,12 +19,11 @@ export function parseIssue(raw: string, fallbackSubject: string): { subject: str
   const subjectMatch = text.match(/^\s*SUBJECT:\s*(.+)$/m)
   const subject = (subjectMatch ? subjectMatch[1] : fallbackSubject).trim().replace(/[*_`]/g, '')
   const bodyMarkdown = text.replace(/^\s*SUBJECT:[^\n]*\n*/m, '').trim()
-  const previewText = bodyMarkdown
+  const previewText = cut(bodyMarkdown
     .split('\n')
     .map(l => l.trim())
     .find(l => l && !l.startsWith('#'))
-    ?.replace(/[*_`]/g, '')
-    .slice(0, 140) ?? ''
+    ?.replace(/[*_`]/g, '') ?? '', 140)
   return { subject, bodyMarkdown, previewText }
 }
 

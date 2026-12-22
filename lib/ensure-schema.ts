@@ -5,6 +5,7 @@
 import { sql } from 'drizzle-orm'
 import { clock } from '@/lib/clock'
 import { db } from '@/lib/db'
+import { errorMessage } from '@/lib/errors'
 
 export const SCHEMA_STATEMENTS = [
   sql`CREATE TABLE IF NOT EXISTS subscribers (
@@ -125,7 +126,8 @@ export const DEFAULT_SETTINGS: Array<[string, string]> = [
   ['schedule_frequency', 'daily'],
   ['newsletter_name', 'Daily Brief'],
   ['from_name', 'Joseph'],
-  ['from_email', 'onboarding@resend.dev'],
+  // What is in Settings wins over the variable, so the stand-in is only for a site that has neither.
+  ...(process.env.FROM_EMAIL ? [] : [['from_email', 'onboarding@resend.dev'] as [string, string]]),
   ['owner_email', process.env.OWNER_EMAIL ?? ''],
 ]
 
@@ -161,7 +163,7 @@ async function upToDate(): Promise<boolean> {
 async function migrate() {
   if (await upToDate()) return
   for (const statement of SCHEMA_STATEMENTS) await db.execute(statement)
-  await db.execute(ONE_DRAFT_A_DAY).catch(err => console.warn('[schema] two drafts for one day, so the one-a-day index was left out:', err instanceof Error ? err.message : err))
+  await db.execute(ONE_DRAFT_A_DAY).catch(err => console.warn('[schema] two drafts for one day, so the one-a-day index was left out:', errorMessage(err)))
   await runDataMigrations()
   await db.execute(sql`INSERT INTO settings (key, value) VALUES ('schema_version', ${SCHEMA_VERSION}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
 }

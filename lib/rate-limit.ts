@@ -4,6 +4,7 @@
 import { createHmac } from 'crypto'
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
+import { errorMessage } from '@/lib/errors'
 
 const memory = new Map<string, { count: number; resetAt: number }>()
 
@@ -32,7 +33,7 @@ export async function rateLimit(key: string, limit: number, windowMs: number): P
     if (Math.random() < 0.02) await db.execute(sql`DELETE FROM rate_limits WHERE reset_at < ${nowIso}::timestamptz`)
     return Number((rows[0] as { count: number }).count) <= limit
   } catch (err) {
-    console.error('[rate-limit] database unavailable, counting in memory:', err instanceof Error ? err.message : err)
+    console.error('[rate-limit] database unavailable, counting in memory:', errorMessage(err))
     if (memory.size > 5000) memory.clear()
     const entry = memory.get(id)
     if (!entry || entry.resetAt <= now) { memory.set(id, { count: 1, resetAt: now + windowMs }); return true }

@@ -116,7 +116,7 @@ export async function POST(req: Request) {
     }
 
     const subject = (await findIssue({ id }))?.subject ?? text.subject
-    const report = await deliverIssue(id, s, { deadline, includeRefused: true })
+    const report = await deliverIssue(id, s, { deadline, byHand: true })
     if (!report) return NextResponse.json({ error: 'This issue is being sent right now. Give it a minute.' }, { status: 409 })
     if (report.noRecord) return no(report.errors[0], 409)
     await logRun({ job: 'send', issueDate: date, status: report.missed + report.unknown ? 'error' : 'ok', message: `Sent "${subject}" from Write: ${report.sent} readers have it${report.missed ? `; ${report.missed} not reached` : ''}`, detail: report.errors.length ? report.errors : undefined })
@@ -132,7 +132,7 @@ export async function POST(req: Request) {
 }
 
 /** A send that reached nobody and has no error to show still has a reason. */
-const whyNot = (r: Report) => r.unknown ? `The mail service never answered earlier, so ${r.unknown} may have it already. They aren’t sent it again.`
+const whyNot = (r: Report) => r.stopped ? 'You stopped it.' : r.unknown ? `The mail service never answered earlier, so ${r.unknown} may have it already. They aren’t sent it again.`
   : r.missed ? 'It ran out of time before the first batch. Press Send now again.' : 'Everyone it was for has left the list or has this text already.'
 
 /** Nobody to send to is not an issue. Do not leave an empty one on the site. */

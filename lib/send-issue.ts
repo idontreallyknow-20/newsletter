@@ -10,6 +10,8 @@
 //    ever repeated with its own key, and never after the key has expired.
 //  - Readers who left, bounced or complained are dropped right before each batch.
 //  - lock_until lets only one run work on an issue at a time.
+//  - The owner can stop a day at any moment: it is asked when the issue is made
+//    and again before every batch.
 import { createHash } from 'crypto'
 import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import { onTheList, plain, stillOn } from '@/lib/address'
@@ -48,6 +50,8 @@ export interface NewIssue {
   zh?: Edition | null
   frequencies: string[]
   languages: string[]
+  /** Nobody pressed Send, so a stop on the day wins, also one from a second ago. */
+  unlessStopped?: boolean
 }
 
 export interface Report {
@@ -66,6 +70,8 @@ export interface Report {
   errors: string[]
   /** An older version stopped partway and kept no list, so nobody can say who has it. */
   noRecord?: boolean
+  /** The owner stopped the day, so whoever is left was not mailed. */
+  stopped?: boolean
 }
 
 /** Is there an edition too long for Gmail? Returns the size in KB, or null when it is fine. */
@@ -77,6 +83,10 @@ export function tooLong(html: string): number | null {
 export function sendKeyFor(parts: { date: string; subject: string; body: string; frequencies: string[]; languages: string[] }): string {
   return createHash('sha256').update(JSON.stringify([parts.date, parts.subject, parts.body, [...parts.frequencies].sort(), [...parts.languages].sort()])).digest('hex')
 }
+
+/** Did the owner stop this day? With `since`, only a stop from after that moment counts. */
+const stoppedOn = (issueDate: string, since?: Date) =>
+  sql`EXISTS (SELECT 1 FROM drafts WHERE issue_date = ${issueDate} AND language = 'en' AND skipped_at IS NOT NULL ${since ? sql`AND skipped_at > ${since.toISOString()}::timestamp` : sql``})`
 
 const trimmed = (column: string) => sql`btrim(${sql.raw(column)}, E' \\n\\r\\t')`
 
@@ -97,7 +107,7 @@ const WEEK_MS = 7 * 86_400_000
 /**
  * Record the issue and its whole audience in one statement, so there is never
  * an issue without its readers. Returns null when this day or this send already
- * exists. Someone who already has the same text in the last week is left out.
+ * exists, or the day was stopped. Someone who already has the same text in the last week is left out.
  * So is everyone who was on the list when an older version sent it: that one
  * kept no record of who got what. Spaces and line ends do not make a new text.
  * An issue that reached nobody blocks nothing.
@@ -111,9 +121,10 @@ export async function createIssue(issue: NewIssue): Promise<{ id: number; reader
   const { rows } = await db.execute(sql`
     WITH issue AS (
       INSERT INTO sent_emails (subject, preview_text, body_html, body_markdown, subject_zh, preview_text_zh, body_markdown_zh, written_by, written_by_zh, slug, issue_date, send_key, recipient_count, status, sent_at)
-      VALUES (${subject}, ${en.previewText ?? null}, ${markdownToHtml(en.bodyMarkdown)}, ${en.bodyMarkdown},
+      SELECT ${subject}, ${en.previewText ?? null}, ${markdownToHtml(en.bodyMarkdown)}, ${en.bodyMarkdown},
         ${zh ? oneLine(zh.subject, 250) : null}, ${zh?.previewText ?? null}, ${zh?.bodyMarkdown ?? null}, ${en.writtenBy ?? null}, ${zh?.writtenBy ?? null},
-        ${slug}, ${issue.issueDate ?? null}, ${issue.sendKey ?? null}, 0, 'sending', ${now}::timestamp)
+        ${slug}, ${issue.issueDate ?? null}, ${issue.sendKey ?? null}, 0, 'sending', ${now}::timestamp
+      WHERE ${issue.unlessStopped && issue.issueDate ? sql`NOT ${stoppedOn(issue.issueDate)}` : sql`true`}
       ON CONFLICT DO NOTHING
       RETURNING id
     ), readers AS (
@@ -229,18 +240,21 @@ const set = (ids: number[], values: Partial<typeof deliveries.$inferInsert>) =>
 
 /**
  * Mail everyone on this issue who has not got it. Safe to call again at any
- * time. Returns null when another run is working on it.
+ * time. Returns null when another run is working on it. `byHand`: the owner
+ * pressed a button, so refused addresses are tried again and only a stop
+ * pressed since then counts.
  */
-export async function deliverIssue(id: number, s: Settings, opts: { deadline: number; includeRefused?: boolean }): Promise<Report | null> {
+export async function deliverIssue(id: number, s: Settings, opts: { deadline: number; byHand?: boolean }): Promise<Report | null> {
   signingSecret() // throws here, before anyone is mailed, rather than halfway
   const sender = mailSender(s)
+  const started = new Date()
   const [issue] = await db.update(sentEmails).set({ lockUntil: new Date(Date.now() + LOCK_MS) })
     .where(and(eq(sentEmails.id, id), free()))
     .returning()
   if (!issue) return null
 
   const errors = new Set<string>()
-  let sentNow = 0
+  let sentNow = 0, stopped = false
   try {
     if (!(await hasRecord(id))) {
       // Sent before readers were tracked one by one. There is no way to know who missed it, so mail nobody.
@@ -256,16 +270,17 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
     // Batches whose answer we never got come first, each with its own old key.
     const waiting = new Map<string, Delivery[]>()
     for (const d of open) if (d.batchKey && d.retryable) waiting.set(d.batchKey, [...(waiting.get(d.batchKey) ?? []), d])
-    const fresh = open.filter(d => !d.batchKey && (d.status === 'queued' || d.retryable || opts.includeRefused))
+    const fresh = open.filter(d => !d.batchKey && (d.status === 'queued' || d.retryable || opts.byHand))
     const work: { key: string | null; rows: Delivery[] }[] = Array.from(waiting, ([key, rows]) => ({ key, rows }))
     for (let i = 0; i < fresh.length; i += BATCH) work.push({ key: null, rows: fresh.slice(i, i + BATCH) })
 
     const gotIt = alreadyHas({ email: sql`${deliveries.email}`, language: sql`${deliveries.language}` }, {
       id, en: (issue.bodyMarkdown ?? '').trim(), zh: issue.bodyMarkdownZh?.trim() ?? null, since: new Date(Math.min(Date.now(), issue.sentAt.getTime()) - WEEK_MS),
     })
-    let stopped = false
+    let halted = false
     for (const job of work) {
-      if (stopped || Date.now() + 5_000 > opts.deadline) break
+      if (halted || Date.now() + 5_000 > opts.deadline) break
+      if (issue.issueDate && (await db.execute(sql`SELECT 1 WHERE ${stoppedOn(issue.issueDate, opts.byHand ? started : undefined)}`)).rows.length) { stopped = true; break }
       if (job.key && Date.now() - (job.rows[0].batchAt?.getTime() ?? 0) > KEY_LIFE_MS) {
         await set(job.rows.map(r => r.id), { status: 'failed', retryable: false, error: 'No answer from the provider at the time, and too late to ask again safely. This reader may have the issue.' })
         continue
@@ -315,14 +330,14 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
       const known = res.kind !== 'unknown' && !job.key
       // A refusal of the whole batch is about the sender or the text, not about these readers. Once that is fixed, the next run may ask again.
       await set(go.map(r => r.id), { status: 'failed', error: oneLine(res.message, 300), retryable: true, ...(known ? { batchKey: null } : {}) })
-      if (res.kind === 'stop' || res.halt) stopped = true
+      if (res.kind === 'stop' || res.halt) halted = true
     }
   } finally {
     // The day's issue is as old as its first copy, not as its first try. (An email with no day prints this date, and a repeated request has to match.)
     const first = issue.issueDate && issue.status === 'failed' && !issue.recipientCount && sentNow > 0
     await db.update(sentEmails).set({ lockUntil: null, ...(first ? { sentAt: new Date() } : {}) }).where(eq(sentEmails.id, id))
   }
-  return summarise(id, { sentNow, errors: Array.from(errors) })
+  return { ...await summarise(id, { sentNow, errors: Array.from(errors) }), ...(stopped ? { stopped } : {}) }
 }
 
 /** False for issues from before `deliveries` existed. */
@@ -338,6 +353,13 @@ export async function summarise(id: number, run: { sentNow: number; errors: stri
   // Taken off the site stays off the site, also when someone who missed it gets it later.
   await db.update(sentEmails).set({ status: sql`CASE WHEN ${sentEmails.status} = 'archived' THEN 'archived' ELSE ${status} END`, recipientCount: n.sent }).where(eq(sentEmails.id, id))
   return { id, status, sent: n.sent, sentNow: run.sentNow, missed, unknown: n.unknown, skipped: n.skipped, errors: run.errors }
+}
+
+/** Who has this issue at this moment, and who may: a batch on its way, or one nobody answered for. */
+export async function whoHas(issue: SentEmail): Promise<{ have: number; maybe: number; left: number; running: boolean }> {
+  const { rows: [n] } = await db.execute(sql`SELECT count(*) FILTER (WHERE status = 'sent')::int AS have, count(*) FILTER (WHERE status <> 'sent' AND batch_key IS NOT NULL)::int AS maybe,
+    count(*) FILTER (WHERE status IN ('queued', 'failed') AND batch_key IS NULL)::int AS left FROM deliveries WHERE sent_email_id = ${issue.id}`) as { rows: Record<string, unknown>[] }
+  return { have: Number(n.have) || issue.recipientCount || 0, maybe: Number(n.maybe), left: Number(n.left), running: !!issue.lockUntil && issue.lockUntil > new Date() }
 }
 
 export async function deliveryCounts(id: number) {

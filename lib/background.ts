@@ -1,11 +1,12 @@
 // Work that must not hold up, or change the timing of, a response.
 import { after } from 'next/server'
+import { errorMessage } from '@/lib/errors'
 
 const pending = new Set<Promise<void>>()
 
 export function background(label: string, job: () => Promise<unknown>) {
   const run = async () => {
-    try { await job() } catch (err) { console.error(`[${label}]`, err instanceof Error ? err.message : err) }
+    try { await job() } catch (err) { console.error(`[${label}]`, errorMessage(err)) }
   }
   try {
     after(run) // Vercel keeps the function alive until this finishes

@@ -6,6 +6,8 @@ import { draftFor, kept, openDays, placeAiChinese, placeAiDraft, sentOn } from '
 import { ensureSchema } from '@/lib/ensure-schema'
 import { hasText } from '@/lib/byline'
 import { previewLate } from '@/lib/preview'
+import { withoutDashes } from '@/lib/queue'
+import { cut } from '@/lib/settings'
 
 /**
  * Queue an issue from outside the dashboard (a Claude Routine, a script).
@@ -20,14 +22,13 @@ export async function POST(req: Request) {
   let body: { subject?: string; previewText?: string; bodyMarkdown?: string; language?: string; issueDate?: string }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Body must be JSON' }, { status: 400 }) }
 
-  const subject = (body.subject || '').trim().slice(0, 200)
-  const bodyMarkdown = (body.bodyMarkdown || '').replace(/—|–/g, ', ').trim()
+  const subject = cut((body.subject || '').trim(), 200)
   const language = body.language === 'zh' ? 'zh' : 'en'
+  const bodyMarkdown = (language === 'zh' ? body.bodyMarkdown || '' : withoutDashes(body.bodyMarkdown || '')).trim()
   if (!subject || bodyMarkdown.length < 200) {
     return NextResponse.json({ error: 'subject and a bodyMarkdown of at least 200 characters are required' }, { status: 400 })
   }
-  const previewText = (body.previewText || bodyMarkdown.split('\n').map(l => l.trim()).find(l => l && !l.startsWith('#')) || '')
-    .replace(/[*_`]/g, '').slice(0, 140)
+  const previewText = cut((body.previewText || bodyMarkdown.split('\n').map(l => l.trim()).find(l => l && !l.startsWith('#')) || '').replace(/[*_`]/g, ''), 140)
 
   try {
     await ensureSchema()
