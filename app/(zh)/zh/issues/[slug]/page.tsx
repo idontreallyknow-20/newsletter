@@ -1,8 +1,10 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { dailyIssue, dailyIssues } from '@/lib/archive'
+import { coverMap } from '@/lib/cover-map'
 import { Daily, type Neighbour } from '@/components/site/IssuePage'
 import { describe } from '@/lib/describe'
+import { shareImage } from '@/lib/seo'
 import { pair } from '@/components/site/Page'
 
 export const revalidate = 300
@@ -15,7 +17,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const issue = await dailyIssue(slug)
   if (!issue?.hasZh) return {}
   const description = describe(issue, 'zh')
-  return { title: issue.subjectZh!, description, alternates: pair('zh', `/issues/${slug}`, `/zh/issues/${slug}`), openGraph: { title: issue.subjectZh!, description, type: 'article', publishedTime: issue.sentAt.toISOString(), siteName: 'Daily Brief', locale: 'zh_CN' } }
+  return { title: issue.subjectZh!, description, alternates: pair('zh', `/issues/${slug}`, `/zh/issues/${slug}`), openGraph: { title: issue.subjectZh!, description, type: 'article', publishedTime: issue.sentAt.toISOString(), siteName: 'Daily Brief', locale: 'zh_CN', images: [shareImage('zh', slug, issue.subjectZh!)] } }
 }
 
 export default async function IssuePage(props: Props) {
@@ -24,5 +26,5 @@ export default async function IssuePage(props: Props) {
   if (!issue?.hasZh) redirect('/zh/lost') // a 404 with something on it, see lib/public-paths.ts
   const all = every.filter(x => x.hasZh), i = all.findIndex(x => x.slug === slug)
   const near = (x?: (typeof all)[number]): Neighbour | null => (x ? { href: `/zh/issues/${x.slug}`, title: x.subjectZh!, date: x.date } : null)
-  return <Daily lang="zh" issue={issue} older={near(all[i + 1])} newer={i > 0 ? near(all[i - 1]) : null} sentAt={issue.sentAt} bodyHtml={null} />
+  return <Daily lang="zh" issue={issue} cover={coverMap(every).get(slug)} older={near(all[i + 1])} newer={i > 0 ? near(all[i - 1]) : null} sentAt={issue.sentAt} bodyHtml={null} />
 }

@@ -8,7 +8,7 @@ export default function Contents({ title, items }: { title: string; items: { id:
   useEffect(() => {
     const links = [...ref.current!.querySelectorAll('a')], parts = items.map(i => document.getElementById(i.id))
     const mark = () => {
-      let now = -1
+      let now = 0 // the opening belongs to the first part
       parts.forEach((p, i) => { if (p && p.getBoundingClientRect().top < window.innerHeight * 0.4) now = i })
       links.forEach((a, i) => { if (i === now) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current') })
     }
@@ -20,7 +20,7 @@ export default function Contents({ title, items }: { title: string; items: { id:
   return (
     <nav className="rail" ref={ref} aria-labelledby="rail-h">
       <h2 id="rail-h">{title}</h2>
-      <ol>{items.map(i => <li key={i.id}><a href={`#${i.id}`}>{i.text}</a></li>)}</ol>
+      <ol>{items.map((i, k) => <li key={i.id}><a href={`#${i.id}`} aria-current={k ? undefined : 'location'}>{i.text}</a></li>)}</ol>
     </nav>
   )
 }

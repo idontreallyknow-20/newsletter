@@ -6,6 +6,8 @@ const nextConfig = {
   htmlLimitedBots: /.*/,
   async headers() {
     return [
+      // Their address carries a stamp of the drawing, so a changed one is a new address.
+      { source: '/art/:file', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
       {
         source: '/(.*)',
         headers: [

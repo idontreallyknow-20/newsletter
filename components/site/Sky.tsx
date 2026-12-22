@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import { preload } from 'react-dom'
 import { moonAt } from '@/lib/moon'
 import { sunriseMinutes } from '@/lib/sun'
+import type { Cover } from '@/lib/covers'
+import Art from './art/Art'
 
 /** `sun`: minutes the sun had been up at 7:00. `at`: how high the moon stood at 4:00, 7:00 and 9:00, in degrees. */
 export interface SkyFacts { sun: number; moon: { lit: number; waxing: boolean; at: [number, number, number] } | null }
@@ -30,35 +32,39 @@ function Moon({ lit, waxing }: { lit: number; waxing: boolean }) {
 }
 
 function House({ n, day, all }: { n: number; day: number; all?: boolean }) {
-  return <><path d={STREETS[n]} fill="#101a38" />{WINDOWS[n].filter((_, i) => all || (day >> i) % 2 === 0).map(([x, y]) => <path className="sky-lamp" key={`${x}${y}`} d={`M${x} ${y}h4v5h-4z`} fill="#ffcf70" />)}</>
+  return <><path d={STREETS[n]} fill="#101a38" stroke="#101a38" strokeWidth=".6" />{WINDOWS[n].filter((_, i) => all || (day >> i) % 2 === 0).map(([x, y]) => <path className="sky-lamp" key={`${x}${y}`} d={`M${x} ${y}h4v5h-4z`} fill="#ffcf70" />)}</>
 }
 
 /**
  * The sky as it was at 7:00 that morning: how far the sun stood above or below
  * the horizon, and the moon if it was up. December is dark with the sun under
  * the roofs, June is broad daylight. `--t` on anything above it moves the clock.
+ * `cover` stands over the roofs, between the sun and the street.
  */
-export default function Sky({ sky, date, wide, className = '', children }: { sky: SkyFacts; date: string; wide?: boolean; className?: string; children?: ReactNode }) {
+export default function Sky({ sky, date, cover, wide, className = '', children }: { sky: SkyFacts; date: string; cover?: Cover | null; wide?: boolean; className?: string; children?: ReactNode }) {
   // The first thing on an issue and on the archive, and 2 KB.
   preload('/sky/strip.webp', { as: 'image', fetchPriority: 'high' })
   const day = Number(date.slice(8)), street = (day * 7 + Number(date.slice(5, 7))) % 4, m = sky.moon
   return (
-    <span className={`sky ${wide ? 'sky--wide ' : ''}${className}`} data-day={sky.sun > 12 || undefined} aria-hidden="true" style={{ ['--sun-up' as string]: sky.sun }}>
+    <span className={`sky ${wide ? 'sky--wide ' : ''}${cover ? 'sky--art ' : ''}${className}`} data-day={sky.sun > 12 || undefined} aria-hidden="true" style={{ ['--sun-up' as string]: sky.sun }}>
       <span className="sky-glow" />
       <i />
       {m && <span className="sky-moon" style={{ ['--m4' as string]: m.at[0], ['--m7' as string]: m.at[1], ['--m9' as string]: m.at[2] }}><Moon lit={m.lit} waxing={m.waxing} /></span>}
+      {cover && <Art cover={cover} first={wide} />}
       {children}
       {wide
         ? <svg className="sky-street" viewBox="0 -8 400 42" preserveAspectRatio="xMidYMax slice">{[0, 1, 2, 3].map(i => <g key={i} transform={`translate(${i * 100} 0)`}><House n={(street + i) % 4} day={day} all={i % 2 === 0} /></g>)}{[62, 186, 338].map(x => <path key={x} d={POLE} transform={`translate(${x} 0)`} fill="#101a38" />)}<path d="M-60 .5Q0 7 58-2.4M66-2.4Q124 7 182-2.4M190-2.4Q262 8 334-2.4M342-2.4Q400 7 460 0M66 1Q124 10 182 1M190 1Q262 11 334 1" fill="none" stroke="#101a38" strokeWidth=".45" /></svg>
-        : <svg className="sky-street" viewBox="0 0 100 34" preserveAspectRatio="none"><House n={street} day={day} /></svg>}
+        : <svg className="sky-street" viewBox={cover ? '0 0 240 34' : '0 0 100 34'} preserveAspectRatio="none"><House n={street} day={day} />{cover && [1, 2].map(i => <g key={i} transform={`translate(${i * 100})`}><House n={(street + i) % 4} day={day + i} /></g>)}</svg>}
     </span>
   )
 }
 
-/** A figure set as large as its box allows: "US$35" over "billion". */
-export function Big({ figure, className = '' }: { figure: string; className?: string }) {
-  const lines = figure.split(/ (?=million|billion|trillion)|(?<=\bto) |(?<=到)/)
-  const unit = (l: string, i: number) => i > 0 && /^[mbt]/.test(l)
-  const wide = Math.max(3, ...lines.map((l, i) => (unit(l, i) ? 0 : l.replace(/[\u4e00-\u9fff]/g, 'xx').length)))
-  return <b className={`big-n ${className}`} style={{ ['--n' as string]: wide }}>{lines.map((l, i) => <span key={l} data-unit={unit(l, i) ? '' : undefined}>{l}</span>)}</b>
+/** A figure set as large as its box allows: "US$35" over "billion". `label` says what it counts, in the issue's own words. */
+export function Big({ figure, label, className = '' }: { figure: string; label?: string | null; className?: string }) {
+  const lines = figure.split(/ (?=million|billion|trillion)|(?<=\bto) |(?<=到)|(?<=\d)(?=[万亿]+(?:美元|加元|元))/)
+  const unit = (l: string, i: number) => i > 0 && /^[mbt万亿]/.test(l)
+  const han = (l: string) => l.replace(/[\u4e00-\u9fff]/g, 'xx').length
+  const wide = Math.max(3, ...lines.map((l, i) => (unit(l, i) ? (/^[万亿]/.test(l) ? han(l) * 0.62 : 0) : han(l))))
+  const n = <b className={`big-n ${label ? '' : className}`} style={label ? undefined : { ['--n' as string]: wide }}>{lines.map((l, i) => <span key={l} data-unit={unit(l, i) ? '' : undefined}>{unit(l, i) ? l : l.split(/([\u4e00-\u9fff]+)/).map((p, k) => (k % 2 ? <i key={k}>{p}</i> : p))}</span>)}</b>
+  return label ? <span className={`big ${className}`} data-lines={lines.length} style={{ ['--n' as string]: wide }}>{n}<small><span>{label}</span></small></span> : n
 }

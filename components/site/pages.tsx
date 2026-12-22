@@ -1,6 +1,7 @@
 import { ARTICLES } from '@/lib/articles'
 import { dailyIssues, type DailyIssue } from '@/lib/archive'
 import { COPY, at, dateText, isoDate, type Lang } from '@/lib/copy'
+import { coverMap } from '@/lib/cover-map'
 import { issueNumber, parseIssue, plain, sentences, wordsIn } from '@/lib/frontpage'
 import Archive, { type Entry } from './Archive'
 import Footer from './Footer'
@@ -15,12 +16,13 @@ const inLang = (lang: Lang, all: DailyIssue[]) => (lang === 'zh' ? all.filter(i 
 
 export async function ArchivePage({ lang }: { lang: Lang }) {
   const t = COPY[lang].archive
+  const all = await dailyIssues(), art = coverMap(all)
   const entries: Entry[] = [
-    ...inLang(lang, await dailyIssues()).map((i): Entry => {
-      const { intro, sections } = parseIssue(i.body)
-      return { slug: i.slug, href: at(lang, `/issues/${i.slug}`), date: i.date, kind: 'daily', title: i.subject, figure: issueNumber(i)?.figure ?? null, sky: skyOn(i.date), text: sentences(plain(intro.join(' ')))[0] ?? '', terms: `${sections.map(s => s.heading).join(' ')} ${wordsIn(i).map(w => w.term).join(' ')}` }
+    ...inLang(lang, all).map((i): Entry => {
+      const { intro, sections } = parseIssue(i.body), n = issueNumber(i)
+      return { slug: i.slug, href: at(lang, `/issues/${i.slug}`), date: i.date, kind: 'daily', title: i.subject, figure: n?.figure ?? null, label: n?.label ?? null, cover: art.get(i.slug) ?? null, sky: skyOn(i.date), text: sentences(plain(intro.join(' ')))[0] ?? '', terms: `${sections.map(s => s.heading).join(' ')} ${wordsIn(i).map(w => w.term).join(' ')}` }
     }),
-    ...ARTICLES.map((a): Entry => ({ slug: a.slug, href: `/issues/${a.slug}`, date: isoDate(a.date), kind: 'long', title: a.title, figure: headline(a).value, sky: skyOn(isoDate(a.date)), text: a.summary, terms: `${a.tag} ${a.sections.map(s => s.heading ?? '').join(' ')}`, lang: lang === 'zh' ? 'en' : undefined })),
+    ...ARTICLES.map((a): Entry => ({ slug: a.slug, href: `/issues/${a.slug}`, date: isoDate(a.date), kind: 'long', title: a.title, figure: headline(a).value, label: headline(a).short, cover: art.get(a.slug) ?? null, sky: skyOn(isoDate(a.date)), text: a.summary, terms: `${a.tag} ${a.sections.map(s => s.heading ?? '').join(' ')}`, lang: lang === 'zh' ? 'en' : undefined })),
   ].sort((a, b) => b.date.localeCompare(a.date))
   return (
     <>

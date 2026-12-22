@@ -5,7 +5,7 @@ import SubscribeForm from '@/components/site/SubscribeForm'
 import { JsonLd, pair } from '@/components/site/Page'
 import { COPY } from '@/lib/copy'
 import { ARTICLES } from '@/lib/articles'
-import { SITE_URL, HUB_URL, PERSON_ID, CHESS_PROFILES, PROFILE_LINKS, breadcrumbJsonLd } from '@/lib/seo'
+import { SITE_URL, HUB_URL, PERSON_ID, CHESS_PROFILES, PROFILE_LINKS, breadcrumbJsonLd, shareImage } from '@/lib/seo'
 
 const description = 'Who runs Daily Brief and how an issue gets made. Joseph Leung is the founder of Daily Brief and co-founder and CEO of NerfChess, in Ontario, Canada.'
 
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   title: 'About Joseph Leung and Daily Brief',
   description,
   alternates: pair('en', '/about', null),
-  openGraph: { title: 'About Joseph Leung and Daily Brief', description, type: 'profile', url: '/about', siteName: 'Daily Brief', locale: 'en_CA' },
+  openGraph: { title: 'About Joseph Leung and Daily Brief', description, type: 'profile', url: '/about', siteName: 'Daily Brief', locale: 'en_CA', images: [shareImage('en', null, 'Daily Brief: the economy and AI, explained by 7 AM')] },
 }
 
 const out = { rel: 'me noopener', target: '_blank' } as const

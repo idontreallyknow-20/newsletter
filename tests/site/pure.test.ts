@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import * as copies from '@/lib/copies'
 import type { Copy } from '@/lib/copies'
@@ -7,8 +7,12 @@ import { returnTo } from '@/lib/return-to'
 import { settingsWarnings } from '@/lib/settings'
 import type { DailyIssue } from '@/lib/archive'
 import { COPY, SKY } from '@/lib/copy'
+import { covers, fitting, SCENES, type Cover } from '@/lib/covers'
+import { coverMap } from '@/lib/cover-map'
+import { ARTICLES } from '@/lib/articles'
+import { PRINT } from '@/components/site/art/print'
 import { describe as summary } from '@/lib/describe'
-import { frontPage, issueNumber, mainFigure, plain, sentences, sourcesIn } from '@/lib/frontpage'
+import { figureLabel, frontPage, issueNumber, mainFigure, plain, sentences, sourcesIn } from '@/lib/frontpage'
 import { importRows } from '@/lib/import-rows'
 import { morning } from '@/lib/morning'
 import { printed } from '@/lib/printed'
@@ -48,6 +52,46 @@ describe('the front page is cut from issues, never written', () => {
     expect(mainFigure('Nothing changed.')).toBeNull()
   })
   it('does not cut a sentence at an abbreviation', () => { expect(sentences('The U.S. economy grew. It was slow.')).toEqual(['The U.S. economy grew.', 'It was slow.']) })
+})
+
+describe('the figure and the words beside it', () => {
+  const pick = (subject: string, body: string) => { const n = issueNumber(issue({ subject, subjectZh: subject, body })); return n && [n.figure, n.label] }
+  it.each([
+    ['Inflation should drop today. Watch the core number', 'At 8:30 this morning Statistics Canada puts out the number, and it will very likely come in well under October\'s 3.1%. Almost all of it is gas.\n\nRBC Economics wrote on Friday that gasoline and furnace oil prices fell roughly 10 to 15% between October and November.', '10 to 15%', 'gasoline and furnace oil prices fell'],
+    ['The Fed is set to hike after a month of job losses', 'The US lost 6,000 jobs in November, and the Federal Reserve is still expected to raise rates tomorrow.\n\nThe odd part is that the unemployment rate dropped to 4.0%, the lowest since January 2025.', '6,000', 'The US lost jobs in November'],
+    ['Productivity jumped 4.9%, and workers got less of it', 'One quarter is noisy, and over the full year it is up 2.4%.\n\nAmerican workers turned out 4.9% more per hour last quarter, the fastest pace in six years.', '4.9%', 'more per hour last quarter'],
+    ['加拿大和美国同日加息，只有一方还想再加', '加拿大央行把政策利率从2.5%上调到2.75%，这是连续第二次加息。', '2.5%到2.75%', '政策利率'],
+    ['加拿大就业回暖，周三加息几成定局', '加拿大11月新增24,000个就业岗位，失业率降到6.4%。', '2.4万', '加拿大11月新增就业岗位'],
+    ['Macklem警告AI债务风险，还叫你在家留点现金', '按照演讲里的数字，美国每年在建设 AI 上大约花 6000 亿美元。', '6000亿美元', '美国每年在建设 AI 上大约花'],
+  ])('%s', (subject, body, figure, label) => { expect(pick(subject, body)).toEqual([figure, label]) })
+  it('prints no figure that has nothing to do with the headline', () => {
+    expect(pick('Nvidia’s new plan: keep owning the chips it ships', 'Also on Thursday, the House voted against the rule for the $1.15 trillion defence bill, Stars and Stripes reported.')).toBeNull()
+  })
+  it('never turns a fall into a rise by cutting the verb', () => { expect(figureLabel('Gasoline was up 30.9% from a year earlier.', '30.9%')).toMatch(/up/) })
+})
+
+describe('the picture on the cover', () => {
+  const week = [
+    ['06', 'Canada\'s job gain sets up a rate hike Wednesday', 'queue'], ['07', 'Nvidia\'s late filing and OpenAI\'s stalled sales', 'streetcar'], ['08', 'The Fed is set to hike after a month of job losses', 'bank'],
+    ['09', 'Productivity jumped 4.9%, and workers got less of it', 'loaf'], ['10', 'Canada and the US both hiked. Only one wants more', 'peaks'], ['13', 'Nvidia\'s new plan: keep owning the chips it ships', 'racks'],
+    ['14', 'Inflation should drop today. Watch the core number', 'pump'], ['15', 'Inflation fell to 2.4%, and the core fell with it', 'balloon'], ['16', 'Macklem flags AI debt, and tells you to keep some cash', 'ledgers'], ['17', 'Nvidia stops selling China chips it\'s allowed to sell', 'gate'],
+  ].map(([d, subject, want]) => ({ slug: d, date: `2026-12-${d}`, subject, body: d === '14' ? 'At 8:30 this morning Statistics Canada puts out November’s inflation number, and it will very likely come in well under October’s 3.1%.' : '', want }))
+  it('gives every issue published so far a different one', () => {
+    const m = coverMap(week)
+    expect(week.map(i => m.get(i.slug))).toEqual(week.map(i => i.want))
+    expect(m.size).toBe(week.length + ARTICLES.length); expect(new Set(m.values()).size).toBe(m.size)
+  })
+  it('never changes an issue’s picture when a newer one goes out', () => {
+    for (let n = 1; n < week.length; n++) { const m = coverMap(week.slice(0, n)); for (const i of week.slice(0, n)) expect(m.get(i.slug)).toBe(i.want) }
+  })
+  it('stages a subject that comes back differently, and leaves a subject it does not know alone', () => {
+    const m = covers(Array.from({ length: 4 }, (_, i) => ({ slug: `${i}`, date: `2027-01-0${i + 1}`, title: 'Inflation cooled again', lead: '' })))
+    expect(new Set(m.values()).size).toBe(4)
+    expect(fitting('A quiet Tuesday')).toEqual([]); expect(covers([{ slug: 'x', date: '2027-01-01', title: 'A quiet Tuesday', lead: '' }]).size).toBe(0)
+  })
+  it('has every drawing on disk, each a small file', () => {
+    for (const c of Object.keys(SCENES) as Cover[]) for (const p of PRINT[c]) { const f = `public/art/${c}-${p}.svg`; expect(existsSync(f), f).toBe(true); expect(statSync(f).size).toBeLessThan(24_000) }
+  })
 })
 
 describe('reading page', () => {
