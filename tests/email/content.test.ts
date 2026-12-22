@@ -26,6 +26,21 @@ describe('markdown is treated as untrusted', () => {
   it('broken markdown still makes a page', () => expect(() => markdownToHtml('**bold [link](( | a | b\n|--\n```\nnever closed <div')).not.toThrow())
 })
 
+describe('bold beside Chinese', () => {
+  it.each([
+    ['**CPI-trim（截尾均值通胀）**每个月去掉两头。', '<strong>CPI-trim（截尾均值通胀）</strong>每个月去掉两头。'],
+    ['这叫**“点阵图”**，也叫**（dot plot）**表。', '这叫<strong>“点阵图”</strong>，也叫<strong>（dot plot）</strong>表。'],
+    ['看**[报道](https://a.test/x)（英文）**吧', '看<strong><a href="https://a.test/x">报道</a>（英文）</strong>吧'],
+    ['央行***加息。***然后', '央行<strong><em>加息。</em></strong>然后'],
+    ['a **bold** and `**代码**` and \\*\\*星\\*\\*', 'a <strong>bold</strong> and <code>**代码**</code> and **星**'],
+    ['3 ** 4 是 ** 5', '3 ** 4 是 ** 5'],
+  ])('%s', (md, html) => { expect(markdownToHtml(md).trim()).toBe(`<p>${html}</p>`) })
+  it('the plain text and the inbox carry no asterisks', () => {
+    const md = '**CPI-median（中位数通胀）**是排在中间的那个。'
+    expect(markdownToText(md)).toBe('CPI-median（中位数通胀）是排在中间的那个。'); expect(mail(md, { language: 'zh' })).not.toContain('**')
+  })
+})
+
 describe('odd issues', () => {
   it('quotes and angle brackets in the subject are shown, not run', () => {
     const html = mail('Hi', { subject: `"Rates" <up> & 'away'` })

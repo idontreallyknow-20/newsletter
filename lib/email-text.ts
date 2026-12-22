@@ -1,9 +1,9 @@
 // The plain-text half of every email. Some readers prefer it, screen readers
 // and watches use it, and spam filters distrust mail that has none.
 import { Marked, type Token, type Tokens } from 'marked'
-import { safeUrl } from '@/lib/markdown'
+import { chineseBold, safeUrl } from '@/lib/markdown'
 
-const lexer = new Marked({ gfm: true, breaks: true })
+const lexer = new Marked({ extensions: [chineseBold] }, { gfm: true, breaks: true })
 const decode = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
 
 function inline(tokens: Token[] | undefined, baseUrl?: string): string {

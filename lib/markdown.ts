@@ -1,4 +1,4 @@
-import { Marked, Renderer } from 'marked'
+import { Marked, Renderer, type TokenizerAndRendererExtension } from 'marked'
 
 // Issues are written by a model and committed to a public repo, so the text is
 // treated as untrusted: raw HTML is dropped, and a link or image only survives
@@ -20,6 +20,23 @@ export function safeUrl(href: string | null | undefined, kind: 'link' | 'image' 
 
 const attr = (s: string) => s.replace(/&(?!amp;|lt;|gt;|quot;|#39;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
+const CJK = /[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/
+/**
+ * Markdown only closes bold after a bracket when a space or a mark follows, and
+ * Chinese puts none there: "**截尾均值（trim）**每个月" printed its asterisks.
+ * Next to Chinese a pair of stars is bold, whatever touches it.
+ */
+export const chineseBold: TokenizerAndRendererExtension = {
+  name: 'chineseBold', level: 'inline',
+  start: src => src.indexOf('**'),
+  tokenizer(src, tokens) {
+    const m = /^(\*{2,3})(?![\s*])((?:[^*]|\*(?!\*))*?[^\s*])\1(?!\*)/.exec(src)
+    if (!m || !CJK.test(`${tokens.at(-1)?.raw.at(-1) ?? ''}${m[2]}${src[m[0].length] ?? ''}`)) return
+    const inner = this.lexer.inlineTokens(m[2])
+    return { type: 'strong', raw: m[0], text: m[2], tokens: m[1].length === 3 ? [{ type: 'em', raw: m[2], text: m[2], tokens: inner }] : inner }
+  },
+}
+
 function make(baseUrl?: string) {
   const renderer = new Renderer()
   renderer.html = () => ''
@@ -33,7 +50,7 @@ function make(baseUrl?: string) {
     return url ? `<img src="${attr(url)}" alt="${attr(text)}">` : attr(text)
   }
   // Its own instance: marked.use() on the shared one stacks up every time a module reloads.
-  return new Marked({ renderer, breaks: true, gfm: true, async: false })
+  return new Marked({ extensions: [chineseBold] }, { renderer, breaks: true, gfm: true, async: false })
 }
 
 const site = make()
