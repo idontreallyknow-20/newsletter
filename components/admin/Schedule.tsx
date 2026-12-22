@@ -10,7 +10,7 @@ import { weeklyReadersDay } from '@/lib/schedule'
 import { ask, why } from './ask'
 import { say } from './Say'
 
-type Data = { schedule_frequency: string; autosend_enabled: string; schedule_day: string; ai_drafts: string; nextSend: string; issueDate: string }
+type Data = { schedule_frequency: string; autosend_enabled: string; schedule_day: string; ai_drafts: string; nextSend: string; stoppedToday: boolean; issueDate: string }
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 export default function Schedule() {
@@ -37,7 +37,7 @@ export default function Schedule() {
               <section>
                 <h2>Send on its own</h2>
                 <Switch label={data.autosend_enabled === 'true' ? 'On' : 'Off'} checked={data.autosend_enabled === 'true'} onChange={on => save({ autosend_enabled: on ? 'true' : 'false' })} />
-                <p>{data.autosend_enabled === 'true' ? `Next: ${data.nextSend}.` : 'Nothing goes out by itself. You can still send from Write.'}</p>
+                <p>{data.autosend_enabled === 'true' ? `Next: ${data.nextSend}.${data.stoppedToday ? ' You stopped today’s.' : ''}` : 'Nothing goes out by itself. You can still send from Write.'}</p>
               </section>
               <section>
                 <h2>Which mornings</h2>

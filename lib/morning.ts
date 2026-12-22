@@ -1,6 +1,6 @@
 // The one question the dashboard answers first: is the next issue going out?
 // Works on what the API already says, so it can be tested without a database.
-import { getIssueDate, isSendDay, runsLeft, sendWindow, torontoHour, weeklyDay, SEND_FROM_HOUR, type ScheduleSettings } from '@/lib/schedule'
+import { getIssueDate, isSendDay, previewJobOver, runsLeft, sendWindow, torontoHour, weeklyDay, SEND_FROM_HOUR, type ScheduleSettings } from '@/lib/schedule'
 import { addDays } from '@/lib/run'
 import { clockText, localMinutes, sunriseMinutes } from '@/lib/sun'
 import type { PreviewItem } from '@/app/api/preview/route'
@@ -10,11 +10,12 @@ export const WRITER_STARTS = 2 * 60 + 41
 /** By now the draft should be on GitHub. */
 const WRITER_LATE = 3 * 60 + 45
 
-export type State = 'out' | 'partial' | 'ready' | 'due' | 'late' | 'held' | 'skipped' | 'waiting' | 'missing' | 'found' | 'off' | 'rest'
+export type State = 'out' | 'partial' | 'failed' | 'ready' | 'due' | 'late' | 'held' | 'skipped' | 'waiting' | 'missing' | 'found' | 'off' | 'rest'
 export type Mark = 'done' | 'next' | 'late' | 'stopped'
 export interface Stop { at: number; clock: string; label: string; mark: Mark }
-export interface Latest { issueDate: string | null; status: string; sentAt: string | Date }
-export interface Morning { date: string; tomorrow: boolean; state: State; title: string; line: string; stops: Stop[]; now: number | null; sunrise: number; missedToday: boolean }
+/** The day's own issue. What else was sent since says nothing about it. */
+export interface Latest { issueDate: string | null; status: string; sentAt: string | Date | null; recipientCount?: number | null }
+export interface Morning { date: string; tomorrow: boolean; state: State; title: string; line: string; stops: Stop[]; now: number | null; sunrise: number; missedToday: boolean; /** No run is left this morning, so only a press sends anything. */ byHand: boolean }
 
 export function minutesNow(now: Date): number {
   const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Toronto', hourCycle: 'h23', hour: 'numeric', minute: 'numeric' }).formatToParts(now)
@@ -24,14 +25,16 @@ export function minutesNow(now: Date): number {
 
 export function morning({ now, settings, items, latest }: { now: Date; settings: ScheduleSettings & { ai_drafts?: string }; items: PreviewItem[]; latest: Latest | null }): Morning {
   const today = getIssueDate(now), at = minutesNow(now)
-  const wentOut = latest?.issueDate === today && latest.status !== 'failed' ? latest : null
+  const own = latest?.issueDate === today ? latest : null
+  const wentOut: Latest | null = own ? own.status !== 'failed' ? own : null : items.some(i => i.issueDate === today && i.sent) ? { issueDate: today, status: 'sent', sentAt: null } : null
   const sends = isSendDay(settings.schedule_frequency, today, weeklyDay(settings))
   const over = sendWindow(now) === 'too_late'
   // After noon nothing more happens today, so the page is about tomorrow.
-  const tomorrow = over || (!sends && !wentOut)
+  const failed = own?.status === 'failed'
+  const tomorrow = over || (!sends && !wentOut && !failed)
   const date = tomorrow ? addDays(today, 1) : today
   const item = items.find(i => i.issueDate === date) ?? null
-  const missedToday = over && sends && !wentOut
+  const missedToday = over && !wentOut && (sends || failed)
   // The last run of the morning is over, so nothing leaves without a press.
   const byHand = !tomorrow && !runsLeft(now)
   const day = tomorrow ? 'tomorrow' : 'this morning'
@@ -42,8 +45,13 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
   let state: State, title: string, line: string
   if (wentOut && !tomorrow) {
     state = wentOut.status === 'sent' || wentOut.status === 'archived' ? 'out' : 'partial'
-    title = state === 'out' ? 'It’s out' : 'Not everyone has it'
-    line = state === 'out' ? `Sent at ${clockText(minutesNow(new Date(wentOut.sentAt)))}.` : byHand ? 'Some readers were missed, and the last run is over. Send to them now.' : 'Some readers were missed. The next run tries them again, or you can send to them now.'
+    title = state === 'out' ? 'It’s out' : wentOut.status === 'sending' ? 'Going out now' : 'Not everyone has it'
+    line = state === 'out' ? `Sent ${wentOut.sentAt ? `at ${clockText(minutesNow(new Date(wentOut.sentAt)))}` : 'this morning'}.${wentOut.recipientCount === 0 ? ' Nobody was mailed: either nobody on the list gets this day’s issue, or they all have this text already.' : ''}` : wentOut.status === 'sending' ? 'Some readers don’t have it yet. This page refreshes on its own.' : byHand ? 'Some readers were missed, and the last run is over. Send to them now.' : 'Some readers were missed. The next run tries them again, or you can send to them now.'
+  } else if (failed && !tomorrow && item && !item.skipped) {
+    // "Switched off" or "no preview" also stops the next run, and the blocker says so.
+    const next = !byHand && !item.blocker
+    state = 'failed'; title = 'It didn’t send'
+    line = `No reader is confirmed to have it. ${next ? `The next run tries again before ${clockText(localMinutes(date, 840))}, or you can send it now.` : byHand ? 'The last run of the morning is over, so send it yourself once the cause is fixed.' : `${item.blocker} You can still send it yourself.`}`
   } else if (settings.autosend_enabled !== 'true' || settings.schedule_frequency === 'manual') {
     state = 'off'; title = 'Sending is off'; line = 'Nothing goes out on its own until you turn it on.'
   } else if (!isSendDay(settings.schedule_frequency, date, weeklyDay(settings))) {
@@ -56,7 +64,7 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
       : ai ? `Write it and it goes out under your name. If you don’t, AI drafts one at 2:41 AM${tomorrow ? ' tomorrow' : ''} and it’s labelled that way.`
         : `Write it before ${clockText(previewAt(date))}${tomorrow ? ' tomorrow' : ''} to get a preview. Without one, nothing goes out.`
   } else if (item.skipped) {
-    state = 'skipped'; title = 'Skipped'; line = `Nothing goes out ${day}. You can still change your mind.`
+    state = 'skipped'; title = 'Skipped'; line = byHand ? 'You stopped it, and the last run of the morning is over.' : `Nothing goes out ${day}. You can still change your mind.`
   } else if (item.source === 'github') {
     state = 'found'; title = 'Written, not picked up'; line = `The draft is on GitHub. ${byHand ? 'The last run is over, so pick it up and then send it yourself.' : `Pick it up to get your preview, and it goes out ${!tomorrow && at >= SEND_FROM_HOUR * 60 ? 'with the next run this morning' : `at 7:00 AM ${tomorrow ? 'tomorrow' : 'today'}`}.`}`
   } else if (byHand) {
@@ -66,7 +74,8 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
   } else if (!tomorrow && at >= SEND_FROM_HOUR * 60) {
     state = 'due'; title = 'Going out now'; line = at < (SEND_FROM_HOUR + 1) * 60 ? 'The send runs some time between 7:00 and 8:00.' : `The first run didn’t send it. The next one comes before ${clockText(localMinutes(date, 840))}.`
   } else {
-    state = 'ready'; title = 'Ready for 7:00'; line = `It goes out ${tomorrow ? 'tomorrow ' : ''}around 7:00 AM unless you stop it.`
+    state = 'ready'; title = 'Ready for 7:00'; line = item.previewSentAt || previewJobOver(date, now) ? `It goes out ${tomorrow ? 'tomorrow ' : ''}around 7:00 AM unless you stop it.`
+      : `Your preview comes around ${clockText(previewAt(date))}${tomorrow ? ' tomorrow' : ''}, and it goes out around 7:00 AM unless you stop it.`
   }
 
   const previewed = item?.previewSentAt ? minutesNow(new Date(item.previewSentAt)) : null
@@ -76,11 +85,12 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
     mark: done ? 'done' : stopped ? 'stopped' : !tomorrow && at > lateAfter ? 'late' : 'next',
   })
   return {
-    date, tomorrow, state, title, line, missedToday,
+    date, tomorrow, state, title, line, missedToday, byHand,
     stops: [
-      stop(deadline, 'Written', written, overdue),
-      stop(previewAt(date), 'Preview to you', previewed !== null || (!!wentOut && !tomorrow), previewAt(date) + 65),
-      stop(SEND_FROM_HOUR * 60, 'Out to readers', !!wentOut && !tomorrow, (SEND_FROM_HOUR + 1) * 60),
+      // Without AI drafts both happen at the same time, so they are one stop.
+      ...(ai ? [stop(deadline, 'Written', written, overdue)] : []),
+      stop(previewAt(date), ai || written ? 'Preview to you' : 'Written, for a preview', previewed !== null || (!!wentOut && !tomorrow), previewAt(date) + 65),
+      stop(SEND_FROM_HOUR * 60, 'Out to readers', !!wentOut && !tomorrow, failed ? 0 : (SEND_FROM_HOUR + 1) * 60),
     ],
     now: tomorrow || torontoHour(now) >= 9 ? null : at,
     sunrise: sunriseMinutes(date),

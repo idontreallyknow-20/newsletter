@@ -19,7 +19,7 @@ export default function Missed({ got, onDone }: { got: Got; onDone: () => void }
     setBusy(true)
     try {
       const r = await ask<{ sentNow: number; missed: number; unknown: number }>('/api/send/retry', { id: got.id })
-      say(r.missed ? `Sent to ${r.sentNow}. ${readers(r.missed)} still didn’t get it.` : r.sentNow ? `Sent to ${readers(r.sentNow)}.${r.unknown ? '' : ' Everyone has it now.'}` : 'Nobody was left to send to. Whoever missed it has left the list since.', r.missed > 0)
+      say(r.missed ? `Sent to ${r.sentNow}. ${readers(r.missed)} still didn’t get it.` : r.sentNow ? `Sent to ${readers(r.sentNow)}.${r.unknown ? '' : ' Everyone has it now.'}` : 'Nobody was left to send to. Whoever missed it has left the list or has this text already.', r.missed > 0)
       onDone()
     } catch (err) { say(why(err), true) } finally { setBusy(false) }
   }
@@ -30,7 +30,7 @@ export default function Missed({ got, onDone }: { got: Got; onDone: () => void }
           <Hold disabled={busy} holding="Keep holding to send" onConfirm={retry}>{busy ? 'Sending' : `Hold to send to the ${n} who missed it`}</Hold>
           <details>
             <summary>Who missed it, and why</summary>
-            <ul>{got.missed.map(r => <li key={r.email}><b>{r.email}</b><span>{r.error || 'Not tried yet'}</span></li>)}</ul>
+            <ul>{got.missed.map((r, i) => <li key={`${r.email}-${i}`}><b>{r.email}</b><span>{r.error || 'Not tried yet'}</span></li>)}</ul>
           </details>
         </>
       )}

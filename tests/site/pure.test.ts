@@ -91,7 +91,7 @@ describe('Toronto sunrise', () => {
 
 describe('is the next issue going out?', () => {
   const on = { autosend_enabled: 'true', schedule_frequency: 'daily', schedule_day: '1' }
-  const item = (o: Partial<PreviewItem> = {}): PreviewItem => ({ issueDate: '2026-12-22', source: 'database', subject: 'S', previewText: '', words: 600, hasZh: true, previewSentAt: '2026-12-22T09:02:00Z', skipped: false, sent: false, blocker: null, tooLongKb: null, html: 'x', zhHtml: null, draftId: 1, zhDraftId: null, writtenBy: 'ai', authorKnown: true, changed: false, zhStale: false, ...o })
+  const item = (o: Partial<PreviewItem> = {}): PreviewItem => ({ issueDate: '2026-12-22', source: 'database', subject: 'S', previewText: '', words: 600, hasZh: true, previewSentAt: '2026-12-22T09:02:00Z', skipped: false, sent: false, blocker: null, reason: null, tooLongKb: null, html: 'x', zhHtml: null, draftId: 1, zhDraftId: null, writtenBy: 'ai', authorKnown: true, changed: false, zhStale: false, ...o })
   const six = '2026-12-22T11:00:00Z'
   const ask = (now: string, items: PreviewItem[] = [], latest: Parameters<typeof morning>[0]['latest'] = null, settings: Record<string, string> = on) => morning({ now: new Date(now), settings, items, latest })
 
@@ -108,12 +108,25 @@ describe('is the next issue going out?', () => {
     ['some missed it', ask('2026-12-22T12:30:00Z', [item({ sent: true })], { issueDate: '2026-12-22', status: 'partial', sentAt: '2026-12-22T12:02:00Z' }), 'partial'],
     ['no run left before noon', ask('2026-12-22T14:05:00Z', [item()]), 'late'],
     ['no run left, and the preview never came', ask('2026-12-22T14:05:00Z', [item({ previewSentAt: null, blocker: 'held' })]), 'late'],
-    ['a send that reached nobody is not out', ask('2026-12-22T12:30:00Z', [item()], { issueDate: '2026-12-22', status: 'failed', sentAt: '2026-12-22T12:02:00Z' }), 'due'],
+    ['a send that reached nobody is not out', ask('2026-12-22T12:30:00Z', [item()], { issueDate: '2026-12-22', status: 'failed', sentAt: '2026-12-22T12:02:00Z' }), 'failed'],
+    ['something else was sent after it', ask('2026-12-22T15:00:00Z', [item({ sent: true, blocker: 'x' })], { issueDate: null, status: 'sent', sentAt: '2026-12-22T14:30:00Z' }), 'out'],
   ])('%s', (_n, m, state) => { expect(m.state).toBe(state); expect(m.date).toBe('2026-12-22') })
 
   it('never promises a send when no run is left', () => {
     const soon = /goes out|going out|before \d|tries them again/i, after = '2026-12-22T14:05:00Z', partial = { issueDate: '2026-12-22', status: 'partial', sentAt: '2026-12-22T12:02:00Z' }
     for (const m of [ask(after, [item()]), ask(after, [item({ source: 'github' })]), ask(after), ask(after, [item({ sent: true })], partial)]) expect(`${m.title}. ${m.line}`).not.toMatch(soon)
+  })
+  it('a failed send says what happens next', () => {
+    const own = { issueDate: '2026-12-22', status: 'failed', sentAt: '2026-12-22T12:02:00Z' }
+    expect(ask('2026-12-22T12:30:00Z', [item()], own).line).toMatch(/next run tries again/); expect(ask('2026-12-22T14:30:00Z', [item()], own).line).toMatch(/last run of the morning is over/)
+    expect(ask('2026-12-22T12:30:00Z', [item({ blocker: 'Automatic sending is switched off.' })], own).line).not.toMatch(/tries again/)
+  })
+  it('written the night before: ready, and it says when the preview comes', () => {
+    const m = ask('2026-12-22T03:00:00Z', [item({ issueDate: '2026-12-22', previewSentAt: null })])
+    expect([m.date, m.state]).toEqual(['2026-12-22', 'ready']); expect(m.line).toMatch(/preview comes around 4:00 AM/)
+  })
+  it('without AI drafts there are two stops, not three on top of each other', () => {
+    const at = ask(six, [], null, { ...on, ai_drafts: 'false' }).stops.map(s => s.at); expect(at).toEqual([240, 420]); expect(ask(six).stops).toHaveLength(3)
   })
   it('talks about tomorrow after noon, and says today was missed', () => {
     const m = ask('2026-12-22T18:00:00Z', [item()])
@@ -145,6 +158,12 @@ describe('importing a spreadsheet', () => {
       { email: '=d@example.com', name: '', status: 'archived', language: 'en', frequency: 'weekly' },
       { email: 'e@example.com', name: '', status: 'active', language: 'en', frequency: 'weekly' },
     ])
+  })
+  it('the strictest answer in a row wins, whatever the column is called', () => {
+    const status = (row: Record<string, string>) => importRows([{ email: 'a@example.com', ...row }])[0].status
+    expect(status({ 'subscription status': 'Unsubscribed' })).toBe('unsubscribed'); expect(status({ status: 'active', 'email status': 'Hard bounced' })).toBe('bounced')
+    expect(status({ status: 'Active', 'marked as spam': 'yes', unsubscribed: 'yes' })).toBe('complained'); expect(status({ 'email marketing': 'Unsubscribed' })).toBe('unsubscribed')
+    expect(status({ subscriber_status: 'non-subscribed' })).toBe('archived'); expect(status({ 'subscription status': 'Subscribed', state: 'Ontario', bounced_at: '' })).toBe('active')
   })
   it('reads "left" out of whatever the other service called it', () => {
     const status = (row: Record<string, string>) => importRows([{ email: 'a@example.com', ...row }])[0].status
@@ -179,6 +198,21 @@ describe('words typed and not saved', () => {
     expect([thu, fri, loose].map(c => copies.read(s, copies.keyFor('en', c))?.body)).toEqual(['words', 'other', 'loose'])
     expect(copies.others(s, 'en', copies.keyFor('en', thu)).map(o => o.copy.body).sort()).toEqual(['loose', 'other'])
     expect(copies.others(s, 'zh', '')).toEqual([])
+  })
+  it('two tabs on one draft: saving in one never drops the other’s words', () => {
+    const s = store(), at = { id: null, date: '2026-12-23' }, a = copies.keyFor('en', at, 'a'), b = copies.keyFor('en', at, 'b')
+    copies.keep(s, b, copy({ body: 'typed in B' })); copies.keep(s, a, copy({ body: 'typed in A' })); copies.saved(s, a, copy({ body: 'typed in A' }))
+    expect([copies.read(s, a), copies.read(s, b)?.body]).toEqual([null, 'typed in B'])
+    expect(copies.pickUp(s, a, new Set(['a', 'b']))).toBeNull(); expect(copies.elsewhere(s, a)).toHaveLength(1) // B is still open
+    expect(copies.pickUp(s, a, new Set(['a']))?.body).toBe('typed in B'); expect([copies.read(s, a)?.body, copies.read(s, b)]).toEqual(['typed in B', null]) // B is closed
+    copies.saved(s, a, copy({ body: 'typed in B' })); expect(s.length).toBe(0)
+  })
+  it('several closed tabs: the newest comes back, the others wait', () => {
+    const s = store(), at = { id: 4, date: null }, key = copies.keyFor('en', at, 'now')
+    for (const [tab, body, when] of [['x', 'old', '1'], ['y', 'new', '3'], ['z', 'middle', '2']]) copies.keep(s, copies.keyFor('en', at, tab), copy({ ...at, body, at: when }))
+    copies.keep(s, copies.keyFor('en', { id: 41, date: null }, 'x'), copy({ id: 41, date: null, body: 'another draft' }))
+    expect(copies.pickUp(s, key, new Set())?.body).toBe('new'); expect(copies.aside(s, key).map(c => c.body)).toEqual(['middle', 'old'])
+    expect(copies.others(s, 'en', key).map(o => o.copy.body)).toEqual(['another draft'])
   })
   it('moved aside, they come back one by one', () => {
     const s = store(), key = copies.keyFor('en', copy())

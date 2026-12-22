@@ -13,7 +13,7 @@ import Mail from './Mail'
 import Missed, { type Got } from './Missed'
 import { say } from './Say'
 
-type Data = { emails: SentEmail[]; total: number }
+type Data = { emails: SentEmail[]; total: number; mail: { newsletterName: string; mailingAddress: string; replies: boolean; siteUrl: string } }
 const STATUS: Record<string, string> = { sent: 'Sent', partial: 'Some missed it', failed: 'Failed', sending: 'Sending', archived: 'Off the site' }
 
 export default function Sent() {
@@ -27,14 +27,14 @@ export default function Sent() {
   function show(e: SentEmail) { setOpen(e); setGot(null); setLang('en'); dialog.current?.showModal(); check(e.id) }
   async function next() {
     setMore(true)
-    try { const d = await ask<Data>(`/api/history?limit=50&offset=${data!.emails.length}`); setData(old => ({ total: d.total, emails: [...old!.emails, ...d.emails] })) } catch (err) { say(why(err), true) } finally { setMore(false) }
+    try { const d = await ask<Data>(`/api/history?limit=50&offset=${data!.emails.length}`); setData(old => ({ ...d, emails: [...old!.emails, ...d.emails] })) } catch (err) { say(why(err), true) } finally { setMore(false) }
   }
   async function archive() {
     try { const r = await ask<{ archived: number }>('/api/history/archive-all', {}); say(`${r.archived} issues are off the site`); load() } catch (err) { say(why(err), true) }
   }
   // The stored HTML is only the text of the issue, so the email around it is built again.
   const mail = (language: 'en' | 'zh', subject: string, markdown: string | null) => open && markdown
-    ? buildEmailHtml({ newsletterName: 'Daily Brief', subject, issueDate: open.issueDate ?? getIssueDate(new Date(open.sentAt)), language, bodyHtml: markdownToHtml(markdown), writtenBy: open.writtenBy, writtenByZh: open.writtenByZh, unsubscribeUrl: '#', preferencesUrl: '#' }) : ''
+    ? buildEmailHtml({ newsletterName: 'Daily Brief', ...data?.mail, subject, issueDate: open.issueDate ?? getIssueDate(new Date(open.sentAt)), language, bodyHtml: markdownToHtml(markdown), writtenBy: open.writtenBy, writtenByZh: open.writtenByZh, unsubscribeUrl: '#', preferencesUrl: '#' }) : ''
   const enHtml = mail('en', open?.subject ?? '', open?.bodyMarkdown ?? null) || (open?.bodyHtml ?? ''), zhHtml = mail('zh', open?.subjectZh || open?.subject || '', open?.bodyMarkdownZh ?? null)
 
   return (

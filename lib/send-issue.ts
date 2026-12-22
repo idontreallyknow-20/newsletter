@@ -294,7 +294,9 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
       if (res.kind === 'stop' || res.halt) stopped = true
     }
   } finally {
-    await db.update(sentEmails).set({ lockUntil: null }).where(eq(sentEmails.id, id))
+    // The day's issue is as old as its first copy, not as its first try. (An email with no day prints this date, and a repeated request has to match.)
+    const first = issue.issueDate && issue.status === 'failed' && !issue.recipientCount && sentNow > 0
+    await db.update(sentEmails).set({ lockUntil: null, ...(first ? { sentAt: new Date() } : {}) }).where(eq(sentEmails.id, id))
   }
   return summarise(id, { sentNow, errors: Array.from(errors) })
 }
