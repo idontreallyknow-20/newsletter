@@ -89,7 +89,7 @@ describe('the unsubscribe page', () => {
     const url = new URL((await links('a@example.com')).unsubscribe)
     const html = await unsubscribePage(url.searchParams)
     expect(html).toContain('action="/api/unsubscribe"'); expect(html).toContain('lang="zh-CN"'); expect(html).toContain('要退订吗')
-    expect(html.match(/<button/g)).toHaveLength(1)
+    expect(html.slice(html.indexOf('<main')).match(/<button/g)).toHaveLength(1) // the header has a search button of its own
     expect(await status('a@example.com')).toBe('active')
 
     const { POST } = await import('@/app/api/unsubscribe/route')
