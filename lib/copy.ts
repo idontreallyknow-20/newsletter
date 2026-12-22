@@ -114,7 +114,7 @@ const zh: typeof en = {
 // ---- the month, the scene over an issue, and the morning you can move ----
 const skyEn = {
   landed: 'The issue is out. The sun isn’t up yet.',
-  above: 'The story above', none: 'No issue', next: 'Until the next issue', nextAt: '7:00 AM', wait: (h: number, m: number) => (h ? `${h} h ${m} min` : `${m} min`),
+  above: 'The story above', none: 'No issue', next: 'Until the next issue', nextAt: '7:00 AM', wait: (h: number, m: number) => (h ? `${h}\u00a0h ${m}\u00a0min` : `${m}\u00a0min`),
   span: (a: string, b: string) => `${a} to ${b}`,
   gap: (a: string, b: string) => `Nothing went out from ${a} to ${b}.`,
   time: 'Time of morning', timeHelp: 'Drag the clock. Every sky follows that day’s own sunrise.',
@@ -122,7 +122,7 @@ const skyEn = {
 }
 const skyZh: typeof skyEn = {
   landed: '这一期已经送到，太阳还没出来。',
-  above: '见上面这篇', none: '没有出刊', next: '距离下一期', nextAt: '早上7点', wait: (h, m) => (h ? `${h}小时${m}分` : `${m}分钟`),
+  above: '见上面这篇', none: '没有出刊', next: '距离下一期', nextAt: '早上7点', wait: (h, m) => (h ? `${h}\u2060小\u2060时\u200b${m}\u2060分` : `${m}\u2060分\u2060钟`),
   span: (a, b) => `${a}至${b}`,
   gap: (a, b) => `${a}至${b}没有出刊。`,
   time: '早上几点', timeHelp: '拖动时钟，每张图里的天空都会按当天的日出时间变化。',

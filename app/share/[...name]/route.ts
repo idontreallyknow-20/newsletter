@@ -13,7 +13,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ name: stri
   const { name } = await params, zh = name[0] === 'zh' && name.length === 2
   const slug = /^([a-z0-9-]{1,200})\.png$/.exec(name.at(-1)!)?.[1]
   if (!slug || (name.length > 1 && !zh)) return new Response('Not found', { status: 404 })
-  if (slug === 'daily-brief') return card(zh ? { title: '每天早上7点前，\n讲清楚经济和AI', foot: 'dailybriefhq.com', zh } : { title: 'The economy and AI, explained by 7 AM', foot: 'dailybriefhq.com' })
+  if (slug === 'daily-brief') return card(zh ? { title: '每天早上7点，\n讲清楚经济和AI', foot: 'dailybriefhq.com', zh } : { title: 'The economy and AI, explained at 7 AM', foot: 'dailybriefhq.com' })
   const a = zh ? undefined : getArticle(slug)
   if (a) return card({ title: a.title, foot: `Long read, ${a.date}`, cover: coverMap([]).get(slug) })
   const issue = await dailyIssue(slug), title = zh ? issue?.subjectZh : issue?.subject

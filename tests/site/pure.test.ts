@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
+import { dawn } from '@/components/site/dawn'
 import { describe, expect, it, vi } from 'vitest'
 import * as copies from '@/lib/copies'
 import type { Copy } from '@/lib/copies'
@@ -200,10 +201,20 @@ describe('is the next issue going out?', () => {
   })
 })
 
+describe('the morning on the front page', () => {
+  it('never runs the clock backwards, and throws the paper at 7:00 in any season', () => {
+    for (const sunrise of [336, 401, 419, 420, 421, 428, 467, 471]) {
+      const d = dawn(161, sunrise)
+      expect(Math.round(d.minutes(d.seven))).toBe(420)
+      for (let p = 0.01, before = d.minutes(0); p <= 1; p += 0.01) { const m = d.minutes(p); expect(m).toBeGreaterThanOrEqual(before); before = m }
+    }
+  })
+})
+
 describe('the Chinese title face', () => {
   it('holds every character the titles use', () => {
     const cut = new Set(readFileSync('app/fonts/song.txt', 'utf8')), t = COPY.zh
-    const titles = [t.run.title, t.editions.title, t.who.title, t.close.title, t.archive.title, SKY.zh.english, '每天早上7点前'].join('')
+    const titles = [t.run.title, t.editions.title, t.who.title, t.close.title, t.archive.title, SKY.zh.english, '每天早上7点'].join('')
     expect([...new Set(titles)].filter(c => /[^\x00-\x7f]/.test(c) && !cut.has(c))).toEqual([])
   })
 })

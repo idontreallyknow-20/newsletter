@@ -1,5 +1,5 @@
 import { dailyIssues } from '@/lib/archive'
-import { COPY, SKY, at, torontoDate, type Lang } from '@/lib/copy'
+import { COPY, SKY, at, dateText, torontoDate, type Lang } from '@/lib/copy'
 import { localMinutes, sunriseMinutes } from '@/lib/sun'
 import { ARTICLES } from '@/lib/articles'
 import Editions from './Editions'
@@ -15,7 +15,7 @@ import Who from './Who'
 /** The name in English, the promise in Chinese. Either way the sun ends up as the full stop. */
 function Mark({ lang, className }: { lang: Lang; className: string }) {
   return lang === 'zh'
-    ? <span className={`mark ${className}`} aria-hidden="true"><span>每天早上</span><span>7点前<span className="dot" /></span></span>
+    ? <span className={`mark ${className}`} aria-hidden="true"><span>每天早上</span><span>7点<span className="dot" /></span></span>
     : <span className={`mark ${className}`} aria-hidden="true"><span>Daily<span className="dot" /></span><span>Brief</span></span>
 }
 
@@ -42,22 +42,23 @@ export default async function Home({ lang }: { lang: Lang }) {
           <div className="sun-stage">
             <span className="sun-edge" />
             <div className="sun-still" aria-hidden="true" />
-            <noscript><style>{`.sun-still{background-image:var(--dawn)}`}</style></noscript>
+            <noscript><style>{`.sun-still{background-image:var(--dawn)}.sun-clock{visibility:visible!important}`}</style></noscript>
             <canvas className="sun-canvas" aria-hidden="true" />
+            <canvas className="sun-cast" aria-hidden="true" />
             <Mark lang={lang} className="mark-night" />
             <Mark lang={lang} className="mark-day" />
             <div className="sun-words">
               <div className="sun-title" data-flip="night">
-                {lang === 'zh' ? <h1><span className="sr">Daily Brief：每天早上7点前，</span>讲清楚经济和AI</h1> : <h1><span className="sr">Daily Brief. </span>{t.title}</h1>}
+                {lang === 'zh' ? <h1><span className="sr">Daily Brief：每天早上7点，</span>讲清楚经济和AI</h1> : <h1><span className="sr">Daily Brief. </span>{t.title}</h1>}
                 <p><span>{t.deck}</span></p>
               </div>
               <div className="sun-form"><SubscribeForm lang={lang} id="join-top" latest={first} /></div>
             </div>
             <div className="sun-ground">
-              <p className="sun-clock" aria-hidden="true"><b>2:41</b> <i>AM</i></p>
-              {/* The still picture is of sunrise, so that is what it says until the live one starts at 2:41. */}
-              <p className="sun-says">{t.clock.sunrise}</p>
-              <a className="sun-skip" href="#today"><span>{latest && latest.date === torontoDate() ? t.toIssue : t.toLatest}</span> <strong>{latest?.subject ?? ARTICLES[0].title}</strong></a>
+              <p className="sun-clock" aria-hidden="true"><b>7:00</b> <i>AM</i></p>
+              {/* The still picture is of 7:00, so that is what it says until the live one starts at 2:41. */}
+              <p className="sun-says">{t.clock.out}</p>
+              <a className="sun-skip" href="#today"><span>{latest && latest.date === torontoDate() ? t.toIssue : t.toLatest}{latest && <time dateTime={latest.date}>{dateText(latest.date, lang, { month: 'long', day: 'numeric' })}</time>}</span> <strong>{latest?.subject ?? ARTICLES[0].title}</strong></a>
             </div>
           </div>
         </Sunrise>
