@@ -41,12 +41,13 @@ export default function Archive({ lang, entries, clock }: { lang: Lang; entries:
     if (only === 'daily' || only === 'long' || only === 'kept') setShow(only)
     setRead(true)
   }, [])
-  // The address remembers the search, the filter and the view, so Back from an issue comes back to the same list.
+  // The address remembers the search, the filter and the view, so Back from an issue comes back to the same list. The switch to the other language carries them too.
   useEffect(() => {
     if (!read) return
+    const u = new URL(window.location.href), twin = document.querySelector<HTMLAnchorElement>('.head-nav a[lang]')
+    for (const [k, v] of [['q', q.trim()], ['show', show === 'all' ? '' : show], ['view', view === 'list' ? 'list' : '']]) if (v) u.searchParams.set(k, v); else u.searchParams.delete(k)
+    if (twin) twin.search = u.search
     const id = setTimeout(() => {
-      const u = new URL(window.location.href)
-      for (const [k, v] of [['q', q.trim()], ['show', show === 'all' ? '' : show], ['view', view === 'list' ? 'list' : '']]) if (v) u.searchParams.set(k, v); else u.searchParams.delete(k)
       if (u.href !== window.location.href) window.history.replaceState(window.history.state, '', u)
     }, 200)
     return () => clearTimeout(id)
