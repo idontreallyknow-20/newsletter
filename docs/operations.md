@@ -8,8 +8,8 @@ Everything is keyed by the **issue date**, the calendar day in `America/Toronto`
 
 | UTC | Toronto (summer / winter) | Route | What happens |
 |---|---|---|---|
-| 09:00 | 5:00 / 4:00 AM | `/api/cron/generate` | With `ANTHROPIC_API_KEY` set: writes today's issue (Claude Opus 5 with web search, no-search fallback that forbids invented citations) and the Chinese edition. Without it: takes the newest draft saved in Compose. Either way it emails a **preview to you** with a one-tap *Skip today's send* link. |
-| on commit | any time | `/api/cron/preview` | Triggered by GitHub Actions when the Routine commits `queue/<date>.en.json`: stores the draft and emails the preview immediately. |
+| 09:00 | 5:00 / 4:00 AM | `/api/cron/generate` | If you wrote today's issue, it uses yours and never replaces it. If nobody did and **If you don't write one** is on (Schedule page, setting `ai_drafts`), it takes the queue file from GitHub, or drafts one when `ANTHROPIC_API_KEY` is set. Either way it emails a **preview to you** with a one-tap *Skip today's send* link. |
+| on commit | any time | `/api/cron/preview` | Triggered by GitHub Actions when the Routine commits `queue/<date>.en.json`: stores the draft and emails the preview immediately. It leaves an issue you wrote alone. |
 | 11:00 | 7:00 / 6:00 AM | `/api/cron/send` | Summer: sends to subscribers, unless autosend is off, today is skipped, no preview was delivered, or it already went out. Winter: too early, does nothing. |
 | 12:00 | 8:00 / 7:00 AM | `/api/cron/send` | Winter: the send. Summer: only reaches readers the first run missed. |
 | 13:00 | 9:00 / 8:00 AM | `/api/cron/send` | Only reaches readers the earlier runs missed, or sends if they never ran. |
@@ -29,9 +29,25 @@ Safety rails:
 
 Vercel Hobby crons are UTC only and [can fire anywhere inside the hour](https://vercel.com/docs/cron-jobs/usage-and-pricing), so an issue can land between 7:00 and 7:59. If you want the send at exactly 7:00 AM Toronto year-round, add a free [cron-job.org](https://cron-job.org) job for `GET https://dailybriefhq.com/api/cron/send` at 07:00 `America/Toronto` with the header `Authorization: Bearer <CRON_SECRET>`. The idempotency above makes the extra trigger harmless.
 
-## Writing the issue with a Claude Routine (no API key)
+## Who wrote it
 
-A scheduled Claude Code Routine writes tomorrow's issue on a claude.ai subscription and commits it to `queue/YYYY-MM-DD.en.json` (and `.zh.json`) on the **`queue` branch**. The 5 AM cron fetches the file from `raw.githubusercontent.com` (checking `queue`, then `main`), previews it to the owner, and the 7 AM cron sends it. See `queue/README.md` for the file shape.
+Every issue and every Chinese edition remembers who wrote it, in `written_by` (`owner`, or empty for AI). The Write page asks: **I wrote this** or **AI drafted this**. Readers see it on the issue, in the email footer and in the page's structured data:
+
+| Written by | Readers see |
+|---|---|
+| You, both editions | By Joseph Leung |
+| You, Chinese translated by AI | By Joseph Leung, translated with AI |
+| AI | Drafted overnight with AI, previewed to Joseph Leung, sent at 7. |
+
+Your own draft always wins. If you replace an AI draft with your own, its old Chinese edition is set aside until you save a new one, so the two never disagree. If you write after the morning preview has gone out, saving sends you a fresh preview, and **Send now** on the Write page sends today's issue to daily readers of both editions, once.
+
+Issues from before this existed have an empty `written_by` and are labelled as AI drafts, which is what they were.
+
+## Drafting the issue with a Claude Routine (no API key)
+
+This is the fallback for a morning you don't write.
+
+A scheduled Claude Code Routine writes tomorrow's issue on a claude.ai subscription and commits it to `queue/YYYY-MM-DD.en.json` (and `.zh.json`) on the **`queue` branch**. The files go to the repository named in `QUEUE_REPO`, `idontreallyknow-20/newsletter` unless you set it. The 5 AM cron fetches the file from `raw.githubusercontent.com` (checking `queue`, then `main`), previews it to the owner, and the 7 AM cron sends it. See `queue/README.md` for the file shape.
 
 The Routine needs the repository attached to it, otherwise its sandbox has no checkout and a token scoped to nothing. Writing the file through the GitHub API rather than `git push` avoids needing a checkout at all. The `queue` branch is deliberate: `vercel.json` deploys `main` only, so nightly commits never trigger a production build.
 
@@ -50,6 +66,7 @@ There is also `POST /api/drafts/queue` (bearer `CRON_SECRET`, same JSON plus `"l
 | `FROM_EMAIL` | Sender address on a domain verified in Resend (the Settings page value overrides this) |
 | `OWNER_EMAIL` | Where previews, test sends, and failure alerts go (Settings page overrides) |
 | `ANTHROPIC_API_KEY` | Optional. Morning draft generation and translation. Needs pay-as-you-go API credit, a claude.ai subscription does not cover it. Without the key, you write the issue in Compose the evening before. |
+| `QUEUE_REPO` | Optional. `owner/name` of the public repository with the `queue` branch |
 | `CRON_SECRET` | Bearer token the cron routes require |
 | `EMAIL_TOKEN_SECRET` | **Required.** Signs unsubscribe, preferences, confirm and skip links. A long random string. Without it nothing is sent, and the send job says so. It used to fall back to the dashboard password; links signed that way still work, new ones are never made that way. Changing it breaks every link already in an inbox. |
 | `RESEND_WEBHOOK_SECRET` | From Resend, Webhooks. Bounces and complaints are ignored without it |
@@ -109,15 +126,20 @@ npm test
 
 ## Pages
 
-| Page | URL |
-|---|---|
-| Front page | `/` |
-| Issue | `/issues/[slug]` |
-| Subscribe | `/subscribe` |
-| Dashboard | `/dashboard` |
-| Preview | `/preview` |
-| Compose | `/compose/en`, `/compose/zh` |
-| Subscribers | `/subscribers` |
-| Schedule | `/schedule` |
-| History | `/history` |
-| Settings | `/settings` |
+| Page | URL | What it does |
+|---|---|---|
+| Front page | `/`, `/zh` | The sunrise. Scrolling moves the clock from 2:41 AM to sunrise. Readers with reduced motion, no JavaScript or no graphics card get a still picture. `?sky=on` forces the live version for testing. |
+| Issue | `/issues/[slug]`, `/zh/issues/[slug]` | Listen reads it aloud with the reader's own device voice. Nothing is sent anywhere. |
+| Archive | `/issues`, `/zh/issues` | A wall of small front pages, or `?view=list`. Each sheet shows the real sky over Toronto at 7:00 that morning (`lib/sun.ts`, `lib/moon.ts`). Mornings with no issue stay visible as gaps. |
+| Words | `/words` | Every term an issue explained |
+| Search | `/search.json` | The index behind the search box on every page (`/` or Ctrl K) |
+| Subscribe | `/subscribe` | |
+| Today | `/dashboard` | Where this morning stands, with one main button |
+| Preview | `/preview` | |
+| Write | `/compose/en`, `/compose/zh` | |
+| Readers | `/subscribers` | |
+| Schedule | `/schedule` | Send days, weekly day, and what happens when you don't write |
+| Sent | `/history` | |
+| Settings | `/settings` | |
+
+Anything that sends, stops or removes is a button you hold down, so a stray tap does nothing.

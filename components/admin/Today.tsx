@@ -68,7 +68,7 @@ export default function Today() {
             <p className="when">{longDay(m.date)}</p>
             <h1>{m.title}</h1>
             <p className="now-line">{m.line}{m.state === 'out' && f.latest && ` ${readers(f.got?.counts.sent || f.latest.recipientCount || 0)} ${(f.got?.counts.sent || f.latest.recipientCount) === 1 ? 'has' : 'have'} it.`}</p>
-            {m.missedToday && <p className="now-miss">Nothing went out today. {spoken(f.log.find(r => r.job === 'send') ?? { message: null } as SendLogRow) ?? ''}</p>}
+            {m.missedToday && <p className="now-miss">Nothing went out today. {spoken(f.log.find(r => r.job === 'send') ?? { message: null } as SendLogRow)?.replace(' is switched off', ' was switched off')}</p>}
             {subject && <p className="now-subject">{subject}{item && <span className="when">{item.writtenBy === 'owner' ? 'By you' : 'Drafted with AI'}, {item.words} words, {item.hasZh ? 'with a Chinese edition' : 'no Chinese edition'}</span>}</p>}
             {item?.tooLongKb && <p className="now-miss">It’s {item.tooLongKb} KB. Gmail cuts emails off near 100 KB and hides the Unsubscribe link. Shorten it.</p>}
             <div className="row">
