@@ -3,10 +3,10 @@ export const maxDuration = 60
 
 import { NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm'
+import { and, desc, eq, isNull } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { drafts } from '@/lib/schema'
-import { getIssueDate, NEWSLETTER_TZ } from '@/lib/schedule'
+import { evaluateSend, getIssueDate, NEWSLETTER_TZ } from '@/lib/schedule'
 import {
   extractText, parseIssue, usedWebSearch, topicFor,
   issueSystemPrompt, issueUserPrompt,
@@ -15,9 +15,9 @@ import { translateIssue } from '@/lib/translate'
 import { cronAuthorized, loadSettings, senderFrom, logRun, notifyOwner, errorMessage } from '@/lib/cron'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { queuedFromGitHub } from '@/lib/queue'
-import { aiDrafts } from '@/lib/byline'
+import { aiDrafts, hasText } from '@/lib/byline'
 import { sendOwnerPreview } from '@/lib/preview'
-import { draftFor, placeAiChinese, placeAiDraft } from '@/lib/drafts'
+import { draftFor, placeAiChinese, placeAiDraft, sentOn, written } from '@/lib/drafts'
 import { reportMissedDay } from '@/lib/missed'
 
 const GENERATE_MODEL = 'claude-opus-5'
@@ -89,15 +89,26 @@ export async function GET(req: Request) {
     const { newsletterName } = senderFrom(s)
     await reportMissedDay(s, issueDate)
 
+    // Sent by hand during the night. A preview now would announce a send that isn't coming.
+    if (await sentOn(issueDate)) return NextResponse.json({ skipped: true, reason: 'already_sent', issueDate })
+
     const existing = await draftFor(issueDate, 'en')
-    if (existing?.bodyMarkdown && existing.previewSentAt) {
+    if (hasText(existing?.bodyMarkdown) && existing?.previewSentAt) {
       await logRun({ job: 'generate', issueDate, status: 'skipped', message: 'Draft and preview already exist for today' })
       return NextResponse.json({ skipped: true, reason: 'already_generated', issueDate })
     }
 
+    // Would a good draft go out this morning at all? If not, nobody needs a warning that there isn't one.
+    const plan = evaluateSend({ settings: s, issueDate, alreadySent: false, draft: { bodyMarkdown: 'x', previewSentAt: new Date(), skippedAt: existing?.skippedAt } })
+    const quiet = plan.ok ? null : plan.reason
+    if (quiet === 'not_send_day' && !hasText(existing?.bodyMarkdown)) {
+      await logRun({ job: 'generate', issueDate, status: 'skipped', message: 'not_send_day' })
+      return NextResponse.json({ skipped: true, reason: 'not_send_day', issueDate })
+    }
+
     // Nobody wrote one, so take the AI draft from the repo's queue folder, unless AI drafts are off.
     const ai = aiDrafts(s)
-    if (ai && !existing?.bodyMarkdown) {
+    if (ai && !hasText(existing?.bodyMarkdown)) {
       const gh = await queuedFromGitHub(issueDate, 'en')
       if (gh) {
         const ghZh = await queuedFromGitHub(issueDate, 'zh')
@@ -108,15 +119,21 @@ export async function GET(req: Request) {
     // Read again: GitHub took a while, and the owner may have saved one meanwhile.
     const today = await draftFor(issueDate, 'en')
 
+    // You stopped this day. The draft is there if you change your mind, and putting the day back on mails you the preview.
+    if (today?.skippedAt) {
+      await logRun({ job: 'generate', issueDate, status: 'skipped', message: 'skipped' })
+      return NextResponse.json({ skipped: true, reason: 'skipped', issueDate })
+    }
+
     // No API key (or AI drafts are off) and nothing queued on GitHub: say so. A draft
     // saved without a day stays where it is, because nobody said it was for today.
     const key = ai ? process.env.ANTHROPIC_API_KEY : undefined
-    if (!today?.bodyMarkdown && !key) {
+    if (!hasText(today?.bodyMarkdown) && !key) {
       const [loose] = await db.select({ subject: drafts.subject }).from(drafts)
-        .where(and(eq(drafts.language, 'en'), isNull(drafts.issueDate), isNull(drafts.usedAt), isNotNull(drafts.bodyMarkdown)))
+        .where(and(eq(drafts.language, 'en'), isNull(drafts.issueDate), isNull(drafts.usedAt), eq(drafts.writtenBy, 'owner'), written(drafts.bodyMarkdown)))
         .orderBy(desc(drafts.updatedAt)).limit(1)
       await logRun({ job: 'generate', issueDate, status: 'skipped', message: ai ? 'No draft for today and no API key to write one' : 'You didn’t write one, and AI drafts are off' })
-      await notifyOwner(s, `[Daily Brief] Nothing queued for ${issueDate}`,
+      if (!quiet) await notifyOwner(s, `[Daily Brief] Nothing queued for ${issueDate}`,
         `No issue is queued for today, so nothing will be sent.\n\nTo send one this morning, write it at ${senderFrom(s).baseUrl}/compose/en?date=${issueDate}. Saved before 7:00 it goes out on its own. After that, press Send now on the same page.${loose ? `\n\nYou have a saved draft with no date, "${loose.subject || 'Untitled'}". It only goes out if you give it one.` : ''}${ai ? `\n\nThe AI writer should have left a draft as the fallback and didn't: queue/${issueDate}.en.json isn't on GitHub. Check that its nightly task still runs.` : ''}`)
       return NextResponse.json({ skipped: true, reason: 'no_draft', issueDate })
     }
@@ -127,7 +144,7 @@ export async function GET(req: Request) {
       weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: NEWSLETTER_TZ,
     })
 
-    let en = today?.bodyMarkdown
+    let en = today && hasText(today.bodyMarkdown)
       ? { subject: today.subject || newsletterName, bodyMarkdown: today.bodyMarkdown, previewText: today.previewText || '', writtenBy: today.writtenBy }
       : null
     let searched = false
@@ -142,7 +159,7 @@ export async function GET(req: Request) {
       if (!placed) {
         // The owner saved one while the model was writing. Theirs is the issue.
         const own = await draftFor(issueDate, 'en')
-        if (own?.bodyMarkdown) en = { subject: own.subject || newsletterName, bodyMarkdown: own.bodyMarkdown, previewText: own.previewText || '', writtenBy: own.writtenBy }
+        if (own && hasText(own.bodyMarkdown)) en = { subject: own.subject || newsletterName, bodyMarkdown: own.bodyMarkdown, previewText: own.previewText || '', writtenBy: own.writtenBy }
       }
 
       // Chinese edition, written now if there is time. Otherwise the send
@@ -171,7 +188,9 @@ export async function GET(req: Request) {
     console.error('[generate] failed:', message)
     await logRun({ job: 'generate', issueDate, status: 'error', message })
     await notifyOwner(s, `[Daily Brief] Generation failed for ${issueDate}`,
-      `This morning's issue was not generated.\n\nError: ${message}\n\nNothing will be sent today unless you write and send an issue from the dashboard.`)
+      await draftFor(issueDate, 'en').then(d => hasText(d?.bodyMarkdown)).catch(() => false)
+        ? `Today's issue is saved, but your preview could not be sent, so the issue is on hold.\n\nError: ${message}\n\nOpen ${senderFrom(s).baseUrl}/preview and press "Email me this". If that works before the last run of the morning, it goes out on its own.`
+        : `This morning's issue was not generated.\n\nError: ${message}\n\nNothing will be sent today unless you write and send an issue from the dashboard.`)
     return NextResponse.json({ error: 'Generation failed', message, issueDate }, { status: 500 })
   }
 }

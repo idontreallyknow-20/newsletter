@@ -3,11 +3,11 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { usable } from '@/lib/byline'
-import { errorMessage, loadSettings } from '@/lib/cron'
+import { aiDrafts, hasText, usable } from '@/lib/byline'
+import { errorMessage, loadSettings, senderFrom } from '@/lib/cron'
 import { draftFor, openDays, sentOn } from '@/lib/drafts'
 import { ensureSchema } from '@/lib/ensure-schema'
-import { getIssueDate, isSendDay, runsLeft, weeklyDay } from '@/lib/schedule'
+import { evaluateSend, getIssueDate, isSendDay, runsLeft, weeklyDay, type SendBlockReason } from '@/lib/schedule'
 import { drafts, type Draft } from '@/lib/schema'
 
 export interface OpenedDraft {
@@ -16,6 +16,14 @@ export interface OpenedDraft {
   auto: boolean
   sent: { subject: string; sentAt: string; readers: number | null; status: string; writtenBy: string | null } | null
   english: boolean; chinese: 'none' | 'ready' | 'stale'
+  /** Who wrote the English of this day. The Chinese edition's label names both. */
+  englishBy: string | null
+  /** What keeps the saved issue of this day from going out, if anything does. */
+  blocker: SendBlockReason | null
+  /** Do AI drafts go out at all? */
+  ai: boolean
+  /** From Settings, for the preview beside the text. */
+  mail: { newsletterName: string; mailingAddress: string; replies: boolean; siteUrl: string }
 }
 
 /**
@@ -36,12 +44,16 @@ export async function GET(req: Request) {
       opened ?? (date ? draftFor(date, language) : null),
       date ? draftFor(date, 'en') : null, date ? draftFor(date, 'zh') : null, date ? sentOn(date) : null,
     ])
+    const { newsletterName, mailingAddress, replyTo, baseUrl } = senderFrom(s)
+    const decision = date ? evaluateSend({ settings: s, issueDate: date, draft: en, alreadySent: !!sent, now: new Date() }) : null
     return NextResponse.json({
+      blocker: decision && !decision.ok ? decision.reason : null, ai: aiDrafts(s), englishBy: hasText(en?.bodyMarkdown) ? en!.writtenBy : null,
+      mail: { newsletterName, mailingAddress, replies: !!replyTo, siteUrl: baseUrl },
       date, draft, days, today: getIssueDate(), runsLeft: runsLeft(), auto: s.autosend_enabled === 'true' && isSendDay(s.schedule_frequency, date ?? days[0] ?? getIssueDate(), weeklyDay(s)),
       sent: sent && { subject: sent.subject, sentAt: sent.sentAt, readers: sent.recipientCount, status: sent.status, writtenBy: sent.writtenBy },
       /** The other edition of the same day. */
-      english: !!en?.bodyMarkdown,
-      chinese: !zh?.bodyMarkdown ? 'none' : usable(zh, en?.bodyMarkdown) ? 'ready' : 'stale',
+      english: hasText(en?.bodyMarkdown),
+      chinese: !hasText(zh?.bodyMarkdown) ? 'none' : usable(zh, en?.bodyMarkdown) ? 'ready' : 'stale',
     })
   } catch (err) {
     console.error('[drafts] open failed:', errorMessage(err))

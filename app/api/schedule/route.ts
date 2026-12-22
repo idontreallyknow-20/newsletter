@@ -1,21 +1,29 @@
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
-import { desc } from 'drizzle-orm'
+import { and, desc, eq, gte, ne } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { settings, sendLog } from '@/lib/schema'
+import { drafts, sentEmails, settings, sendLog } from '@/lib/schema'
 import { aiDrafts } from '@/lib/byline'
+import { draftFor } from '@/lib/drafts'
+import { ensureSchema } from '@/lib/ensure-schema'
 import { settingsWarnings } from '@/lib/settings'
-import { nextSendLabel, normalizeFrequency, getIssueDate, weeklyDay } from '@/lib/schedule'
+import { evaluateSend, nextSendLabel, normalizeFrequency, getIssueDate, weeklyDay } from '@/lib/schedule'
 
 const SCHEDULE_KEYS = ['schedule_frequency', 'autosend_enabled', 'schedule_day', 'ai_drafts'] as const
 
 export async function GET() {
   try {
-    const [rows, log] = await Promise.all([
+    await ensureSchema()
+    const today = getIssueDate()
+    const [rows, log, sent, marked, draft] = await Promise.all([
       db.select().from(settings),
       db.select().from(sendLog).orderBy(desc(sendLog.createdAt)).limit(10).catch(() => []),
+      db.select({ day: sentEmails.issueDate }).from(sentEmails).where(and(gte(sentEmails.issueDate, today), ne(sentEmails.status, 'failed'))),
+      db.select({ day: drafts.issueDate, skippedAt: drafts.skippedAt }).from(drafts).where(and(gte(drafts.issueDate, today), eq(drafts.language, 'en'))),
+      draftFor(today, 'en'),
     ])
+    const out = sent.map(r => r.day!), stopped = marked.filter(r => r.skippedAt && !out.includes(r.day!)).map(r => r.day!)
     const map: Record<string, string> = {}
     for (const row of rows) if (row.value !== null) map[row.key] = row.value
 
@@ -27,8 +35,9 @@ export async function GET() {
     }
     return NextResponse.json({
       ...current,
-      nextSend: nextSendLabel(current),
-      issueDate: getIssueDate(),
+      nextSend: nextSendLabel(current, new Date(), { out, stopped, waiting: evaluateSend({ settings: current, issueDate: today, draft, alreadySent: out.includes(today) }).ok }),
+      stoppedToday: stopped.includes(today),
+      issueDate: today,
       log,
       warnings: settingsWarnings(map),
     })

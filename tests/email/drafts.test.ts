@@ -138,3 +138,94 @@ describe('AI drafts switched off', () => {
     expect((await w.runSend()).body.reason).toBe('ai_off'); expect(to('en@example.com')).toEqual([])
   })
 })
+
+describe('a headline with no text', () => {
+  const headline = async (o: object = {}) => save({ subject: 'My headline', previewText: '', bodyMarkdown: ' \n', issueDate: DAY, ...o })
+  it('does not replace an AI draft that has text, and the day still has its issue', async () => {
+    await w.addReader('en@example.com'); await w.readyIssue(DAY, { zh: false }); w.at(`${DAY}T01:00:00Z`)
+    const ai = (await open(`date=${DAY}`)).draft
+    for (const replace of [false, true]) expect(await headline({ id: ai.id, base: ai.updatedAt, replace })).toMatchObject({ status: 409, body: { code: 'no_text' } })
+    w.at(`${DAY}T11:05:00Z`); await w.runSend(); expect(to('en@example.com').map(m => m.subject)).toEqual(['Rates went up'])
+  })
+  it('saved before the AI draft came: that one goes out, and the headline waits as a draft with no day', async () => {
+    await w.addReader('en@example.com'); await on(); w.at(`${DAY}T01:00:00Z`); await headline()
+    expect((await day({ action: 'import' })).body.error).toMatch(/not found on GitHub/) // not "You already wrote one"
+    queue({ subject: 'AI', bodyMarkdown: MACHINE }); w.at(`${DAY}T09:05:00Z`); await generate(); w.at(`${DAY}T11:05:00Z`); await w.runSend()
+    expect(to('en@example.com').map(m => m.subject)).toEqual(['AI'])
+    expect(await w.sql(`SELECT subject, issue_date FROM drafts WHERE written_by='owner'`)).toEqual([{ subject: 'My headline', issue_date: null }])
+  })
+  it('does not hide the file on GitHub', async () => {
+    await on(); w.at(`${DAY}T01:00:00Z`); await headline(); queue({ subject: 'AI', bodyMarkdown: MACHINE })
+    const files = globalThis.fetch
+    vi.stubGlobal('fetch', async (u: RequestInfo | URL, i?: RequestInit) => String(u).includes('/contents/queue') ? Response.json([{ name: `${DAY}.en.json` }]) : files(u, i))
+    const { GET } = await import('@/app/api/preview/route')
+    expect((await (await GET()).json()).items).toMatchObject([{ issueDate: DAY, source: 'github', subject: 'AI' }])
+  })
+})
+
+describe('the same words saved twice', () => {
+  it('the answer to the first save was lost: the second is a success, with or without a day', async () => {
+    await on(); w.at(`${DAY}T01:00:00Z`)
+    const first = await mine(); w.at(`${DAY}T01:01:00Z`)
+    expect(await mine()).toMatchObject({ status: 200, body: { id: first.body.id } })
+    expect((await mine({ id: first.body.id, base: '2026-07-01T00:00:00Z' })).status).toBe(200)
+    const loose = await mine({ issueDate: null }); expect((await mine({ issueDate: null })).body.id).toBe(loose.body.id)
+    expect(await w.sql(`SELECT id FROM drafts`)).toHaveLength(2)
+  })
+  it('also when that morning went out in between, and it is not offered for another day', async () => {
+    await w.addReader('en@example.com'); await on(); w.at(`${DAY}T10:00:00Z`); await mine(); w.at(`${DAY}T11:05:00Z`); await w.runSend()
+    expect((await mine()).status).toBe(200); expect((await mine({ bodyMarkdown: `${OWN} More.` })).body.code).toBe('day_sent')
+  })
+  it('a loose draft given a day that has one: neither is lost, and neither is called sent', async () => {
+    await on(); await w.readyIssue(NEXT, { zh: false }); w.at(`${DAY}T15:00:00Z`)
+    const d = (await mine({ issueDate: null })).body
+    await mine({ id: d.id, base: d.updatedAt, issueDate: NEXT, replace: true })
+    expect(await w.sql(`SELECT subject, issue_date, used_at FROM drafts ORDER BY issue_date`)).toEqual([{ subject: 'Mine', issue_date: NEXT, used_at: null }, { subject: 'Rates went up', issue_date: null, used_at: null }])
+  })
+})
+
+describe('what your own emails say', () => {
+  const owner = () => to('owner@example.com')
+  it('written the night before is ready, and only counts as held once the preview job is over', async () => {
+    await on(); w.at(`${DAY}T02:00:00Z`); await mine({ issueDate: DAY })
+    const reason = async () => { const { GET } = await import('@/app/api/preview/route'); return [(await (await GET()).json()).items[0].reason, (await open(`date=${DAY}`)).blocker] }
+    expect(await reason()).toEqual([null, null]); w.at(`${DAY}T09:30:00Z`); expect(await reason()).toEqual([null, null])
+    w.at(`${DAY}T10:01:00Z`); expect(await reason()).toEqual(['no_preview', 'no_preview'])
+  })
+  it('a day with no send gets no alarm', async () => {
+    await on(); await w.setting('schedule_frequency', 'weekdays'); w.at('2026-07-18T09:05:00Z'); expect((await generate()).body.reason).toBe('not_send_day')
+    await w.setting('schedule_frequency', 'daily'); await w.setting('autosend_enabled', 'false'); await generate(); expect(owner()).toEqual([])
+  })
+  it('sent by hand at 2 AM: no preview that says 7:00', async () => {
+    await w.addReader('en@example.com'); await on(); w.at(`${DAY}T06:00:00Z`); await send({ draftId: (await mine()).body.id })
+    w.at(`${DAY}T09:05:00Z`); expect((await generate()).body.reason).toBe('already_sent'); expect(owner()).toEqual([])
+  })
+  it('a stopped day is left alone, and putting it back after the job mails the preview', async () => {
+    await w.addReader('en@example.com'); await on(); w.at(`${DAY}T02:00:00Z`); await mine(); await day({ action: 'skip' })
+    w.at(`${DAY}T09:05:00Z`); expect((await generate()).body.reason).toBe('skipped'); expect(owner()).toEqual([])
+    w.at(`${DAY}T10:30:00Z`); expect((await day({ action: 'unskip' })).body).toMatchObject({ willSend: true, previewTo: 'owner@example.com' })
+    w.at(`${DAY}T11:05:00Z`); await w.runSend(); expect(to('en@example.com')).toHaveLength(1)
+  })
+  it.each([['stopped', `UPDATE drafts SET skipped_at=now()`, /You stopped this day/], ['sending off', `UPDATE settings SET value='false' WHERE key='autosend_enabled'`, /sending is off/], ['no send day', `UPDATE settings SET value='weekly' WHERE key='schedule_frequency'`, /not a send day/]])('a preview you ask for says so: %s', async (_n, change, says) => {
+    await w.readyIssue(DAY, { zh: false }); await w.sql(change); w.at(`${DAY}T08:00:00Z`); await day({ action: 'email' })
+    expect(owner()[0].html).toMatch(says); expect(owner()[0].html).not.toMatch(/goes to subscribers|Skip this send/)
+  })
+  it('an AI draft queued after the preview job is mailed to you, so it is not held', async () => {
+    await w.addReader('en@example.com'); await on(); w.at(`${DAY}T10:00:00Z`)
+    const { POST } = await import('@/app/api/drafts/queue/route')
+    expect((await read(await POST(w.post('/x', { subject: 'Rates', bodyMarkdown: w.BODY }, { authorization: `Bearer ${w.CRON}` })))).body).toMatchObject({ ok: true, previewTo: 'owner@example.com' })
+    w.at(`${DAY}T11:05:00Z`); await w.runSend(); expect(to('en@example.com')).toHaveLength(1)
+  })
+  it('you save while a preview of the old text is on its way: yours is previewed too', async () => {
+    await w.addReader('en@example.com'); await w.readyIssue(DAY, { zh: false }); w.at(`${DAY}T08:00:00Z`)
+    const real = globalThis.fetch; let once = true
+    vi.stubGlobal('fetch', async (u: RequestInfo | URL, i?: RequestInit) => { const r = await real(u, i); if (String(u).endsWith('/emails') && once) { once = false; await mine() } return r })
+    await day({ action: 'email' }); w.at(`${DAY}T09:05:00Z`); await generate(); w.at(`${DAY}T11:05:00Z`); await w.runSend()
+    expect(owner().at(-1)!.subject).toContain('Mine'); expect(to('en@example.com').map(m => m.subject)).toEqual(['Mine'])
+  })
+  it('the last failed run does not promise another', async () => {
+    await w.addReader('en@example.com'); await w.readyIssue(DAY, { zh: false }); w.resend.plan = ({ path }) => path.endsWith('/batch') ? { status: 403, body: { statusCode: 403, name: 'x', message: 'x' } } : null
+    w.at(`${DAY}T12:05:00Z`); await w.runSend(); expect(owner().at(-1)!.html).toContain('next run this morning')
+    w.at(`${DAY}T13:05:00Z`); await w.runSend(); expect(owner().at(-1)!.html).toMatch(/last run of the morning/)
+  })
+})

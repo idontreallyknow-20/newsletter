@@ -31,19 +31,26 @@ export async function queuedFromGitHub(issueDate: string, lang: 'en' | 'zh'): Pr
   return null
 }
 
+/** The list is asked for each time Today refreshes, and GitHub answers 60 questions an hour. Two minutes old is new enough. */
+let listed: { at: number; dates: string[] } | null = null
+const FRESH_MS = 2 * 60_000
+
 /** Every date that has an English file in queue/ on the queue branch, newest first. */
 export async function listQueuedDates(): Promise<string[]> {
+  if (listed && Math.abs(Date.now() - listed.at) < FRESH_MS) return listed.dates
   try {
     const res = await fetch(`https://api.github.com/repos/${QUEUE_REPO}/contents/queue?ref=queue`, {
       cache: 'no-store', signal: AbortSignal.timeout(8_000),
       headers: { accept: 'application/vnd.github+json', 'user-agent': 'dailybriefhq' },
     })
-    if (!res.ok) return []
+    if (!res.ok) return listed?.dates ?? []
     const files = await res.json() as Array<{ name: string }>
-    return files
+    const dates = files
       .map(f => /^(\d{4}-\d{2}-\d{2})\.en\.json$/.exec(f.name)?.[1])
       .filter((d): d is string => !!d)
       .sort()
       .reverse()
-  } catch { return [] }
+    listed = { at: Date.now(), dates }
+    return dates
+  } catch { return listed?.dates ?? [] }
 }

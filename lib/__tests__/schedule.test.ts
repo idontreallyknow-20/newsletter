@@ -99,6 +99,13 @@ describe('nextSendLabel', () => {
     expect(nextSendLabel(on, new Date('2026-09-07T09:00:00Z'))).toBe('Today, about 7:00 AM Toronto')   // 5 AM EDT
     expect(nextSendLabel(on, new Date('2026-09-07T13:00:00Z'))).toBe('Tomorrow, about 7:00 AM Toronto') // 9 AM EDT
   })
+  it('knows what is out, what you stopped, and what a later run can still take', () => {
+    const on = { autosend_enabled: 'true', schedule_frequency: 'daily' }, seven20 = new Date('2026-09-07T11:20:00Z'), five = new Date('2026-09-07T09:00:00Z')
+    expect(nextSendLabel(on, seven20, { waiting: true })).toBe('Today, with the next run this morning')
+    expect(nextSendLabel(on, new Date('2026-09-07T14:20:00Z'), { waiting: true })).toBe('Tomorrow, about 7:00 AM Toronto')
+    expect(nextSendLabel(on, five, { stopped: ['2026-09-07'] })).toBe('Tomorrow, about 7:00 AM Toronto')
+    expect(nextSendLabel(on, five, { out: ['2026-09-07'], stopped: ['2026-09-08'] })).toBe('Wednesday, about 7:00 AM Toronto')
+  })
   it('skips the weekend on weekdays frequency', () => {
     const wk = { autosend_enabled: 'true', schedule_frequency: 'weekdays' }
     // Friday 9 AM EDT -> Monday

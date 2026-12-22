@@ -2,14 +2,18 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { cronAuthorized, loadSettings } from '@/lib/cron'
-import { draftFor, openDays, placeAiChinese, placeAiDraft, sentOn } from '@/lib/drafts'
+import { draftFor, kept, openDays, placeAiChinese, placeAiDraft, sentOn } from '@/lib/drafts'
 import { ensureSchema } from '@/lib/ensure-schema'
+import { hasText } from '@/lib/byline'
+import { previewLate } from '@/lib/preview'
 
 /**
  * Queue an issue from outside the dashboard (a Claude Routine, a script).
  * Bearer CRON_SECRET. It is an AI draft for `issueDate`, or for the next
  * morning without an issue. The preview job mails it to the owner before
  * anything is sent. What the owner wrote for that day stays.
+ * Chinese comes after the English it translates, and only for an AI draft:
+ * nobody here can tell whether it matches a story the owner wrote.
  */
 export async function POST(req: Request) {
   if (!cronAuthorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -27,13 +31,21 @@ export async function POST(req: Request) {
 
   try {
     await ensureSchema()
-    const issueDate = /^\d{4}-\d{2}-\d{2}$/.test(body.issueDate ?? '') ? body.issueDate! : (await openDays(await loadSettings(), new Date(), 1))[0]
+    const s = await loadSettings()
+    const issueDate = /^\d{4}-\d{2}-\d{2}$/.test(body.issueDate ?? '') ? body.issueDate! : (await openDays(s, new Date(), 1))[0]
     if (!issueDate) return NextResponse.json({ error: 'The schedule has no send days. Pass issueDate.' }, { status: 400 })
     if (await sentOn(issueDate)) return NextResponse.json({ error: 'already_sent', issueDate }, { status: 409 })
-    const words = { subject, previewText, bodyMarkdown }
-    const placed = language === 'en' ? await placeAiDraft(issueDate, words, null) : await placeAiChinese(issueDate, words, (await draftFor(issueDate, 'en'))?.bodyMarkdown ?? null)
+    const words = { subject, previewText, bodyMarkdown }, english = await draftFor(issueDate, 'en')
+    if (language === 'zh') {
+      if (kept(english)) return NextResponse.json({ error: 'owner_wrote_it', issueDate }, { status: 409 })
+      if (!hasText(english?.bodyMarkdown)) return NextResponse.json({ error: 'english_first', message: 'Post the English for this day first. The Chinese goes with it.', issueDate }, { status: 409 })
+    }
+    const placed = language === 'en' ? await placeAiDraft(issueDate, words, null) : await placeAiChinese(issueDate, words, english!.bodyMarkdown)
     if (!placed) return NextResponse.json({ error: 'owner_wrote_it', issueDate }, { status: 409 })
-    return NextResponse.json({ ok: true, id: (await draftFor(issueDate, language))?.id, issueDate, language, subject, words: bodyMarkdown.split(/\s+/).length })
+    const row = await draftFor(issueDate, language)
+    // After this morning's preview job nothing else would mail the copy, and the send would be held for it.
+    const late = row ? await previewLate(s, row) : {}
+    return NextResponse.json({ ok: true, id: row?.id, issueDate, language, subject, words: bodyMarkdown.split(/\s+/).length, ...late })
   } catch {
     return NextResponse.json({ error: 'Failed to save draft' }, { status: 500 })
   }
