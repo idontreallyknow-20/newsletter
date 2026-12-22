@@ -3,6 +3,7 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { COPY, dateText, type Lang } from '@/lib/copy'
+import { asked, excerpt, fold, instead, loadIndex, matcher, pieces, type Index } from '@/lib/find'
 import type { Moon } from '@/lib/moon'
 import { kept } from '@/lib/kept'
 import Glide from '../kit/Glide'
@@ -14,35 +15,52 @@ export interface Entry { slug: string; href: string; date: string; kind: 'daily'
 type Show = 'all' | 'daily' | 'long' | 'kept'
 type View = 'wall' | 'list'
 
-const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f’']/g, '')
-
 /** Every sheet slides from where it was to where it is now, in browsers that can. */
 function shuffle(change: () => void) {
   if (!document.startViewTransition || still()) { change(); return }
   document.documentElement.dataset.shuffle = ''
-  document.startViewTransition(() => flushSync(change)).finished.finally(() => { delete document.documentElement.dataset.shuffle })
+  const t = document.startViewTransition(() => flushSync(change))
+  t.ready.catch(() => {}) // skipped, because another one started or the page is leaving
+  t.finished.catch(() => {}).finally(() => { delete document.documentElement.dataset.shuffle })
 }
 
 export default function Archive({ lang, entries }: { lang: Lang; entries: Entry[] }) {
   const t = COPY[lang].archive
   const [q, setQ] = useState(''), [show, setShow] = useState<Show>('all'), [view, setView] = useState<View>('wall'), [mine, setMine] = useState<string[]>([])
+  const [full, setFull] = useState<Index | null>(null), [read, setRead] = useState(false)
   const late = useDeferredValue(q)
   useEffect(() => {
     setMine(kept())
     const s = new URLSearchParams(window.location.search)
     if (s.get('q')) setQ(s.get('q')!.slice(0, 80))
     if (s.get('view') === 'list') setView('list')
+    const only = s.get('show')
+    if (only === 'daily' || only === 'long' || only === 'kept') setShow(only)
+    setRead(true)
   }, [])
-  const index = useMemo(() => entries.map(e => ({ e, hay: fold(`${e.title} ${e.text} ${e.terms} ${e.figure ?? ''} ${dateText(e.date, lang)} ${e.date}`) })), [entries, lang])
-  const words = fold(late).split(/\s+/).filter(Boolean)
-  const found = index.filter(({ e, hay }) => (show === 'all' || (show === 'kept' ? mine.includes(e.slug) : e.kind === show)) && words.every(w => hay.includes(w))).map(x => x.e)
-  const change = (v: View) => shuffle(() => {
-    setView(v)
-    // The address remembers it, so the back button comes back to the same view.
-    const u = new URL(window.location.href)
-    if (v === 'list') u.searchParams.set('view', 'list'); else u.searchParams.delete('view')
-    window.history.replaceState(window.history.state, '', u)
-  })
+  // The address remembers the search, the filter and the view, so Back from an issue comes back to the same list.
+  useEffect(() => {
+    if (!read) return
+    const id = setTimeout(() => {
+      const u = new URL(window.location.href)
+      for (const [k, v] of [['q', q.trim()], ['show', show === 'all' ? '' : show], ['view', view === 'list' ? 'list' : '']]) if (v) u.searchParams.set(k, v); else u.searchParams.delete(k)
+      if (u.href !== window.location.href) window.history.replaceState(window.history.state, '', u)
+    }, 200)
+    return () => clearTimeout(id)
+  }, [read, q, show, view])
+  // The full text arrives with the first letter typed. Until then titles, headings and summaries answer.
+  const typing = q.trim() !== ''
+  useEffect(() => { if (typing) loadIndex(lang).then(setFull).catch(() => {}) }, [typing, lang])
+  const index = useMemo(() => {
+    const text = new Map(full?.issues.map(i => [i.href, i.text]))
+    return entries.map(e => ({ e, body: text.get(e.href) ?? e.text, hay: fold(`${e.title} ${e.text} ${e.terms} ${e.figure ?? ''} ${dateText(e.date, lang)} ${e.date} ${text.get(e.href) ?? ''}`) }))
+  }, [entries, lang, full])
+  const words = useMemo(() => asked(late), [late])
+  const found = useMemo(() => {
+    const hit = matcher(words)
+    return index.filter(({ e, hay }) => (show === 'all' || (show === 'kept' ? mine.includes(e.slug) : e.kind === show)) && hit(hay)).map(({ e, body }) => ({ ...e, line: words.length ? excerpt(body, words, lang) : null }))
+  }, [index, words, show, mine, lang])
+  const change = (v: View) => shuffle(() => setView(v))
   let month = ''
   return (
     <>
@@ -53,7 +71,7 @@ export default function Archive({ lang, entries }: { lang: Lang; entries: Entry[
         <p role="status">{t.count(found.length)}</p>
       </div>
       {found.length === 0 ? (
-        <div className="arch-none"><p className="arch-none-h">{show === 'kept' && !words.length ? t.kept : t.none}</p><p>{show === 'kept' && !words.length ? t.noneKept : t.noneBody}</p></div>
+        <div className="arch-none"><p className="arch-none-h">{show === 'kept' && !words.length ? t.kept : words.length ? COPY[lang].find.none(late.trim()) : t.none}</p><p>{show === 'kept' && !words.length ? t.noneKept : t.noneBody}</p>{words.length > 0 && show === 'all' && full && <p className="find-other">{COPY[lang].find.instead} {instead(full).map(o => <button key={o} type="button" className="btn btn--line" onClick={() => setQ(o)}>{o}</button>)}</p>}</div>
       ) : view === 'wall' ? (
         <ol className="wall">{found.map(e => <li key={e.slug} style={{ ['--vt' as string]: `s-${e.slug}` }}><Sheet entry={e} lang={lang} /></li>)}</ol>
       ) : (
@@ -66,7 +84,7 @@ export default function Archive({ lang, entries }: { lang: Lang; entries: Entry[
                 {fresh && <h2 className="arch-month">{m}</h2>}
                 <a href={e.href} lang={e.lang}>
                   <time dateTime={e.date}>{Number(e.date.slice(8))}<span className="sr"> {m}</span></time>
-                  <span><strong>{e.title}</strong><span className="arch-text">{e.text}</span></span>
+                  <span><strong>{e.title}</strong><span className="arch-text">{e.line ? pieces(e.line, words).map((p, k) => k % 2 ? <mark key={k}>{p}</mark> : p) : e.text}</span></span>
                   {e.kind === 'long' && <span className="arch-kind">{COPY[lang].issue.long}</span>}
                 </a>
               </li>

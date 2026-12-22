@@ -1,23 +1,20 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Index } from '@/app/search.json/route'
 import { COPY, at, dateText, type Lang } from '@/lib/copy'
-
-const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f’']/g, '')
-let loaded: Promise<{ en: Index; zh: Index }> | null = null
-const load = () => (loaded ??= fetch('/search.json').then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json() }).catch(err => { loaded = null; throw err }))
+import { instead, loadIndex, pieces, search, type Index } from '@/lib/find'
 
 /** Search from any page: the button in the bar, the / key, or Ctrl K. With no script the button is a link to the archive. */
 export default function Finder({ lang }: { lang: Lang }) {
   const t = COPY[lang].find
   const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null)
+  const early = useRef(false)
   const [q, setQ] = useState(''), [index, setIndex] = useState<Index | null>(null), [failed, setFailed] = useState(false), [on, setOn] = useState(0)
 
   function open() {
     if (dialog.current?.open) return
-    dialog.current?.showModal(); input.current?.select(); setFailed(false)
-    load().then(d => setIndex(d[lang])).catch(() => setFailed(true))
+    dialog.current?.showModal(); input.current?.select(); setFailed(false); early.current = false
+    loadIndex(lang).then(setIndex).catch(() => setFailed(true))
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -28,17 +25,16 @@ export default function Finder({ lang }: { lang: Lang }) {
     return () => window.removeEventListener('keydown', key)
   }) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { issues, words } = useMemo(() => {
-    if (!index) return { issues: [], words: [] }
-    const ask = fold(q).split(/\s+/).filter(Boolean)
-    if (!ask.length) return { issues: index.issues.slice(0, 5), words: [] }
-    const hit = (s: string) => { const h = fold(s); return ask.every(w => h.includes(w)) }
-    return {
-      issues: index.issues.filter(i => hit(`${i.title} ${i.more} ${i.figure ?? ''} ${dateText(i.date, lang)}`)).slice(0, 8),
-      words: index.words.filter(w => hit(`${w.term} ${w.meaning}`)).sort((a, b) => Number(hit(b.term)) - Number(hit(a.term))).slice(0, 5),
-    }
+  const { asked, issues, words, others } = useMemo(() => {
+    if (!index) return { asked: [], issues: [], words: [], others: [] }
+    if (!q.trim()) return { asked: [], issues: index.issues.slice(0, 5).map(i => ({ ...i, line: null })), words: [], others: [] }
+    const r = search(index, q, lang, d => dateText(d, lang))
+    return { asked: r.words, issues: r.issues.slice(0, 8), words: r.terms.slice(0, 5), others: r.issues.length + r.terms.length ? [] : instead(index) }
   }, [index, q, lang])
   const total = issues.length + words.length, at_ = Math.min(on, Math.max(0, total - 1))
+
+  // Enter pressed while the list was still on its way opens the first result once it is here.
+  useEffect(() => { if (index && early.current) { early.current = false; if (q.trim()) list.current?.querySelector('a')?.click() } }, [index]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function keys(e: React.KeyboardEvent) {
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
@@ -47,7 +43,7 @@ export default function Finder({ lang }: { lang: Lang }) {
       const next = (at_ + step + total) % total
       setOn(next); list.current?.querySelectorAll('a')[next]?.scrollIntoView({ block: 'nearest' })
     }
-    if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); list.current?.querySelectorAll('a')[at_]?.click() }
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (index) list.current?.querySelectorAll('a')[at_]?.click(); else early.current = true }
   }
   const row = (n: number) => ({ id: `find-${n}`, role: 'option', tabIndex: -1, 'aria-selected': n === at_, onPointerMove: () => setOn(n) }) as const
 
@@ -65,10 +61,11 @@ export default function Finder({ lang }: { lang: Lang }) {
             <button type="button" onClick={() => dialog.current?.close()}>{t.close}</button>
           </div>
           <div id="find-list" ref={list} className="find-list" role="listbox" aria-label={t.label}>
-            {issues.length > 0 && <div role="group" aria-label={q ? t.issues : t.latest}><p aria-hidden="true">{q ? t.issues : t.latest}</p>{issues.map((i, n) => <a key={i.href} href={i.href} {...row(n)}><time>{dateText(i.date, lang, { month: 'short', day: 'numeric' })}</time><strong>{i.title}</strong>{i.figure && <span>{i.figure}</span>}</a>)}</div>}
+            {issues.length > 0 && <div role="group" aria-label={q ? t.issues : t.latest}><p aria-hidden="true">{q ? t.issues : t.latest}</p>{issues.map((i, n) => <a key={i.href} href={i.href} {...row(n)}><time>{dateText(i.date, lang, { month: 'short', day: 'numeric' })}</time><strong>{i.title}</strong>{i.figure && <span>{i.figure}</span>}{i.line && <small>{pieces(i.line, asked).map((p, k) => k % 2 ? <mark key={k}>{p}</mark> : p)}</small>}</a>)}</div>}
             {words.length > 0 && <div role="group" aria-label={t.words}><p aria-hidden="true">{t.words}</p>{words.map((w, n) => <a key={w.term} href={w.href} className="find-word" {...row(issues.length + n)}><strong>{w.term}</strong><span>{w.meaning}</span></a>)}</div>}
           </div>
-          <p className="find-say" role="status">{failed ? t.fail : index && q && !total ? t.none : ''}{(failed || (index && q && !total)) && <> <a href={at(lang, '/issues')}>{t.all}</a></>}</p>
+          <p className="find-say" role="status">{failed ? t.fail : !index ? t.wait : q.trim() && !total ? t.none(q.trim()) : ''}{failed && <> <a href={at(lang, '/issues')}>{t.all}</a></>}</p>
+          {others.length > 0 && <p className="find-other">{t.instead} {others.map(o => <button key={o} type="button" className="btn btn--line" onClick={() => { setQ(o); setOn(0); input.current?.focus() }}>{o}</button>)}</p>}
           <p className="find-keys">{t.keys}</p>
         </div>
       </dialog>
