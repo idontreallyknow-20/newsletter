@@ -68,3 +68,44 @@ export function pushing(b, { k = N, hat = 'toque' } = {}) {
 export function lamp(b, x, y, h) {
   b.rect(x - 0.9, y - h, 1.8, h, N); b.poly([[x - 5, y - h], [x + 5, y - h], [x + 3, y - h - 8], [x - 3, y - h - 8]], L, 0.2); b.poly([[x - 4.4, y - h - 8], [x + 4.4, y - h - 8], [x, y - h - 12]], N, 0.2)
 }
+
+/** The paper, held open. The orange dot is the one in the name. */
+export function paper(b, x, y, { k = 1, turn = 0, flip = false } = {}) {
+  b.at(x, y, k, q => {
+    q.poly([[-13, -9], [-1, -11], [0, 10], [-12, 12]], P, 0.25); q.poly([[-1, -11], [11, -9.4], [11.6, 11], [0, 10]], P, 0.25)
+    q.line([[-0.8, -10.4], [0, 9.6]], 0.8, N, false); q.oval(-9, -5.4, 1.9, 1.9, O); q.gouge(-6, -5.8, -2.4, -6.4, 1.5, N)
+    for (let i = 0; i < 4; i++) { q.gouge(-11, -1 + i * 3, -2, -2 + i * 3, 0.7, N); q.gouge(1.6, -6 + i * 4, 9.6, -5 + i * 4, 0.7, N) }
+  }, { turn, flip })
+}
+
+/** Sitting on something 17 high, with the paper. */
+export function sitting(b, { k = N, hat = 'toque', scarf = O, read = true } = {}) {
+  const c = other(k), leg = k === O ? N : k
+  b.poly([[-4, -21], [9, -21], [9, -4], [4, -3], [3, -14]], leg); b.poly([[3.4, -4], [8.6, -4], [12, -0.6], [12, 0], [3, 0]], leg, 0.2)
+  b.poly([[-7, -22], [13, -23], [18, -20], [18, -3], [12.6, -3], [12, -16], [-5, -14]], leg); b.poly([[12.4, -4], [18, -4], [22, -0.6], [22, 0], [12, 0]], leg, 0.2)
+  b.soft('-9,-14! -12,-26 -8,-40 -1,-46 5,-44 8,-34 8,-22! 11,-16! 2,-13!', k); b.comb(7, -39, 8, -22, 5, -6, 2, 0.7, c); b.gouge(-8, -30, -8, -17, 0.8, c, 1)
+  head(b, 1.4, -50, k, hat)
+  if (scarf) { b.soft('-5.6,-46 0,-44 6.8,-46.2 6.4,-42.6 0,-40.6 -6,-42.4', scarf); b.poly([[-5.6, -44], [-2.4, -42], [-5.4, -29], [-9, -30]], scarf, 0.3) }
+  if (read) { paper(b, 22, -36, { turn: -4 }); b.line('0,-38 6,-29 13,-30', 4, k); b.oval(13.4, -30, 2.2, 2.2, k) }
+}
+
+/** On the feet, reading. */
+export function reading(b, o = {}) {
+  waiting(b, o); paper(b, 19, -39, { turn: -6 }); const k = o.k ?? N; b.line('1,-39 5,-31 11,-33', 4, k === O ? N : k); b.oval(11.4, -33, 2.2, 2.2, k === O ? N : k)
+}
+
+/** On something steep: both arms up, one knee up. */
+export function climbing(b, { k = N, hat = 'toque', scarf = O, pack = null } = {}) {
+  const c = other(k), leg = k === O ? N : k
+  b.poly([[-6, -20], [1, -19], [-1, -9], [-4, 0], [-9, 0], [-7, -10]], leg); b.poly([[-9, -3], [-4, -3], [-1, 0], [-1, 1], [-10, 1]], leg, 0.2)
+  b.poly([[-2, -21], [6, -23], [13, -17], [11, -8], [6, -8], [7, -14]], leg); b.poly([[5.6, -10], [11, -10], [14.6, -7.4], [14.6, -6.4], [5.4, -6.4]], leg, 0.2)
+  b.soft('-7,-44 -10,-32 -11,-18! 0,-15 9,-19! 8,-32 7,-42 2,-46', k); b.comb(7, -40, 8, -22, 5, -6, 1.6, 0.7, c)
+  if (pack) { b.soft('-6,-43! -15,-42 -18,-32 -16,-21 -8,-20!', pack); b.gouge(-15, -32, -8, -32, 1.1, pack === N ? P : N) }
+  head(b, 1.8, -50, k, hat); if (scarf) b.soft('-4.6,-46 1,-44 7,-46 6.4,-42.4 0,-41 -5,-42.4', scarf)
+  b.line('2,-41 9,-50 12,-62', 4.4, leg); b.line('4,-38 13,-42 17,-50', 4.4, leg)
+}
+
+/** A bird that walks for crumbs. */
+export function pigeon(b, x, y, k = 1, { flip = false, c = N } = {}) {
+  b.at(x, y, k, q => { q.soft('-12,-7! -5,-10 1,-10 4,-13 8,-13 9,-10 7,-5 1,-3 -5,-4!', c); q.poly([[8.6, -11.6], [12, -10.4], [8.6, -9.6]], O, 0.1); q.gouge(-6, -7, 2, -7, 1.6, other(c)); q.line('0,-3 0,0 2,0', 0.8, O, false); q.line('3,-4 3,0 5,0', 0.8, O, false); q.oval(6.6, -11, 0.7, 0.7, other(c)) }, { flip })
+}
