@@ -1,9 +1,7 @@
 // Who wrote an issue. The page, the email and the search engines all say it,
-// so it is kept with the text from the first save. No record means AI: every
-// issue from before this was kept was drafted that way.
-import { and, eq } from 'drizzle-orm'
-import { db } from '@/lib/db'
-import { drafts, type Draft } from '@/lib/schema'
+// so it is kept with the text from the first save. No record is shown as AI:
+// every issue from before this was kept was drafted that way.
+import type { Draft } from '@/lib/schema'
 
 export type Writer = 'owner' | 'ai'
 export const writer = (value: unknown): Writer => value === 'owner' ? 'owner' : 'ai'
@@ -11,11 +9,25 @@ export const writer = (value: unknown): Writer => value === 'owner' ? 'owner' : 
 /** AI drafts are the fallback for a morning nobody wrote. On unless switched off. */
 export const aiDrafts = (s: { ai_drafts?: string }): boolean => s.ai_drafts !== 'false'
 
-/** The Chinese draft that belongs with this English one. One left over from a story that was replaced is not it. */
-export const usable = (zh: Draft | undefined): Draft | null => zh?.bodyMarkdown && !zh.skippedAt ? zh : null
+const lines = (s: string) => new Set(s.split(/[.!?。！？\n]+/).map(x => x.replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase()).filter(x => x.length > 5))
 
-/** Something the owner wrote for this day. An automatic draft must never replace it. */
-export async function ownersDraft(issueDate: string): Promise<boolean> {
-  const [row] = await db.select({ by: drafts.writtenBy, body: drafts.bodyMarkdown }).from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'en'))).limit(1)
-  return !!row?.body && row.by === 'owner'
+/** Is the second text the first one with changes, or a different story? Half the sentences in common is the line. */
+export function sameStory(a: string, b: string): boolean {
+  if (a.trim() === b.trim()) return true
+  const x = lines(a), y = lines(b)
+  let shared = 0
+  x.forEach(line => { if (y.has(line)) shared++ })
+  return shared > 0 && shared / Math.min(x.size, y.size) >= 0.5
+}
+
+type Chinese = Pick<Draft, 'bodyMarkdown' | 'writtenBy' | 'madeFor'>
+
+/**
+ * The Chinese draft that goes out with this English one. A translation of a
+ * story that has since been replaced is not it: Chinese readers would get a
+ * different issue. What the owner wrote in Chinese always counts.
+ */
+export function usable<T extends Chinese>(zh: T | null | undefined, enBody: string | null | undefined): T | null {
+  if (!zh?.bodyMarkdown) return null
+  return zh.writtenBy === 'owner' || !zh.madeFor || !enBody || sameStory(zh.madeFor, enBody) ? zh : null
 }

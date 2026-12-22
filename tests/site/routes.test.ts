@@ -7,6 +7,8 @@ w.useEmailWorld()
 const put = (o: { date?: string | null; slug?: string; status?: string; zh?: boolean; subject?: string }) => w.sql(
   'INSERT INTO sent_emails (subject, body_markdown, slug, issue_date, status, subject_zh, body_markdown_zh) VALUES ($1,$2,$3,$4,$5,$6,$7)',
   [o.subject ?? 'Rates "hold"', w.BODY, o.slug ?? 'rates', o.date === undefined ? '2026-12-17' : o.date, o.status ?? 'sent', o.zh ? '利率不变' : null, o.zh ? w.BODY_ZH : null])
+// Far enough ahead that it never becomes a morning that is over.
+const DAY = '2036-12-23'
 const get = (path: string) => new Request(w.BASE + path)
 const read = async (r: Response) => ({ status: r.status, body: await r.json() })
 
@@ -16,8 +18,8 @@ describe('what the public site may show', () => {
     await put({ slug: 'archived', date: '2026-12-15', status: 'archived' }); await put({ slug: 'failed', date: '2026-12-14', status: 'failed' })
     await put({ slug: 'sending', date: '2026-12-13', status: 'sending' }); await put({ slug: 'one-off', date: null })
     const { dailyIssues, dailyIssue } = await import('@/lib/archive')
-    expect((await dailyIssues()).map(i => i.slug)).toEqual(['yes', 'some-missed'])
-    for (const s of ['archived', 'failed', 'sending', 'one-off', "' OR 1=1 --"]) expect(await dailyIssue(s)).toBeNull()
+    expect((await dailyIssues()).map(i => i.slug)).toEqual(['yes', 'some-missed', 'sending'])
+    for (const s of ['archived', 'failed', 'one-off', "' OR 1=1 --"]) expect(await dailyIssue(s)).toBeNull()
   })
   it('a broken database is an error, not an empty archive', async () => {
     w.breakDatabase()
@@ -61,21 +63,22 @@ describe('signing up with no script', () => {
 })
 
 describe('dashboard data', () => {
-  it('a dated draft replaces the one for that day, and never makes two', async () => {
+  it('a day has one draft: a second one is refused until the owner says to replace it', async () => {
     const { POST, GET } = await import('@/app/api/drafts/route')
-    const a = await read(await POST(w.post('/x', { subject: 'One', bodyMarkdown: 'a', issueDate: '2026-12-23' })))
-    const b = await read(await POST(w.post('/x', { subject: 'Two', bodyMarkdown: 'b', issueDate: '2026-12-23' })))
-    expect(b.body.id).toBe(a.body.id)
+    const a = await read(await POST(w.post('/x', { subject: 'One', bodyMarkdown: 'a', issueDate: DAY })))
+    const two = { subject: 'Two', bodyMarkdown: 'b', issueDate: DAY }
+    expect(await read(await POST(w.post('/x', two)))).toMatchObject({ status: 409, body: { code: 'taken', there: { id: a.body.id, subject: 'One' } } })
+    expect((await read(await POST(w.post('/x', { ...two, replace: true })))).body.id).toBe(a.body.id)
     const list = await read(await GET())
-    expect(list.body).toEqual([expect.objectContaining({ subject: 'Two', issueDate: '2026-12-23' })])
+    expect(list.body).toEqual([expect.objectContaining({ subject: 'Two', issueDate: DAY })])
     expect(list.body[0]).not.toHaveProperty('bodyMarkdown')
   })
   it('fixing a draft keeps its day and its preview', async () => {
-    await w.readyIssue('2026-12-23')
+    await w.readyIssue(DAY)
     const [d] = await w.sql<{ id: number }>("SELECT id FROM drafts WHERE language = 'en'")
     const { POST } = await import('@/app/api/drafts/route')
     const r = await read(await POST(w.post('/x', { id: d.id, subject: 'Fixed', bodyMarkdown: w.BODY, language: 'en' })))
-    expect(r.body).toMatchObject({ subject: 'Fixed', issueDate: '2026-12-23' }); expect(r.body.previewSentAt).toBeTruthy()
+    expect(r.body).toMatchObject({ subject: 'Fixed', issueDate: DAY }); expect(r.body.previewSentAt).toBeTruthy()
   })
   it('saving a deleted draft says so', async () => {
     const { POST } = await import('@/app/api/drafts/route')
@@ -110,21 +113,23 @@ describe('who wrote it', () => {
     const { dailyIssues } = await import('@/lib/archive')
     expect((await dailyIssues()).map(i => [i.slug, i.writtenBy])).toEqual([['mine', 'owner'], ['old', 'ai']])
   })
-  it('replacing the AI draft sets its Chinese edition aside, and writing a new one brings it back', async () => {
-    await save({ subject: 'AI', bodyMarkdown: w.BODY, issueDate: '2026-12-23', writtenBy: 'ai' })
-    await save({ subject: '机', bodyMarkdown: w.BODY_ZH, issueDate: '2026-12-23', language: 'zh', writtenBy: 'ai' })
-    await save({ subject: 'AI, fixed', bodyMarkdown: w.BODY, issueDate: '2026-12-23', writtenBy: 'ai' })
-    expect((await draft('zh')).skipped_at).toBeNull()
-    await save({ subject: 'Mine', bodyMarkdown: w.BODY, issueDate: '2026-12-23', writtenBy: 'owner' })
-    expect((await draft('zh')).skipped_at).toBeTruthy(); expect((await draft('en')).skipped_at).toBeNull()
-    await save({ subject: '我的', bodyMarkdown: w.BODY_ZH, issueDate: '2026-12-23', language: 'zh', writtenBy: 'owner' })
-    expect((await draft('zh')).skipped_at).toBeNull()
+  it('a new story sets the AI’s Chinese aside, the old story brings it back, and your own Chinese always counts', async () => {
+    const { usable } = await import('@/lib/byline'), { draftFor } = await import('@/lib/drafts')
+    const chinese = async () => usable(await draftFor(DAY, 'zh'), (await draftFor(DAY, 'en'))!.bodyMarkdown)?.subject ?? null
+    const own = 'Rents fell in March. '.repeat(3) + 'Here is my street as an example. It has nine empty units.'
+    const ai = { subject: 'AI', bodyMarkdown: w.BODY, issueDate: DAY, writtenBy: 'ai' }
+    await save(ai); await save({ subject: '机', bodyMarkdown: w.BODY_ZH, issueDate: DAY, language: 'zh', writtenBy: 'ai' })
+    await save({ ...ai, bodyMarkdown: w.BODY.replace('a quarter point', '0.25 points'), replace: true }); expect(await chinese()).toBe('机')
+    await save({ ...ai, bodyMarkdown: own, writtenBy: 'owner', replace: true }); expect(await chinese()).toBeNull()
+    await save({ ...ai, writtenBy: 'owner', replace: true }); expect(await chinese()).toBe('机')
+    await save({ subject: '我的', bodyMarkdown: w.BODY_ZH, issueDate: DAY, language: 'zh', writtenBy: 'owner', replace: true })
+    await save({ ...ai, bodyMarkdown: own, writtenBy: 'owner', replace: true }); expect(await chinese()).toBe('我的')
   })
   it('a late AI draft never replaces what you wrote', async () => {
-    await save({ subject: 'Mine', bodyMarkdown: w.BODY, issueDate: '2026-12-23', writtenBy: 'owner' })
+    await save({ subject: 'Mine', bodyMarkdown: w.BODY, issueDate: DAY, writtenBy: 'owner' })
     vi.stubGlobal('fetch', async () => Response.json({ subject: 'AI', bodyMarkdown: w.BODY + w.BODY }))
     const { POST } = await import('@/app/api/cron/preview/route')
-    const r = await read(await POST(new Request(`${w.BASE}/api/cron/preview?date=2026-12-23`, { method: 'POST', headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } })))
+    const r = await read(await POST(new Request(`${w.BASE}/api/cron/preview?date=${DAY}`, { method: 'POST', headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } })))
     vi.unstubAllGlobals()
     expect(r.body).toMatchObject({ skipped: true, reason: 'owner_wrote_it' })
     expect((await draft('en')).subject).toBe('Mine')
@@ -139,7 +144,9 @@ describe('sending today by hand', () => {
     await drafts.POST(w.post('/x', { subject: '利率', bodyMarkdown: w.BODY_ZH, language: 'zh', issueDate: '2026-12-22', writtenBy: 'owner' }))
     const body = { subject: 'Rates', bodyMarkdown: w.BODY, issueDate: '2026-12-22', writtenBy: 'owner' }
     expect((await read(await POST(w.post('/x', body)))).body).toMatchObject({ success: true, sent: 2 })
-    expect((await read(await POST(w.post('/x', { ...body, bodyMarkdown: `${w.BODY} fixed` })))).body).toMatchObject({ alreadySent: true })
+    expect((await read(await POST(w.post('/x', { ...body, bodyMarkdown: `${w.BODY}\n` })))).body).toMatchObject({ alreadySent: true })
+    const changed = await read(await POST(w.post('/x', { ...body, bodyMarkdown: `${w.BODY} fixed` })))
+    expect(changed).toMatchObject({ status: 409, body: { code: 'day_sent' } }); expect(changed.body.success).toBeUndefined()
     const mail = w.resend.mails.map(m => [m.to[0], m.subject])
     expect(mail.sort()).toEqual([['en@example.com', 'Rates'], ['zh@example.com', '利率']])
     expect(w.resend.mails.find(m => m.subject === 'Rates')!.html).toContain('Joseph Leung wrote this issue.')

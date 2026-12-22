@@ -1,4 +1,5 @@
 import { pgTable, serial, text, timestamp, integer, boolean, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
 
 export const subscribers = pgTable('subscribers', {
   id: serial('id').primaryKey(),
@@ -90,12 +91,19 @@ export const drafts = pgTable('drafts', {
   language: text('language').notNull().default('en'),
   issueDate: text('issue_date'),
   previewSentAt: timestamp('preview_sent_at'),
-  // On the English draft: the day is skipped. On the Chinese one: it is for a story that was replaced.
-  skippedAt: timestamp('skipped_at'),
-  writtenBy: text('written_by'), // 'owner' | 'ai'
+  skippedAt: timestamp('skipped_at'), // on the English draft: the day is skipped
+  // 'owner' | 'ai'. Empty means nobody said: a draft from before this was kept. Write asks.
+  writtenBy: text('written_by'),
+  // The last time it was saved by hand. Nothing automatic writes over it after that.
+  editedAt: timestamp('edited_at'),
+  // On the Chinese draft: the English text it goes with (see usable() in lib/byline.ts).
+  madeFor: text('made_for'),
+  // A draft with no day, once it has been sent by hand.
+  usedAt: timestamp('used_at'),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 }, t => ({
   issueDateIdx: index('drafts_issue_date_idx').on(t.issueDate, t.language),
+  dayUq: uniqueIndex('drafts_day_uq').on(t.issueDate, t.language).where(sql`issue_date >= '2026-12-22'`),
 }))
 
 export const settings = pgTable('settings', {

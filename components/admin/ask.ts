@@ -8,7 +8,7 @@ export async function ask<T = Record<string, unknown>>(url: string, body?: unkno
   try {
     res = await fetch(url, { method, cache: 'no-store', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) })
   } catch { throw new AskError('No connection. Check your internet and try again.', 0, {}) }
-  if (res.status === 401) { window.location.assign(`/login?from=${encodeURIComponent(window.location.pathname)}`); throw new AskError('Signed out', 401, {}) }
+  if (res.status === 401) { window.location.assign(`/login?from=${encodeURIComponent(window.location.pathname + window.location.search)}`); throw new AskError('Signed out', 401, {}) }
   const data = await res.json().catch(() => null)
   if (!res.ok || data === null) throw new AskError(typeof data?.error === 'string' ? data.error : 'That didn’t work. Try again.', res.status, data ?? {})
   return data as T

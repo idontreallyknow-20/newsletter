@@ -1,11 +1,12 @@
-import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { sentEmails } from '@/lib/schema'
 import { writer, type Writer } from '@/lib/byline'
 import { printed } from '@/lib/printed'
 
 // Daily issues readers can see: the ones that went out on a date. Test sends and
-// one-off emails have no issue date, so they never reach the site.
+// one-off emails have no issue date, so they never reach the site. An issue still
+// going out counts: its first readers already have the link.
 
 export interface DailyIssue {
   date: string // YYYY-MM-DD, Toronto
@@ -21,19 +22,50 @@ export interface DailyIssue {
   writtenByZh: Writer
 }
 
-const published = and(isNotNull(sentEmails.issueDate), isNotNull(sentEmails.slug), inArray(sentEmails.status, ['sent', 'partial']))
+const published = and(isNotNull(sentEmails.issueDate), isNotNull(sentEmails.slug), inArray(sentEmails.status, ['sending', 'sent', 'partial']))
 
-type Row = typeof sentEmails.$inferSelect
+// Text pasted from a document can carry control characters, which break the feed for every reader app.
+const visible = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+const clean = (s: string) => printed(visible(s))
+type Row = Pick<typeof sentEmails.$inferSelect, 'issueDate' | 'slug' | 'subject' | 'subjectZh' | 'bodyMarkdown' | 'bodyMarkdownZh' | 'previewText' | 'previewTextZh' | 'writtenBy' | 'writtenByZh' | 'sentAt' | 'bodyHtml'>
 function toIssue(r: Row): DailyIssue {
   return {
-    date: r.issueDate!, slug: r.slug!, subject: printed(r.subject), subjectZh: r.subjectZh && printed(r.subjectZh),
-    hasZh: Boolean(r.subjectZh && r.bodyMarkdownZh), body: printed(r.bodyMarkdown ?? ''), bodyZh: r.bodyMarkdownZh && printed(r.bodyMarkdownZh),
-    previewText: r.previewText, previewTextZh: r.previewTextZh,
+    date: r.issueDate!, slug: r.slug!, subject: clean(r.subject), subjectZh: r.subjectZh && clean(r.subjectZh),
+    hasZh: Boolean(r.subjectZh && r.bodyMarkdownZh), body: clean(r.bodyMarkdown ?? ''), bodyZh: r.bodyMarkdownZh && clean(r.bodyMarkdownZh),
+    previewText: r.previewText && visible(r.previewText), previewTextZh: r.previewTextZh && visible(r.previewTextZh),
     writtenBy: writer(r.writtenBy), writtenByZh: writer(r.writtenByZh),
   }
 }
 
-/** A build has no promise of a database (or of today's columns). A running site keeps its last good page instead. */
+/** Newest first, or the one with this slug. */
+async function rows(slug?: string): Promise<Row[]> {
+  try {
+    return await db.select().from(sentEmails).where(slug === undefined ? published : and(eq(sentEmails.slug, slug), published)).orderBy(desc(sentEmails.issueDate))
+  } catch (e) {
+    if (codeOf(e) !== '42703') throw e
+    return before(slug)
+  }
+}
+const codeOf = (e: unknown) => { const x = e as { code?: string; cause?: { code?: string } } | null; return x?.code ?? x?.cause?.code }
+
+/**
+ * The same, from a database that has not had this version's columns added yet.
+ * The build of a deploy reads the live database before the new code has ever
+ * run there, and "no such column" must not turn the archive into an empty one.
+ */
+async function before(slug?: string): Promise<Row[]> {
+  const { rows } = await db.execute(sql`
+    SELECT e.issue_date::text AS "issueDate", e.slug, e.subject, e.preview_text AS "previewText", e.body_markdown AS "bodyMarkdown", e.body_html AS "bodyHtml", e.sent_at AS "sentAt",
+      z.subject AS "subjectZh", z.preview_text AS "previewTextZh", z.body_markdown AS "bodyMarkdownZh"
+    FROM sent_emails e LEFT JOIN LATERAL (
+      SELECT d.subject, d.preview_text, d.body_markdown FROM drafts d WHERE d.issue_date = e.issue_date AND d.language = 'zh' AND d.body_markdown IS NOT NULL ORDER BY d.updated_at DESC LIMIT 1
+    ) z ON true
+    WHERE e.issue_date IS NOT NULL AND e.slug IS NOT NULL AND e.status IN ('sending', 'sent', 'partial') ${slug === undefined ? sql`` : sql`AND e.slug = ${slug}`}
+    ORDER BY e.issue_date DESC`)
+  return (rows as unknown as Omit<Row, 'writtenBy' | 'writtenByZh'>[]).map(r => ({ ...r, sentAt: new Date(r.sentAt), writtenBy: null, writtenByZh: null }))
+}
+
+/** A build has no promise of a database. A running site keeps its last good page instead. */
 async function orEmptyAtBuild<T>(run: () => Promise<T>, empty: T): Promise<T> {
   try { return await run() } catch (e) {
     if (process.env.NEXT_PHASE === 'phase-production-build') return empty
@@ -43,12 +75,12 @@ async function orEmptyAtBuild<T>(run: () => Promise<T>, empty: T): Promise<T> {
 
 /** Every daily issue, newest first. */
 export async function dailyIssues(): Promise<DailyIssue[]> {
-  return orEmptyAtBuild(async () => (await db.select().from(sentEmails).where(published).orderBy(desc(sentEmails.issueDate))).map(toIssue), [])
+  return orEmptyAtBuild(async () => (await rows()).map(toIssue), [])
 }
 
 export async function dailyIssue(slug: string): Promise<(DailyIssue & { sentAt: Date; bodyHtml: string | null }) | null> {
   return orEmptyAtBuild(async () => {
-    const [r] = await db.select().from(sentEmails).where(and(eq(sentEmails.slug, slug), published)).limit(1)
+    const [r] = await rows(slug)
     return r ? { ...toIssue(r), sentAt: r.sentAt, bodyHtml: r.bodyHtml } : null
   }, null)
 }

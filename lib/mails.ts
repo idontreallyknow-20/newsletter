@@ -4,7 +4,7 @@ import { buildEmailHtml, buildEmailText, escapeHtml, type EmailLanguage } from '
 import { grantLink, readerLinks } from '@/lib/links'
 import { mailSender, senderFrom } from '@/lib/cron'
 import { sendEmail, type OutgoingEmail } from '@/lib/email'
-import { weeklyDay } from '@/lib/schedule'
+import { weeklyReadersDay } from '@/lib/schedule'
 
 type Settings = Record<string, string>
 export interface MailReader { email: string; language: EmailLanguage; frequency: 'daily' | 'weekly' | 'both' }
@@ -56,7 +56,7 @@ export function welcomeEmail(s: Settings, reader: MailReader): OutgoingEmail {
   const zh = reader.language === 'zh'
   const links = readerLinks(reader.email, baseUrl)
   const weekly = reader.frequency === 'weekly'
-  const day = DAYS[reader.language][weeklyDay(s)]
+  const day = DAYS[reader.language][weeklyReadersDay(s)]
   const pick = PICK[reader.language]
   const safe = escapeHtml(name)
   const a = (href: string, label: string) => `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`

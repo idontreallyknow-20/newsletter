@@ -15,12 +15,23 @@ export interface ScheduleSettings {
   schedule_frequency?: string
   schedule_day?: string     // '0'-'6', Sunday = 0. The weekly edition day.
   autosend_enabled?: string // 'true' | 'false'
+  ai_drafts?: string        // 'false' when a morning nobody wrote stays empty
 }
 
 /** The weekday the weekly edition goes out (and weekly readers get an issue). Default Monday. */
 export function weeklyDay(settings: ScheduleSettings): number {
   const n = parseInt(settings.schedule_day ?? '1', 10)
   return Number.isInteger(n) && n >= 0 && n <= 6 ? n : 1
+}
+
+/**
+ * The day weekly readers actually get an issue. A Saturday or Sunday on a
+ * weekdays schedule never comes, so the last send day of the week, Friday,
+ * stands in. Otherwise they would never hear from us.
+ */
+export function weeklyReadersDay(settings: ScheduleSettings): number {
+  const day = weeklyDay(settings)
+  return normalizeFrequency(settings.schedule_frequency) === 'weekdays' && (day === 0 || day === 6) ? 5 : day
 }
 
 /** Calendar date (YYYY-MM-DD) for `now` in the newsletter's timezone. */
@@ -55,16 +66,12 @@ export function isSendDay(frequency: string | undefined, issueDate: string, day:
 
 /**
  * Which subscriber preferences receive today's issue.
- * Daily readers get every issue, including the weekly one. Weekly readers get
- * only the issue sent on the weekly edition day. 'both' is a legacy value that
- * means daily.
+ * Daily readers get every issue, whatever the schedule. Weekly readers get
+ * only the one sent on their day. 'both' is a legacy value that means daily.
  */
 export function recipientFrequenciesFor(settings: ScheduleSettings, issueDate: string): SubscriberFrequency[] {
   const f = normalizeFrequency(settings.schedule_frequency)
-  const isWeeklyDay = weekdayOf(issueDate) === weeklyDay(settings)
-  if (f === 'weekly') return ['weekly', 'both']
-  if (f === 'manual') return ['daily', 'weekly', 'both']
-  return isWeeklyDay ? ['daily', 'weekly', 'both'] : ['daily', 'both']
+  return f === 'weekly' || f === 'manual' || weekdayOf(issueDate) === weeklyReadersDay(settings) ? ['daily', 'weekly', 'both'] : ['daily', 'both']
 }
 
 export type SendBlockReason =
@@ -74,6 +81,7 @@ export type SendBlockReason =
   | 'no_draft'
   | 'no_preview'
   | 'skipped'
+  | 'ai_off'
   | 'already_sent'
   | 'too_early'
   | 'too_late'
@@ -84,6 +92,7 @@ export interface DraftState {
   bodyMarkdown?: string | null
   previewSentAt?: Date | null
   skippedAt?: Date | null
+  writtenBy?: string | null
 }
 
 /**
@@ -105,6 +114,8 @@ export function evaluateSend(input: {
   if (alreadySent) return { ok: false, reason: 'already_sent' }
   if (!draft || !draft.bodyMarkdown) return { ok: false, reason: 'no_draft' }
   if (draft.skippedAt) return { ok: false, reason: 'skipped' }
+  // Switched off after the draft was made: "Nothing goes out" has to be true for that one too.
+  if (settings.ai_drafts === 'false' && draft.writtenBy === 'ai') return { ok: false, reason: 'ai_off' }
   if (!draft.previewSentAt) return { ok: false, reason: 'no_preview' }
   return { ok: true }
 }
@@ -116,6 +127,7 @@ export const SEND_REASON_TEXT: Record<SendBlockReason, string> = {
   no_draft: "No draft exists for today's issue yet.",
   no_preview: 'The preview copy never reached you, so the send was held.',
   skipped: "You skipped today's issue.",
+  ai_off: 'AI wrote this one, and AI drafts are switched off. Write your own, or switch them back on in Schedule.',
   already_sent: "Today's issue already went out.",
   too_early: 'Before 7:00 AM in Toronto. The next run sends it.',
   too_late: 'Past noon in Toronto, so today\'s issue was held rather than sent late.',
@@ -137,6 +149,24 @@ export function torontoHour(now: Date = new Date()): number {
 export function sendWindow(now: Date = new Date()): 'open' | 'too_early' | 'too_late' {
   const hour = torontoHour(now)
   return hour < SEND_FROM_HOUR ? 'too_early' : hour >= SEND_UNTIL_HOUR ? 'too_late' : 'open'
+}
+
+/**
+ * Can one of this morning's three runs still come? Vercel may start the last
+ * one any time from 13:00 to 13:59 UTC, so from 14:00 nothing sends by itself.
+ */
+export function runsLeft(now: Date = new Date()): boolean {
+  return now.getTime() < Date.parse(`${getIssueDate(now)}T14:00:00Z`)
+}
+
+/** The next send days, soonest first. Today counts while a run can still come. */
+export function nextSendDays(settings: ScheduleSettings, now: Date = new Date(), count = 7): string[] {
+  const days: string[] = [], [y, m, d] = getIssueDate(now).split('-').map(Number)
+  for (let i = runsLeft(now) ? 0 : 1; days.length < count && i < 60; i++) {
+    const date = new Date(Date.UTC(y, m - 1, d + i, 12)).toISOString().slice(0, 10)
+    if (isSendDay(settings.schedule_frequency, date, weeklyDay(settings))) days.push(date)
+  }
+  return days
 }
 
 /** The day before a YYYY-MM-DD date. */

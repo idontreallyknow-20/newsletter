@@ -72,7 +72,7 @@ describe('Toronto sunrise', () => {
 
 describe('is the next issue going out?', () => {
   const on = { autosend_enabled: 'true', schedule_frequency: 'daily', schedule_day: '1' }
-  const item = (o: Partial<PreviewItem> = {}): PreviewItem => ({ issueDate: '2026-12-22', source: 'database', subject: 'S', previewText: '', words: 600, hasZh: true, previewSentAt: '2026-12-22T09:02:00Z', skipped: false, sent: false, blocker: null, tooLongKb: null, html: 'x', zhHtml: null, draftId: 1, zhDraftId: null, writtenBy: 'ai', zhStale: false, ...o })
+  const item = (o: Partial<PreviewItem> = {}): PreviewItem => ({ issueDate: '2026-12-22', source: 'database', subject: 'S', previewText: '', words: 600, hasZh: true, previewSentAt: '2026-12-22T09:02:00Z', skipped: false, sent: false, blocker: null, tooLongKb: null, html: 'x', zhHtml: null, draftId: 1, zhDraftId: null, writtenBy: 'ai', authorKnown: true, changed: false, zhStale: false, ...o })
   const six = '2026-12-22T11:00:00Z'
   const ask = (now: string, items: PreviewItem[] = [], latest: Parameters<typeof morning>[0]['latest'] = null, settings: Record<string, string> = on) => morning({ now: new Date(now), settings, items, latest })
 

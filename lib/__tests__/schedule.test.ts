@@ -51,8 +51,12 @@ describe('recipientFrequenciesFor', () => {
     expect(recipientFrequenciesFor(daily, '2026-09-08')).toEqual(['daily', 'both'])
     expect(recipientFrequenciesFor({ schedule_frequency: 'weekdays', schedule_day: '5' }, '2026-09-11')).toEqual(['daily', 'weekly', 'both']) // Friday
   })
-  it('weekly schedule targets weekly and both readers', () => {
-    expect(recipientFrequenciesFor({ schedule_frequency: 'weekly' }, '2026-09-07')).toEqual(['weekly', 'both'])
+  it('once a week there is one issue, so every reader gets it', () => {
+    expect(recipientFrequenciesFor({ schedule_frequency: 'weekly' }, '2026-09-07')).toEqual(['daily', 'weekly', 'both'])
+  })
+  it('weekdays with a weekend for the weekly: Friday stands in, or weekly readers would never hear from us', () => {
+    const got = ['07', '08', '09', '10', '11'].map(d => recipientFrequenciesFor({ schedule_frequency: 'weekdays', schedule_day: '0' }, `2026-09-${d}`).includes('weekly'))
+    expect(got).toEqual([false, false, false, false, true])
   })
   it('weeklyDay tolerates garbage', () => {
     expect(weeklyDay({ schedule_day: '9' })).toBe(1)

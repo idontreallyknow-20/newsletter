@@ -1,7 +1,8 @@
 export const dynamic = 'force-dynamic'
 
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
+import { draftFor } from '@/lib/drafts'
 import { drafts } from '@/lib/schema'
 import { verifyAction } from '@/lib/secret'
 import { ensureSchema } from '@/lib/ensure-schema'
@@ -30,9 +31,7 @@ async function check(fields: { get(name: string): string | null }) {
   await ensureSchema()
   const issue = await findIssue({ issueDate: date })
   if (issue && issue.status !== 'failed') return { fail: page('Too late to skip', `<p>The issue for ${formatIssueDate(date)} already went out.</p><p><a href="/dashboard">Open the dashboard</a></p>`, 409) }
-  const [draft] = await db.select({ id: drafts.id, subject: drafts.subject, skippedAt: drafts.skippedAt }).from(drafts)
-    .where(and(eq(drafts.issueDate, date), eq(drafts.language, 'en'))).limit(1)
-  return { date, token, draft }
+  return { date, token, draft: await draftFor(date, 'en') }
 }
 
 const broke = (err: unknown) => {

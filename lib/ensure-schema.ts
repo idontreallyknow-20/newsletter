@@ -3,6 +3,7 @@
 // touching the database: a deploy that adds a column must never be able to
 // break the morning send just because nobody opened /api/setup afterwards.
 import { sql } from 'drizzle-orm'
+import { clock } from '@/lib/clock'
 import { db } from '@/lib/db'
 
 export const SCHEMA_STATEMENTS = [
@@ -68,6 +69,9 @@ export const SCHEMA_STATEMENTS = [
   sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS written_by text`,
   sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS written_by_zh text`,
   sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS written_by text`,
+  sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS edited_at timestamp`,
+  sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS made_for text`,
+  sql`ALTER TABLE drafts ADD COLUMN IF NOT EXISTS used_at timestamp`,
   sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS send_key text`,
   sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS lock_until timestamp`,
   sql`CREATE UNIQUE INDEX IF NOT EXISTS sent_emails_send_key_uq ON sent_emails (send_key) WHERE send_key IS NOT NULL`,
@@ -103,8 +107,15 @@ export const SCHEMA_STATEMENTS = [
   )`,
 ]
 
+/**
+ * One draft per day and language. Only from the day this shipped, so doubles
+ * left by an older version cannot stop it. If there are doubles after that day
+ * too, the site still works: draftFor() always picks the same one.
+ */
+const ONE_DRAFT_A_DAY = sql`CREATE UNIQUE INDEX IF NOT EXISTS drafts_day_uq ON drafts (issue_date, language) WHERE issue_date >= '2026-12-22'`
+
 /** Change this whenever SCHEMA_STATEMENTS or DATA_MIGRATIONS change. */
-export const SCHEMA_VERSION = '2026-12-22b'
+export const SCHEMA_VERSION = '2026-12-22c'
 
 export const DEFAULT_SETTINGS: Array<[string, string]> = [
   ['autosend_enabled', 'false'],
@@ -144,6 +155,14 @@ async function upToDate(): Promise<boolean> {
   } catch { return false } // no settings table yet
 }
 
+async function migrate() {
+  if (await upToDate()) return
+  for (const statement of SCHEMA_STATEMENTS) await db.execute(statement)
+  await db.execute(ONE_DRAFT_A_DAY).catch(err => console.warn('[schema] two drafts for one day, so the one-a-day index was left out:', err instanceof Error ? err.message : err))
+  await runDataMigrations()
+  await db.execute(sql`INSERT INTO settings (key, value) VALUES ('schema_version', ${SCHEMA_VERSION}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
+}
+
 let done: Promise<void> | null = null
 
 /**
@@ -152,12 +171,9 @@ let done: Promise<void> | null = null
  */
 export function ensureSchema(): Promise<void> {
   if (!done) {
-    done = (async () => {
-      if (await upToDate()) return
-      for (const statement of SCHEMA_STATEMENTS) await db.execute(statement)
-      await runDataMigrations()
-      await db.execute(sql`INSERT INTO settings (key, value) VALUES ('schema_version', ${SCHEMA_VERSION}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
-    })().catch(err => { done = null; throw err })
+    // Two servers starting at once can both try to create the same table, and Postgres fails one of them
+    // even with IF NOT EXISTS. Every statement can be run again, so the loser waits a moment and does that.
+    done = migrate().catch(async () => { await clock.sleep(700); await migrate() }).catch(err => { done = null; throw err })
   }
   return done
 }

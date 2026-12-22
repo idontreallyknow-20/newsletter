@@ -61,6 +61,8 @@ export interface Report {
   /** Left the list before their turn. */
   skipped: number
   errors: string[]
+  /** An older version stopped partway and kept no list, so nobody can say who has it. */
+  noRecord?: boolean
 }
 
 /** Is there an edition too long for Gmail? Returns the size in KB, or null when it is fine. */
@@ -77,12 +79,15 @@ export function sendKeyFor(parts: { date: string; subject: string; body: string;
  * Record the issue and its whole audience in one statement, so there is never
  * an issue without its readers. Returns null when this day or this send already
  * exists. Someone who already has the same text in the last week is left out.
+ * So is everyone who was on the list when an older version sent it: that one
+ * kept no record of who got what. Spaces and line ends do not make a new text.
  */
 export async function createIssue(issue: NewIssue): Promise<{ id: number; readers: number } | null> {
-  const { en, zh } = issue
+  const { zh } = issue, en = { ...issue.en, bodyMarkdown: issue.en.bodyMarkdown.trim() }
   const subject = oneLine(en.subject, 250)
   const slug = await uniqueSlug(subject, issue.date)
   const now = new Date().toISOString(), weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString()
+  const trimmed = (column: string) => sql`btrim(${sql.raw(column)}, E' \\n\\r\\t')`
   const list = (values: string[]) => sql.join(values.map(v => sql`${v}`), sql`, `)
   const { rows } = await db.execute(sql`
     WITH issue AS (
@@ -100,7 +105,10 @@ export async function createIssue(issue: NewIssue): Promise<{ id: number; reader
         AND NOT EXISTS (
           SELECT 1 FROM deliveries d JOIN sent_emails e ON e.id = d.sent_email_id
           WHERE d.email = s.email AND d.status IN ('sent', 'sending') AND e.sent_at > ${weekAgo}::timestamp
-            AND (e.body_markdown = ${en.bodyMarkdown} OR (s.language = 'zh' AND ${zh?.bodyMarkdown ?? null}::text IN (e.body_markdown, e.body_markdown_zh))))
+            AND (${trimmed('e.body_markdown')} = ${en.bodyMarkdown} OR (s.language = 'zh' AND ${zh?.bodyMarkdown.trim() ?? null}::text IN (${trimmed('e.body_markdown')}, ${trimmed('e.body_markdown_zh')}))))
+        AND NOT EXISTS (
+          SELECT 1 FROM sent_emails o WHERE o.status <> 'failed' AND o.sent_at >= s.created_at AND ${trimmed('o.body_markdown')} = ${en.bodyMarkdown}
+            AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.sent_email_id = o.id))
       ORDER BY s.id
       ON CONFLICT DO NOTHING
       RETURNING id
@@ -109,6 +117,24 @@ export async function createIssue(issue: NewIssue): Promise<{ id: number; reader
   const row = rows[0] as { id: number; readers: number } | undefined
   return row ? { id: Number(row.id), readers: Number(row.readers) } : null
 }
+
+/**
+ * The first try reached nobody and the text has changed since: send the new
+ * one. False when anyone has the old text, or might.
+ */
+export async function reviseUnsent(id: number, en: Edition, zh: Edition | null): Promise<boolean> {
+  const rows = await db.update(sentEmails).set({
+    subject: oneLine(en.subject, 250), previewText: en.previewText ?? null, bodyMarkdown: en.bodyMarkdown.trim(), bodyHtml: markdownToHtml(en.bodyMarkdown), writtenBy: en.writtenBy ?? null,
+    subjectZh: zh ? oneLine(zh.subject, 250) : null, previewTextZh: zh?.previewText ?? null, bodyMarkdownZh: zh?.bodyMarkdown ?? null, writtenByZh: zh?.writtenBy ?? null,
+  }).where(and(eq(sentEmails.id, id), eq(sentEmails.status, 'failed'),
+    sql`EXISTS (SELECT 1 FROM deliveries d WHERE d.sent_email_id = ${id}) AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.sent_email_id = ${id} AND (d.status IN ('sent', 'sending') OR d.batch_key IS NOT NULL))`,
+  )).returning({ id: sentEmails.id })
+  return rows.length > 0
+}
+
+/** The two texts of an issue or an edition, without what only spacing changes. */
+export const sameText = (a: { subject: string; bodyMarkdown: string | null }, b: { subject: string; bodyMarkdown: string | null }) =>
+  oneLine(a.subject, 250) === oneLine(b.subject, 250) && (a.bodyMarkdown ?? '').trim() === (b.bodyMarkdown ?? '').trim()
 
 export async function findIssue(by: { id?: number; issueDate?: string; sendKey?: string }): Promise<SentEmail | null> {
   const where = by.id !== undefined ? eq(sentEmails.id, by.id) : by.issueDate ? eq(sentEmails.issueDate, by.issueDate) : by.sendKey ? eq(sentEmails.sendKey, by.sendKey) : null
@@ -138,9 +164,11 @@ export function issueComposer(s: Settings, issue: Pick<SentEmail, 'subject' | 'p
     const links = readerLinks(reader.email, baseUrl)
     const slug = issue.slug || slugify(issue.subject)
     const shared = {
-      newsletterName, language, subject: e.subject, previewText: e.previewText || undefined, siteUrl: baseUrl, mailingAddress, replies: !!replyTo, writtenBy: issue.writtenBy, writtenByZh: issue.writtenByZh,
+      newsletterName, language, subject: e.subject, previewText: e.previewText || undefined, siteUrl: baseUrl, mailingAddress, replies: !!replyTo, writtenBy: issue.writtenBy,
+      writtenByZh: own ? issue.writtenByZh : 'owner', // the English text carries no "translated by AI" line
       issueDate: issue.issueDate ?? torontoDate(issue.sentAt),
-      readOnlineUrl: slug ? `${baseUrl}${language === 'zh' && own ? '/zh' : ''}/issues/${slug}` : undefined,
+      // Only an issue with a day has a page.
+      readOnlineUrl: slug && issue.issueDate ? `${baseUrl}${language === 'zh' && own ? '/zh' : ''}/issues/${slug}` : undefined,
       notice: own ? undefined : '这一期没有中文版，下面是英文原文。',
       unsubscribeUrl: links.unsubscribe, preferencesUrl: links.preferences,
     }
@@ -173,9 +201,12 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
   const errors = new Set<string>()
   let sentNow = 0
   try {
-    if (issue.status !== 'sending' && !(await hasRecord(id))) {
-      // Sent before readers were tracked one by one. There is no way to know who missed it, so touch nothing.
-      return { id, status: issue.status === 'sent' ? 'sent' : issue.status === 'partial' ? 'partial' : 'failed', sent: issue.recipientCount ?? 0, sentNow: 0, missed: 0, unknown: 0, skipped: 0, errors: [] }
+    if (!(await hasRecord(id))) {
+      // Sent before readers were tracked one by one. There is no way to know who missed it, so mail nobody.
+      const finished = issue.status === 'sent' || issue.status === 'archived'
+      if (issue.status === 'sending') await db.update(sentEmails).set({ status: 'partial' }).where(eq(sentEmails.id, id)) // some may have it, so its page stays up
+      return { id, status: finished ? 'sent' : issue.status === 'failed' ? 'failed' : 'partial', sent: issue.recipientCount ?? 0, sentNow: 0, missed: 0, unknown: 0, skipped: 0, noRecord: !finished,
+        errors: finished ? [] : ['It was started by an older version of the site, which kept no list of who got it. Nobody was mailed again.'] }
     }
     const compose = issueComposer(s, issue)
     const open = await db.select().from(deliveries)
@@ -233,9 +264,10 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
         continue
       }
       errors.add(res.message)
-      const known = res.kind !== 'unknown'
-      await set(go.map(r => r.id), { status: 'failed', error: oneLine(res.message, 300), retryable: res.kind !== 'rejected', ...(known ? { batchKey: null } : {}) })
-      if (res.kind === 'stop') stopped = true
+      // A batch that was unknown before this run stays unknown, whatever today's refusal says. It keeps its key until Resend takes it or the key expires.
+      const known = res.kind !== 'unknown' && !job.key
+      await set(go.map(r => r.id), { status: 'failed', error: oneLine(res.message, 300), retryable: !known || res.kind !== 'rejected', ...(known ? { batchKey: null } : {}) })
+      if (res.kind === 'stop' || res.halt) stopped = true
     }
   } finally {
     await db.update(sentEmails).set({ lockUntil: null }).where(eq(sentEmails.id, id))
@@ -253,7 +285,8 @@ export async function summarise(id: number, run: { sentNow: number; errors: stri
   const n = await deliveryCounts(id)
   const missed = n.queued + n.sending + n.failed
   const status = missed + n.unknown === 0 ? 'sent' : n.sent > 0 ? 'partial' : 'failed'
-  await db.update(sentEmails).set({ status, recipientCount: n.sent }).where(eq(sentEmails.id, id))
+  // Taken off the site stays off the site, also when someone who missed it gets it later.
+  await db.update(sentEmails).set({ status: sql`CASE WHEN ${sentEmails.status} = 'archived' THEN 'archived' ELSE ${status} END`, recipientCount: n.sent }).where(eq(sentEmails.id, id))
   return { id, status, sent: n.sent, sentNow: run.sentNow, missed, unknown: n.unknown, skipped: n.skipped, errors: run.errors }
 }
 

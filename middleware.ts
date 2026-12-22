@@ -50,7 +50,7 @@ function hexEqual(a: string, b: string): boolean {
 }
 
 export async function middleware(req: NextRequest) {
-  const { pathname } = req.nextUrl
+  const { pathname, search } = req.nextUrl
 
   if (isPublicPath(pathname)) {
     return NextResponse.next()
@@ -76,7 +76,7 @@ export async function middleware(req: NextRequest) {
   if (pathname.startsWith('/api/')) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
-  const from = encodeURIComponent(pathname)
+  const from = encodeURIComponent(pathname + search)
   return NextResponse.redirect(new URL(`/login?from=${from}`, req.url))
 }
 

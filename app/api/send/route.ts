@@ -4,13 +4,14 @@ import { NextResponse } from 'next/server'
 import { and, count, eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { usable, writer } from '@/lib/byline'
-import { drafts, sentEmails, subscribers } from '@/lib/schema'
+import { draftFor, markUsed, saveDraft } from '@/lib/drafts'
+import { drafts, sentEmails, subscribers, type Draft } from '@/lib/schema'
 import { getIssueDate, recipientFrequenciesFor } from '@/lib/schedule'
 import { subscriberFrequenciesFor } from '@/lib/preferences'
 import { ensureSchema } from '@/lib/ensure-schema'
-import { errorMessage, loadSettings, logRun, mailSender } from '@/lib/cron'
+import { errorMessage, loadSettings, logRun, mailSender, senderFrom } from '@/lib/cron'
 import { MissingSecretError, signingSecret } from '@/lib/secret'
-import { createIssue, deliverIssue, findIssue, sendKeyFor } from '@/lib/send-issue'
+import { createIssue, deliverIssue, findIssue, reviseUnsent, sameText, sendKeyFor, type Edition } from '@/lib/send-issue'
 import { revalidateSite } from '@/lib/revalidate'
 import { oneLine } from '@/lib/settings'
 
@@ -37,56 +38,86 @@ export async function GET(req: Request) {
   }
 }
 
+const no = (error: string, status: number, code?: string) => NextResponse.json({ error, code }, { status })
+
 /**
- * Send from Write. The same issue pressed twice on one day is one send.
- * With today's `issueDate` it is today's daily issue, sent by hand instead of
+ * Send from Write. What goes out is what is saved: with `draftId` it is that
+ * draft, with text for today it is saved first. The same issue pressed twice
+ * is one send. Today's draft is today's daily issue, sent by hand instead of
  * by the morning job: same readers, same place in the archive, both editions.
  */
 export async function POST(req: Request) {
   const deadline = Date.now() + 52_000
   try {
     const body = await req.json().catch(() => null)
-    const subject = oneLine(body?.subject, 250)
-    const bodyMarkdown = typeof body?.bodyMarkdown === 'string' ? body.bodyMarkdown.trim() : ''
-    if (!subject || !bodyMarkdown) return NextResponse.json({ error: 'Subject and body are required' }, { status: 400 })
-    const previewText = oneLine(body.previewText, 200) || null
-    const daily = body.issueDate === getIssueDate()
-    if (body.issueDate && !daily) return NextResponse.json({ error: 'Only today’s issue can be sent by hand. The others go out on their morning.' }, { status: 400 })
-    const languages = daily ? ['en', 'zh'] : pick(body.languages, ['en', 'zh'] as const)
-    const by = writer(body.writtenBy)
-
+    const text = { subject: oneLine(body?.subject, 250), bodyMarkdown: typeof body?.bodyMarkdown === 'string' ? body.bodyMarkdown.trim() : '', previewText: oneLine(body?.previewText, 200) || null }
+    const date = getIssueDate()
     await ensureSchema()
+    let draft: Draft | null = null
+    if (Number.isInteger(body?.draftId)) {
+      draft = (await db.select().from(drafts).where(eq(drafts.id, body.draftId)).limit(1))[0] ?? null
+      if (!draft) return no('That draft was deleted. Save it again as a new one.', 404, 'gone')
+      if (typeof body.base === 'string' && Date.parse(body.base) !== draft.updatedAt.getTime()) return no('This draft changed after you opened it. Nothing was sent.', 409, 'changed')
+    }
+    if (draft ? !draft.bodyMarkdown?.trim() || !(draft.subject?.trim()) : !text.subject || !text.bodyMarkdown) return no('Subject and body are required', 400)
+    const day = draft ? draft.issueDate : body.issueDate, daily = day === date
+    if (day && !daily) return no('Only today’s issue can be sent by hand. The others go out on their morning.', 400)
+
     const s = await loadSettings()
     signingSecret()
     mailSender(s)
 
-    const date = getIssueDate()
-    const frequencies = daily ? recipientFrequenciesFor(s, date) : audience(body.frequencies)
-    const edition = { subject, previewText, bodyMarkdown, writtenBy: by }
-    const [zhRow] = daily ? await db.select().from(drafts).where(and(eq(drafts.issueDate, date), eq(drafts.language, 'zh'))).limit(1) : []
-    const zhDraft = usable(zhRow)
-    const zhToday = zhDraft && { subject: zhDraft.subject || subject, previewText: zhDraft.previewText, bodyMarkdown: zhDraft.bodyMarkdown!, writtenBy: zhDraft.writtenBy }
-    const zhOnly = languages.length === 1 && languages[0] === 'zh'
-    const sendKey = sendKeyFor({ date, subject, body: bodyMarkdown, frequencies, languages })
-    const created = await createIssue({ ...(daily ? { issueDate: date } : { sendKey }), date, en: edition, zh: zhOnly ? edition : zhToday, frequencies, languages })
-
     let id: number
-    if (created) id = created.id
-    else {
-      const earlier = await findIssue(daily ? { issueDate: date } : { sendKey })
-      if (!earlier) return NextResponse.json({ error: 'Send failed' }, { status: 500 })
-      if (earlier.status === 'sent') return NextResponse.json({ success: true, alreadySent: true, sent: earlier.recipientCount ?? 0, errors: 0, id: earlier.id })
-      id = earlier.id
-    }
-    if (created && created.readers === 0) {
-      // Nobody to send to is not an issue. Do not leave an empty one on the site.
-      await db.delete(sentEmails).where(eq(sentEmails.id, id))
-      return NextResponse.json({ error: 'No matching subscribers, or everyone who matches already has this issue' }, { status: 400 })
+    if (daily) {
+      const out = await findIssue({ issueDate: date }), open = out && out.status !== 'failed'
+      if (!draft && !open) {
+        const saved = await saveDraft({ language: 'en', issueDate: date, words: text, writtenBy: writer(body.writtenBy) })
+        if (!saved.ok) return no(`${saved.error} Nothing was sent.`, 409, saved.code)
+      }
+      const row = draft?.language === 'en' ? draft : await draftFor(date, 'en'), wanted = !draft && open ? text : row
+      if (!row?.bodyMarkdown && !open) return no('Write the English issue for today first. Both editions go out together.', 400)
+      if (out && open) {
+        // The day has its issue. Pressing again finishes that one, and never passes another text off as it.
+        if (wanted && !sameText(out, { subject: wanted.subject ?? '', bodyMarkdown: wanted.bodyMarkdown })) {
+          return no(`Today’s issue already went out: “${out.subject}”. A day has one issue, so nothing was sent. Save yours for another day.`, 409, 'day_sent')
+        }
+        if (out.status === 'sent' || out.status === 'archived') return NextResponse.json({ success: true, alreadySent: true, sent: out.recipientCount ?? 0, errors: 0, id: out.id })
+        id = out.id
+      } else {
+        const en: Edition = { subject: row!.subject || senderFrom(s).newsletterName, previewText: row!.previewText, bodyMarkdown: row!.bodyMarkdown!, writtenBy: row!.writtenBy }
+        const chinese = usable(await draftFor(date, 'zh'), en.bodyMarkdown)
+        const zh: Edition | null = chinese && { subject: chinese.subject || en.subject, previewText: chinese.previewText, bodyMarkdown: chinese.bodyMarkdown!, writtenBy: chinese.writtenBy }
+        if (out) {
+          // The first try reached nobody. Send what is saved now, unless someone may have the old one.
+          if (!sameText(out, en) && !await reviseUnsent(out.id, en, zh)) return no(`An earlier version, “${out.subject}”, may have reached some readers. Send it to those who missed it from Today instead.`, 409, 'day_sent')
+          id = out.id
+        } else {
+          const created = await createIssue({ issueDate: date, date, en, zh, frequencies: recipientFrequenciesFor(s, date), languages: ['en', 'zh'] })
+          if (!created) return no('This issue is being sent right now. Give it a minute.', 409)
+          if (created.readers === 0) return nobody(created.id)
+          id = created.id
+        }
+        revalidateSite()
+      }
+    } else {
+      const edition: Edition = draft ? { subject: draft.subject!, previewText: draft.previewText, bodyMarkdown: draft.bodyMarkdown!, writtenBy: draft.writtenBy } : { ...text, writtenBy: writer(body.writtenBy) }
+      const languages = pick(body.languages, ['en', 'zh'] as const), frequencies = audience(body.frequencies)
+      const sendKey = sendKeyFor({ date, subject: edition.subject, body: edition.bodyMarkdown.trim(), frequencies, languages })
+      const created = await createIssue({ sendKey, date, en: edition, zh: languages.join() === 'zh' ? edition : null, frequencies, languages })
+      if (created?.readers === 0) return nobody(created.id)
+      const earlier = created ? null : await findIssue({ sendKey })
+      if (!created && !earlier) return no('Send failed', 500)
+      if (earlier?.status === 'sent' || earlier?.status === 'archived') return NextResponse.json({ success: true, alreadySent: true, sent: earlier.recipientCount ?? 0, errors: 0, id: earlier.id })
+      id = created?.id ?? earlier!.id
     }
 
+    const subject = (await findIssue({ id }))?.subject ?? text.subject
     const report = await deliverIssue(id, s, { deadline })
     if (!report) return NextResponse.json({ error: 'This issue is being sent right now. Give it a minute.' }, { status: 409 })
-    await logRun({ job: 'send', issueDate: date, status: report.missed + report.unknown ? 'error' : 'ok', message: `Sent "${subject}" from Compose: ${report.sent} readers have it${report.missed ? `; ${report.missed} not reached` : ''}`, detail: report.errors.length ? report.errors : undefined })
+    if (report.noRecord) return no(report.errors[0], 409)
+    await logRun({ job: 'send', issueDate: date, status: report.missed + report.unknown ? 'error' : 'ok', message: `Sent "${subject}" from Write: ${report.sent} readers have it${report.missed ? `; ${report.missed} not reached` : ''}`, detail: report.errors.length ? report.errors : undefined })
+    // Used means it left the building, even if some still wait for it.
+    if (report.sent + report.unknown > 0) await (daily ? markUsed(date) : draft ? db.update(drafts).set({ usedAt: new Date() }).where(eq(drafts.id, draft.id)) : null)
     if (report.sent === 0) return NextResponse.json({ error: `Nothing was sent. ${report.errors[0] ?? ''}`.trim(), ...report }, { status: 502 })
     revalidateSite()
     return NextResponse.json({ success: true, ...report, sent: report.sent, errors: report.missed + report.unknown, messages: report.errors })
@@ -94,4 +125,10 @@ export async function POST(req: Request) {
     console.error('[send] failed:', errorMessage(err))
     return NextResponse.json({ error: err instanceof MissingSecretError ? err.message : 'Send failed' }, { status: 500 })
   }
+}
+
+/** Nobody to send to is not an issue. Do not leave an empty one on the site. */
+async function nobody(id: number) {
+  await db.delete(sentEmails).where(eq(sentEmails.id, id))
+  return no('No matching subscribers, or everyone who matches already has this issue', 400)
 }

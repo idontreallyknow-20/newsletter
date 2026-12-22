@@ -54,9 +54,10 @@ function payload(mail: OutgoingEmail, sender: Sender) {
  *  accepted  the provider already has this key, so the earlier try did arrive
  *  rejected  refused, and it would be refused again
  *  stop      refused for a reason that applies to every email (key, domain, quota)
+ * `halt` says the same as stop about the rest of the list when this batch itself is unknown.
  */
 export type FailureKind = 'busy' | 'unknown' | 'accepted' | 'rejected' | 'stop'
-export interface Failure { ok: false; kind: FailureKind; message: string; retryAfterMs?: number }
+export interface Failure { ok: false; kind: FailureKind; message: string; retryAfterMs?: number; halt?: boolean }
 export type BatchResult = { ok: true; ids: (string | null)[]; refused: Map<number, string> } | Failure
 
 type ResendError = { name?: string; message?: string; statusCode?: number | null }
@@ -113,8 +114,9 @@ export async function sendBatch(mails: OutgoingEmail[], sender: Sender, key: str
     if (res.kind === 'unknown') sawUnknown = true
     const wait = res.retryAfterMs ?? 1000 * 2 ** attempt
     const again = (res.kind === 'busy' || res.kind === 'unknown') && attempt < 3 && Date.now() + wait + 2_000 < deadline
-    // If any try in this run may have arrived, the batch as a whole may have arrived.
-    if (!again) return res.kind === 'busy' && sawUnknown ? { ...res, kind: 'unknown' } : res
+    // If any try in this run may have arrived, the batch as a whole may have arrived. A refusal
+    // later on says nothing about it: Resend can say 429 before it looks at the key.
+    if (!again) return sawUnknown && res.kind !== 'accepted' ? { ...res, kind: 'unknown', halt: res.kind === 'stop' } : res
     await clock.sleep(wait)
   }
 }

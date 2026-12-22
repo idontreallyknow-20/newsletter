@@ -2,23 +2,23 @@
 // top that carries the one-tap Skip link. Sending it is what arms the 7 AM job.
 import { and, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { drafts } from '@/lib/schema'
+import { drafts, type Draft } from '@/lib/schema'
 import { sendEmail } from '@/lib/email'
 import { buildEmailHtml, buildEmailText, escapeHtml, formatIssueDate } from '@/lib/email-template'
 import { markdownToHtml } from '@/lib/markdown'
 import { markdownToText } from '@/lib/email-text'
 import { signAction } from '@/lib/secret'
-import { mailSender, senderFrom } from '@/lib/cron'
+import { errorMessage, logRun, mailSender, senderFrom } from '@/lib/cron'
 import { tooLong } from '@/lib/send-issue'
-import { getIssueDate, sendWindow } from '@/lib/schedule'
+import { evaluateSend, getIssueDate, runsLeft, sendWindow } from '@/lib/schedule'
 
 /** When this goes out, said so it is true at the moment the preview is sent. */
 export function sendTimeNote(issueDate: string, now = new Date()): string {
   if (issueDate !== getIssueDate(now)) return `This goes to subscribers at about 7:00 AM Toronto on ${formatIssueDate(issueDate)} unless you stop it.`
   const window = sendWindow(now)
   if (window === 'too_early') return 'This goes to subscribers at about 7:00 AM Toronto today unless you stop it.'
-  if (window === 'open') return 'It is past 7:00 AM, so this goes out within the hour, or not at all after 9:00 AM. Skip it now if you do not want it sent.'
-  return 'It is past noon, so this will not send on its own today.'
+  if (window === 'open' && runsLeft(now)) return 'It is past 7:00 AM, so this goes out within the hour. Skip it now if you do not want it sent.'
+  return 'The last send of the morning has run, so this will not go out on its own today. Press Send now in the dashboard if you want it out.'
 }
 
 export function previewBanner(opts: { issueDate: string; skipUrl: string; previewUrl: string; alreadySent?: boolean; warnings?: string[] }) {
@@ -70,4 +70,28 @@ export async function sendOwnerPreview(opts: {
   await db.update(drafts).set({ previewSentAt: new Date() })
     .where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'en')))
   return { to }
+}
+
+/** The hour the preview job runs, in UTC. See vercel.json. */
+const PREVIEW_JOB_UTC = 9
+
+/**
+ * Saved after this morning's preview job, so nothing would mail a copy and the
+ * send would be held for it. Mail it now. Never throws: the draft is saved
+ * either way, and the answer says what happened.
+ */
+export async function previewLate(s: Record<string, string>, draft: Draft, now = new Date()): Promise<{ previewTo?: string; previewError?: string }> {
+  const today = getIssueDate(now)
+  if (draft.issueDate !== today || draft.language !== 'en' || now.getTime() < Date.parse(`${today}T0${PREVIEW_JOB_UTC}:00:00Z`) || !runsLeft(now)) return {}
+  const decision = evaluateSend({ settings: s, issueDate: today, draft, alreadySent: false })
+  if (decision.ok || decision.reason !== 'no_preview') return {}
+  try {
+    const { to } = await sendOwnerPreview({ settings: s, issueDate: today, issue: { subject: draft.subject || senderFrom(s).newsletterName, bodyMarkdown: draft.bodyMarkdown!, previewText: draft.previewText, writtenBy: draft.writtenBy } })
+    await logRun({ job: 'generate', issueDate: today, status: 'ok', message: `Saved this morning, preview sent to ${to}` })
+    return { previewTo: to }
+  } catch (err) {
+    const message = errorMessage(err)
+    await logRun({ job: 'generate', issueDate: today, status: 'error', message: `Saved, but the preview could not be sent: ${message}` })
+    return { previewError: message }
+  }
 }

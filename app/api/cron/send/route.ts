@@ -2,17 +2,18 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 import { NextResponse } from 'next/server'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, like } from 'drizzle-orm'
 import Anthropic from '@anthropic-ai/sdk'
 import { db } from '@/lib/db'
 import { usable } from '@/lib/byline'
-import { subscribers, drafts } from '@/lib/schema'
+import { draftFor, markUsed, placeAiChinese } from '@/lib/drafts'
+import { sendLog, subscribers } from '@/lib/schema'
 import { getIssueDate, evaluateSend, recipientFrequenciesFor, sendWindow, isSendDay, weeklyDay } from '@/lib/schedule'
 import { translateIssue } from '@/lib/translate'
 import { cronAuthorized, loadSettings, senderFrom, mailSender, logRun, notifyOwner, errorMessage } from '@/lib/cron'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { signingSecret } from '@/lib/secret'
-import { createIssue, deliverIssue, findIssue, type Edition, type Report } from '@/lib/send-issue'
+import { createIssue, deliverIssue, findIssue, reviseUnsent, sameText, summarise, type Edition, type Report } from '@/lib/send-issue'
 import { revalidateSite } from '@/lib/revalidate'
 
 const BUDGET_MS = 52_000
@@ -37,24 +38,31 @@ export async function GET(req: Request) {
     const window = sendWindow()
     if (window === 'too_early') return skip('too_early') // in winter the first run is at 6; nothing to log
 
-    const [[enDraft], [zhRow], existing] = await Promise.all([
-      db.select().from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'en'))).limit(1),
-      db.select().from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'zh'))).limit(1),
+    const [enDraft, zhRow, existing] = await Promise.all([
+      draftFor(issueDate, 'en'),
+      draftFor(issueDate, 'zh'),
       findIssue({ issueDate }),
     ])
+
+    const zhDraft = usable(zhRow, enDraft?.bodyMarkdown)
+    const written: Edition | null = enDraft?.bodyMarkdown ? { subject: enDraft.subject || senderFrom(s).newsletterName, previewText: enDraft.previewText, bodyMarkdown: enDraft.bodyMarkdown, writtenBy: enDraft.writtenBy } : null
+    const chinese: Edition | null = zhDraft?.bodyMarkdown ? { subject: zhDraft.subject || written?.subject || zhDraft.bodyMarkdown.slice(0, 60), previewText: zhDraft.previewText, bodyMarkdown: zhDraft.bodyMarkdown, writtenBy: zhDraft.writtenBy } : null
 
     // Today's issue is out. Finish it for anyone an earlier run missed.
     if (existing) {
       const unfinished = existing.status === 'sending' || existing.status === 'partial' || existing.status === 'failed'
       if (!unfinished) return skip('already_sent')
-      const stop = s.autosend_enabled !== 'true' ? 'autosend_off' : enDraft?.skippedAt ? 'skipped' : window === 'too_late' ? 'too_late' : null
+      // An earlier run reached nobody and the draft was edited since: the new text is the issue.
+      const edited = existing.status === 'failed' && written && !sameText({ subject: existing.subject, bodyMarkdown: existing.bodyMarkdown }, written)
+      const stop = s.autosend_enabled !== 'true' ? 'autosend_off' : enDraft?.skippedAt ? 'skipped' : window === 'too_late' ? 'too_late' : edited && !enDraft?.previewSentAt ? 'no_preview' : null
       if (stop) {
         await logRun({ job: 'send', issueDate, status: 'skipped', message: stop })
         return skip(stop)
       }
+      const revised = edited && await reviseUnsent(existing.id, written, chinese)
       const report = await deliverIssue(existing.id, s, { deadline })
       if (!report) return skip('already_running')
-      return finish(s, issueDate, existing.subject, report, true)
+      return finish(s, issueDate, revised ? written.subject : existing.subject, report, true)
     }
 
     const decision = evaluateSend({ settings: s, issueDate, draft: enDraft, alreadySent: false })
@@ -65,25 +73,23 @@ export async function GET(req: Request) {
     if (window === 'too_late') {
       await logRun({ job: 'send', issueDate, status: 'skipped', message: 'too_late' })
       await notifyOwner(s, `[Daily Brief] Today's issue was held (${issueDate})`,
-        `The send job did not run this morning and only started after noon, so "${enDraft.subject}" was not sent. It will not go out tomorrow either.\n\nTo send it now, open Compose, load the draft and press Send.`)
+        `The send job did not run this morning and only started after noon, so "${enDraft?.subject}" was not sent. It will not go out tomorrow either.\n\nTo send it now, open ${senderFrom(s).baseUrl}/compose/en?date=${issueDate} and press Send now.`)
       return skip('too_late')
     }
 
     // Check everything that could stop the send before the day is claimed.
     signingSecret()
     mailSender(s)
-    const { newsletterName } = senderFrom(s)
-    const en: Edition = { subject: enDraft.subject || newsletterName, previewText: enDraft.previewText, bodyMarkdown: enDraft.bodyMarkdown!, writtenBy: enDraft.writtenBy }
+    const en = written!
     const frequencies = recipientFrequenciesFor(s, issueDate)
-    const zhDraft = usable(zhRow)
-    const zh = zhDraft?.bodyMarkdown
-      ? { subject: zhDraft.subject || en.subject, previewText: zhDraft.previewText, bodyMarkdown: zhDraft.bodyMarkdown, writtenBy: zhDraft.writtenBy }
-      : await translateNow(en, frequencies, issueDate)
+    const zh = chinese ?? await translateNow(en, frequencies, issueDate)
 
     // The unique index on issue_date means a second trigger gets nothing back.
     const issue = await createIssue({ issueDate, date: issueDate, en, zh, frequencies, languages: ['en', 'zh'] })
     if (!issue) return skip('already_sent')
-    const report = await deliverIssue(issue.id, s, { deadline })
+    revalidateSite() // the page has to open for the first reader who taps "Read this on the web"
+    await markUsed(issueDate)
+    const report = issue.readers ? await deliverIssue(issue.id, s, { deadline }) : await summarise(issue.id, { sentNow: 0, errors: [] })
     if (!report) return skip('already_running')
     return finish(s, issueDate, en.subject, report, false)
   } catch (err) {
@@ -106,9 +112,7 @@ async function translateNow(en: Edition, frequencies: string[], issueDate: strin
   if (!reader) return null
   try {
     const zh = await translateIssue(new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }), en.subject, en.bodyMarkdown, 20_000)
-    const [old] = await db.select({ id: drafts.id }).from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'zh'))).limit(1)
-    if (old) await db.update(drafts).set({ ...zh, writtenBy: 'ai', skippedAt: null, updatedAt: new Date() }).where(eq(drafts.id, old.id))
-    else await db.insert(drafts).values({ ...zh, language: 'zh', issueDate, writtenBy: 'ai' })
+    await placeAiChinese(issueDate, zh, en.bodyMarkdown)
     return { ...zh, writtenBy: 'ai' }
   } catch (err) {
     console.error('[send] zh translation failed, sending English to Chinese readers:', errorMessage(err))
@@ -118,6 +122,15 @@ async function translateNow(en: Edition, frequencies: string[], issueDate: strin
 
 async function finish(s: Record<string, string>, issueDate: string, subject: string, r: Report, resumed: boolean) {
   const short = r.missed + r.unknown
+  if (r.noRecord) {
+    // "Missed:" is also what keeps tomorrow's check from telling the owner a second time.
+    const message = `Missed: "${subject}" may not have reached everyone. ${r.errors[0]}`
+    const [told] = await db.select({ id: sendLog.id }).from(sendLog).where(and(eq(sendLog.issueDate, issueDate), like(sendLog.message, 'Missed:%'))).limit(1)
+    if (!told) await notifyOwner(s, `[Daily Brief] ${issueDate} stopped partway`, `${message}\n\nCheck Resend to see who has it.`)
+    await logRun({ job: 'send', issueDate, status: 'error', message })
+    revalidateSite()
+    return NextResponse.json({ ok: false, issueDate, subject, ...r }, { status: 500 })
+  }
   const notes = [
     r.missed ? `${r.missed} not reached` : '',
     r.unknown ? `${r.unknown} unknown` : '',

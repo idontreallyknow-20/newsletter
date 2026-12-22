@@ -1,6 +1,6 @@
 // The one question the dashboard answers first: is the next issue going out?
 // Works on what the API already says, so it can be tested without a database.
-import { getIssueDate, isSendDay, sendWindow, torontoHour, weeklyDay, SEND_FROM_HOUR, type ScheduleSettings } from '@/lib/schedule'
+import { getIssueDate, isSendDay, runsLeft, sendWindow, torontoHour, weeklyDay, SEND_FROM_HOUR, type ScheduleSettings } from '@/lib/schedule'
 import { addDays } from '@/lib/run'
 import { clockText, localMinutes, sunriseMinutes } from '@/lib/sun'
 import type { PreviewItem } from '@/app/api/preview/route'
@@ -10,7 +10,7 @@ export const WRITER_STARTS = 2 * 60 + 41
 /** By now the draft should be on GitHub. */
 const WRITER_LATE = 3 * 60 + 45
 
-export type State = 'out' | 'partial' | 'ready' | 'due' | 'held' | 'skipped' | 'waiting' | 'missing' | 'found' | 'off' | 'rest'
+export type State = 'out' | 'partial' | 'ready' | 'due' | 'late' | 'held' | 'skipped' | 'waiting' | 'missing' | 'found' | 'off' | 'rest'
 export type Mark = 'done' | 'next' | 'late' | 'stopped'
 export interface Stop { at: number; clock: string; label: string; mark: Mark }
 export interface Latest { issueDate: string | null; status: string; sentAt: string | Date }
@@ -32,6 +32,8 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
   const date = tomorrow ? addDays(today, 1) : today
   const item = items.find(i => i.issueDate === date) ?? null
   const missedToday = over && sends && !wentOut
+  // The last run of the morning is over, so nothing leaves without a press.
+  const byHand = !tomorrow && !runsLeft(now)
   const day = tomorrow ? 'tomorrow' : 'this morning'
 
   // AI drafts only fill a morning nobody wrote. Without them, the preview job is the deadline worth naming.
@@ -41,7 +43,7 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
   if (wentOut && !tomorrow) {
     state = wentOut.status === 'sent' || wentOut.status === 'archived' ? 'out' : 'partial'
     title = state === 'out' ? 'It’s out' : 'Not everyone has it'
-    line = state === 'out' ? `Sent at ${clockText(minutesNow(new Date(wentOut.sentAt)))}.` : 'Some readers were missed. The send tries them again until noon, or you can send to them now.'
+    line = state === 'out' ? `Sent at ${clockText(minutesNow(new Date(wentOut.sentAt)))}.` : byHand ? 'Some readers were missed, and the last run is over. Send to them now.' : 'Some readers were missed. The next run tries them again, or you can send to them now.'
   } else if (settings.autosend_enabled !== 'true' || settings.schedule_frequency === 'manual') {
     state = 'off'; title = 'Sending is off'; line = 'Nothing goes out on its own until you turn it on.'
   } else if (!isSendDay(settings.schedule_frequency, date, weeklyDay(settings))) {
@@ -50,17 +52,19 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
     const late = !tomorrow && at >= overdue
     state = late ? 'missing' : 'waiting'
     title = late ? 'No issue yet' : 'Not written yet'
-    line = late ? `${ai ? 'You didn’t write one and the AI draft never came.' : 'You haven’t written one.'} Write it now, or nothing goes out this morning.`
+    line = late ? `${ai ? 'You didn’t write one and the AI draft never came.' : 'You haven’t written one.'} ${byHand ? 'The last run is over, so write it and press Send now to get it out today.' : 'Write it now, or nothing goes out this morning.'}`
       : ai ? `Write it and it goes out under your name. If you don’t, AI drafts one at 2:41 AM${tomorrow ? ' tomorrow' : ''} and it’s labelled that way.`
         : `Write it before ${clockText(previewAt(date))}${tomorrow ? ' tomorrow' : ''} to get a preview. Without one, nothing goes out.`
   } else if (item.skipped) {
     state = 'skipped'; title = 'Skipped'; line = `Nothing goes out ${day}. You can still change your mind.`
   } else if (item.source === 'github') {
-    state = 'found'; title = 'Written, not picked up'; line = `The draft is on GitHub. Pick it up to get your preview, and it goes out at 7:00 AM ${tomorrow ? 'tomorrow' : 'today'}.`
+    state = 'found'; title = 'Written, not picked up'; line = `The draft is on GitHub. ${byHand ? 'The last run is over, so pick it up and then send it yourself.' : `Pick it up to get your preview, and it goes out ${!tomorrow && at >= SEND_FROM_HOUR * 60 ? 'with the next run this morning' : `at 7:00 AM ${tomorrow ? 'tomorrow' : 'today'}`}.`}`
+  } else if (byHand) {
+    state = 'late'; title = 'It didn’t go out'; line = 'The last run of the morning is over, so it won’t leave on its own. Send it now, or leave it.'
   } else if (item.blocker) {
     state = 'held'; title = 'On hold'; line = item.blocker
   } else if (!tomorrow && at >= SEND_FROM_HOUR * 60) {
-    state = 'due'; title = 'Going out now'; line = 'The send runs some time between 7:00 and 8:00.'
+    state = 'due'; title = 'Going out now'; line = at < (SEND_FROM_HOUR + 1) * 60 ? 'The send runs some time between 7:00 and 8:00.' : `The first run didn’t send it. The next one comes before ${clockText(localMinutes(date, 840))}.`
   } else {
     state = 'ready'; title = 'Ready for 7:00'; line = `It goes out ${tomorrow ? 'tomorrow ' : ''}around 7:00 AM unless you stop it.`
   }

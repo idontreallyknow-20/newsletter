@@ -42,6 +42,7 @@ export function settingsWarnings(s: Record<string, string>): SettingsWarning[] {
   if (!s.mailing_address) w.push({ key: 'mailing_address', message: 'No mailing address in the email footer. Canadian and US email law ask for one. Use a PO box or a mailbox service, not a home address.' })
   if (!s.reply_to) w.push({ key: 'reply_to', message: 'No reply address. Emails will not invite replies until you add an inbox you read.' })
   if ((s.from_email || process.env.FROM_EMAIL || '').endsWith('@resend.dev')) w.push({ key: 'from_email', message: 'The from address is still Resend\u2019s test address. It only reaches your own inbox.' })
+  if (/@(gmail|googlemail|yahoo|ymail|outlook|hotmail|live|msn|icloud|me|mac|aol|proton|protonmail|gmx|qq|163|126)\.[a-z.]+$/i.test(s.from_email || process.env.FROM_EMAIL || '')) w.push({ key: 'from_email', message: 'The from address is a personal mailbox. Resend refuses to send from one, so nothing goes out. Use an address on your own domain.' })
   if (!process.env.RESEND_WEBHOOK_SECRET) w.push({ key: 'RESEND_WEBHOOK_SECRET', message: 'Bounces and spam complaints are not being recorded. Add the Resend webhook and its secret.' })
   return w
 }

@@ -61,7 +61,7 @@ describe('L4 Resend returns errors instead of throwing', () => {
   })
   it('a rejected preview does not arm the send', async () => {
     await w.setting('from_email', 'brief@example.com')
-    await w.sql(`INSERT INTO drafts (subject, body_markdown, language) VALUES ('S', $1, 'en')`, [w.BODY])
+    await w.sql(`INSERT INTO drafts (subject, body_markdown, language, issue_date) VALUES ('S', $1, 'en', '2026-07-15')`, [w.BODY])
     w.at('2026-07-15T09:05:00Z')
     w.resend.plan = () => ({ status: 403, body: { statusCode: 403, name: 'validation_error', message: 'nope' } })
     const { GET } = await import('@/app/api/cron/generate/route')

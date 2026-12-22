@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
-import { and, eq, gte, desc } from 'drizzle-orm'
+import { and, asc, eq, gte, ne, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { drafts, sentEmails } from '@/lib/schema'
 import { loadSettings, senderFrom, logRun, errorMessage } from '@/lib/cron'
@@ -9,11 +9,12 @@ import { ensureSchema } from '@/lib/ensure-schema'
 import { buildEmailHtml } from '@/lib/email-template'
 import { markdownToHtml } from '@/lib/markdown'
 import { listQueuedDates, queuedFromGitHub } from '@/lib/queue'
-import { aiDrafts, ownersDraft, usable, writer, type Writer } from '@/lib/byline'
+import { aiDrafts, usable, writer, type Writer } from '@/lib/byline'
+import { draftFor, kept, placeAiDraft, sentOn } from '@/lib/drafts'
 import { sendOwnerPreview } from '@/lib/preview'
 import { settingsWarnings } from '@/lib/settings'
 import { tooLong } from '@/lib/send-issue'
-import { getIssueDate, evaluateSend, SEND_REASON_TEXT } from '@/lib/schedule'
+import { getIssueDate, evaluateSend, runsLeft, SEND_REASON_TEXT } from '@/lib/schedule'
 
 export interface PreviewItem {
   issueDate: string
@@ -35,6 +36,10 @@ export interface PreviewItem {
   draftId: number | null
   zhDraftId: number | null
   writtenBy: Writer
+  /** False for a draft from before the site kept track of who wrote what. It is shown as AI until the owner says. */
+  authorKnown: boolean
+  /** The text was edited after your copy was mailed, so your copy is out of date. */
+  changed: boolean
   /** There is a Chinese draft, but it is for the story this one replaced. */
   zhStale: boolean
 }
@@ -48,12 +53,13 @@ export async function GET() {
     const today = getIssueDate()
 
     const [rows, sent, ghDates] = await Promise.all([
-      db.select().from(drafts).where(gte(drafts.issueDate, today)).orderBy(desc(drafts.issueDate)),
-      db.select({ issueDate: sentEmails.issueDate }).from(sentEmails).where(gte(sentEmails.issueDate, today)),
+      db.select().from(drafts).where(gte(drafts.issueDate, today)).orderBy(asc(drafts.issueDate), sql`(${drafts.writtenBy} = 'owner') ASC NULLS FIRST`, asc(drafts.updatedAt)),
+      db.select({ issueDate: sentEmails.issueDate }).from(sentEmails).where(and(gte(sentEmails.issueDate, today), ne(sentEmails.status, 'failed'))),
       aiDrafts(s) ? listQueuedDates() : [],
     ])
     const sentDates = new Set(sent.map(r => r.issueDate))
     const byDate = new Map<string, { en?: typeof rows[number]; zh?: typeof rows[number] }>()
+    // Should an old database hold two for a day, the last one read is the one draftFor() picks.
     for (const r of rows) {
       if (!r.issueDate) continue
       const entry = byDate.get(r.issueDate) || {}
@@ -67,9 +73,9 @@ export async function GET() {
     const size = (html: string) => ({ html, tooLongKb: tooLong(html) })
     const items: PreviewItem[] = []
     for (const [issueDate, { en, zh: zhRow }] of Array.from(byDate.entries())) {
-      const zh = usable(zhRow), by = { writtenBy: writer(en?.writtenBy), writtenByZh: writer(zh?.writtenBy) }
+      const zh = usable(zhRow, en?.bodyMarkdown), by = { writtenBy: writer(en?.writtenBy), writtenByZh: writer(zh?.writtenBy) }
       if (!en?.bodyMarkdown) {
-        if (en?.skippedAt) items.push({ issueDate, source: 'database', subject: '(skipped, no draft)', previewText: '', words: 0, hasZh: false, previewSentAt: null, skipped: true, sent: false, blocker: SEND_REASON_TEXT.skipped, tooLongKb: null, html: '', zhHtml: null, draftId: null, zhDraftId: null, writtenBy: 'ai', zhStale: false })
+        if (en?.skippedAt) items.push({ issueDate, source: 'database', subject: '(skipped, no draft)', previewText: '', words: 0, hasZh: false, previewSentAt: null, skipped: true, sent: false, blocker: SEND_REASON_TEXT.skipped, tooLongKb: null, html: '', zhHtml: null, draftId: null, zhDraftId: null, writtenBy: 'ai', authorKnown: true, changed: false, zhStale: false })
         continue
       }
       const decision = evaluateSend({ settings: s, issueDate, draft: en, alreadySent: sentDates.has(issueDate) })
@@ -82,7 +88,7 @@ export async function GET() {
         blocker: decision.ok ? null : SEND_REASON_TEXT[decision.reason],
         ...size(render(en.subject || newsletterName, en.bodyMarkdown, issueDate, 'en', en.previewText, by)),
         zhHtml: zh?.bodyMarkdown ? render(zh.subject || en.subject || newsletterName, zh.bodyMarkdown, issueDate, 'zh', zh.previewText, by) : null,
-        draftId: en.id, zhDraftId: zh?.id ?? null, writtenBy: by.writtenBy, zhStale: !!zhRow?.bodyMarkdown && !zh,
+        draftId: en.id, zhDraftId: zh?.id ?? null, writtenBy: by.writtenBy, authorKnown: !!en.writtenBy, changed: !!en.previewSentAt && !!en.editedAt && en.editedAt > en.previewSentAt, zhStale: !!zhRow?.bodyMarkdown && !zh,
       })
     }
 
@@ -97,7 +103,7 @@ export async function GET() {
         blocker: 'Committed on GitHub but not imported yet. Import it to send the preview.',
         ...size(render(en.subject, en.bodyMarkdown, d, 'en', en.previewText)),
         zhHtml: zh ? render(zh.subject, zh.bodyMarkdown, d, 'zh', zh.previewText) : null,
-        draftId: null, zhDraftId: null, writtenBy: 'ai', zhStale: false,
+        draftId: null, zhDraftId: null, writtenBy: 'ai', authorKnown: true, changed: false, zhStale: false,
       })
     }
 
@@ -107,6 +113,8 @@ export async function GET() {
     return NextResponse.json({ error: errorMessage(err) }, { status: 500 })
   }
 }
+
+const OUT = 'This issue already went out, so there is nothing left to stop.'
 
 /** Actions on one issue date: email the preview now, skip or unskip the day, import the GitHub file. */
 export async function POST(req: Request) {
@@ -120,30 +128,30 @@ export async function POST(req: Request) {
     const s = await loadSettings()
 
     if (body.action === 'import') {
-      if (await ownersDraft(issueDate)) return NextResponse.json({ error: 'You already wrote one for that day' }, { status: 409 })
+      const taken = () => NextResponse.json({ error: 'You already wrote one for that day' }, { status: 409 })
+      if (await sentOn(issueDate)) return NextResponse.json({ error: OUT }, { status: 409 })
+      if (kept(await draftFor(issueDate, 'en'))) return taken()
       const en = await queuedFromGitHub(issueDate, 'en')
       if (!en) return NextResponse.json({ error: `queue/${issueDate}.en.json not found on GitHub` }, { status: 404 })
       const zh = await queuedFromGitHub(issueDate, 'zh')
-      for (const [language, issue] of [['en', en], ['zh', zh]] as const) {
-        if (!issue) continue
-        const [existing] = await db.select({ id: drafts.id }).from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, language))).limit(1)
-        if (existing) await db.update(drafts).set({ ...issue, writtenBy: 'ai', skippedAt: null, updatedAt: new Date() }).where(eq(drafts.id, existing.id))
-        else await db.insert(drafts).values({ ...issue, language, issueDate, writtenBy: 'ai' })
-      }
-      const { to } = await sendOwnerPreview({ settings: s, issueDate, issue: en })
+      if (!await placeAiDraft(issueDate, en, zh, { skippedAt: null })) return taken()
+      const { to } = await sendOwnerPreview({ settings: s, issueDate, issue: { ...en, writtenBy: 'ai' } })
       await logRun({ job: 'generate', issueDate, status: 'ok', message: `Imported queue/${issueDate}.en.json from the dashboard, preview sent to ${to}` })
       return NextResponse.json({ ok: true, sentTo: to })
     }
 
-    const [en] = await db.select().from(drafts).where(and(eq(drafts.issueDate, issueDate), eq(drafts.language, 'en'))).limit(1)
+    const en = await draftFor(issueDate, 'en')
     if (!en?.bodyMarkdown) return NextResponse.json({ error: 'No draft for that date' }, { status: 404 })
 
     if (body.action === 'email') {
-      const [sentRow] = await db.select({ id: sentEmails.id }).from(sentEmails).where(eq(sentEmails.issueDate, issueDate)).limit(1)
+      const sentRow = await sentOn(issueDate)
       const { to } = await sendOwnerPreview({ settings: s, issueDate, issue: { subject: en.subject || 'Daily Brief', bodyMarkdown: en.bodyMarkdown, previewText: en.previewText, writtenBy: en.writtenBy }, alreadySent: !!sentRow })
       await logRun({ job: 'generate', issueDate, status: 'ok', message: `Preview re-sent to ${to} from the dashboard` })
       return NextResponse.json({ ok: true, sentTo: to })
     }
+    // Whatever is still to happen for this day: nothing, once the last run is over.
+    const willSend = issueDate > getIssueDate() || (issueDate === getIssueDate() && runsLeft())
+    if ((body.action === 'skip' || body.action === 'unskip') && await sentOn(issueDate)) return NextResponse.json({ error: OUT }, { status: 409 })
     if (body.action === 'skip') {
       await db.update(drafts).set({ skippedAt: new Date() }).where(eq(drafts.id, en.id))
       await logRun({ job: 'skip', issueDate, status: 'ok', message: 'Owner skipped the send from the dashboard' })
@@ -152,7 +160,7 @@ export async function POST(req: Request) {
     if (body.action === 'unskip') {
       await db.update(drafts).set({ skippedAt: null }).where(eq(drafts.id, en.id))
       await logRun({ job: 'skip', issueDate, status: 'ok', message: 'Owner restored the send from the dashboard' })
-      return NextResponse.json({ ok: true })
+      return NextResponse.json({ ok: true, willSend })
     }
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
   } catch (err) {

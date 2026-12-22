@@ -166,8 +166,8 @@ export async function readyIssue(date: string, o: { zh?: boolean; subject?: stri
   await setting('autosend_enabled', 'true')
   await setting('schedule_frequency', 'daily')
   await setting('from_email', 'brief@example.com')
-  await sql(`INSERT INTO drafts (subject, preview_text, body_markdown, language, issue_date, preview_sent_at) VALUES ($1,'Preview',$2,'en',$3,now())`, [o.subject ?? 'Rates went up', o.body ?? BODY, date])
-  if (o.zh !== false) await sql(`INSERT INTO drafts (subject, body_markdown, language, issue_date) VALUES ('加息了',$1,'zh',$2)`, [BODY_ZH, date])
+  await sql(`INSERT INTO drafts (subject, preview_text, body_markdown, language, issue_date, preview_sent_at, written_by) VALUES ($1,'Preview',$2,'en',$3,now(),'ai')`, [o.subject ?? 'Rates went up', o.body ?? BODY, date])
+  if (o.zh !== false) await sql(`INSERT INTO drafts (subject, body_markdown, language, issue_date, written_by) VALUES ('加息了',$1,'zh',$2,'ai')`, [BODY_ZH, date])
 }
 export function at(iso: string) { vi.useFakeTimers({ toFake: ['Date'], now: new Date(iso) }) }
 export async function runSend() {
