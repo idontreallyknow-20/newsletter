@@ -421,16 +421,17 @@ mark { background: var(--lamp); color: #101a38; }
 @supports (width: round(up, 1.5 * 1px, 1px)) { .wall-month { contain-intrinsic-size: auto calc(round(up, var(--k) / var(--cols), 1) * (var(--tile) + var(--gap)) - var(--gap) + clamp(2.5rem, 6vw, 6rem) * .9 + clamp(12px, 1.4vw, 20px) + var(--quiet, 0px)); } .wall-month:has(.wall-gap) { --quiet: calc(clamp(28px, 4vw, 60px) * 2 + clamp(28px, 4vw, 64px) + 1.575rem); } }
 @media (max-width: 560px) { .wall-month:has(.wall-gap) { --quiet: calc(84px + 3.15rem); } }
 @media (min-width: 1900px) { .wall-month { --cols: 6; } } @media (max-width: 1080px) { .wall-month { --cols: 4; } } @media (max-width: 820px) { .wall-month { --cols: 3; } } @media (max-width: 560px) { .wall-month { --cols: 2; --tall: 1.9; } } @media (max-width: 343px) { .sheet-n small { max-width: 84cqi !important; } }
-.wall-month > h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-bottom: clamp(12px, 1.4vw, 20px); font-size: clamp(2.5rem, 6vw, 6rem); line-height: .9; } .wall-month > h2 small { font: 500 1rem/1.2 var(--small); letter-spacing: 0; color: var(--muted); }
+.wall-month > h2 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 16px; padding-bottom: clamp(12px, 1.4vw, 20px); font-size: clamp(2.5rem, 6vw, 6rem); line-height: .9; } .wall-month > h2 small { font: 500 1rem/1.2 var(--small); letter-spacing: 0; color: var(--muted); }
 :lang(zh) .wall-month > h2 { font-size: clamp(2rem, 4.6vw, 4.5rem); line-height: 1.15; }
 .wall-gap { margin-bottom: clamp(28px, 4vw, 64px); padding: clamp(28px, 4vw, 60px) 16px; background: radial-gradient(circle, var(--rule) 1.8px, transparent 2.2px) 0 0 / 10px 10px; text-align: center; font: 600 1.125rem/1.4 var(--small); color: var(--ink); } .wall-gap span { padding: 6px 12px; background: var(--paper); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .wall { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--gap); }
-.wall .k-tilt { height: 100%; }
-.sheet-card { container-type: inline-size; display: flex; flex-direction: column; width: 100%; height: 100%; aspect-ratio: 1 / var(--tall); background: #101a38; color: #e6e8e4; text-decoration: none; transform-origin: 50% 0; }
-.sheet-sky { flex: 1; min-height: 0; }
-.sheet-n { position: absolute; left: 7cqi; right: 5cqi; top: 6cqi; } .sheet-n .big-n, .sheet-sky > .big-n { font-size: min(calc(150cqi / var(--n)), 36cqi); } .sheet-n[data-lines='2'] .big-n { font-size: min(calc(130cqi / var(--n)), 26cqi); }
+.wall li, .wall .k-tilt { display: grid; grid-template-columns: minmax(0, 1fr); }
+.sheet-card { container-type: inline-size; display: flex; flex-direction: column; width: 100%; aspect-ratio: 1 / var(--tall); background: #101a38; color: #e6e8e4; text-decoration: none; transform-origin: 50% 0; }
+.sheet-sky { flex: 1 0 auto; }
+/* In the flow, so larger text makes a taller sheet instead of running under the roofs. */
+.sheet-n { position: relative; margin: 6cqi 5cqi 15cqi 7cqi; } .sheet-n .big-n, .sheet-sky > .big-n { font-size: min(calc(150cqi / var(--n)), 36cqi); } .sheet-n[data-lines='2'] .big-n { font-size: min(calc(130cqi / var(--n)), 26cqi); }
 .sheet-n small { max-width: 66cqi; font-size: clamp(.875rem, 6cqi, 1.1875rem); }
-.sheet-ground { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-height: 34%; padding: 3cqi 7cqi 6cqi; background: #101a38; }
+.sheet-ground { position: relative; flex: none; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-height: 34%; padding: 3cqi 7cqi 6cqi; background: #101a38; }
 .sheet-ground strong { order: 1; font: 760 clamp(1.125rem, 10.6cqi, 2.125rem)/.98 var(--head); font-stretch: 50%; text-wrap: balance; }
 :lang(zh) .sheet-ground strong { font-size: clamp(1rem, 8.6cqi, 1.625rem); line-height: 1.22; }
 .wall [lang='en'] .sheet-ground strong { font-family: var(--f-headline), serif; line-height: .98; }
@@ -438,7 +439,7 @@ mark { background: var(--lamp); color: #101a38; }
 .wall [data-lead] { grid-area: span 2 / span 2; }
 @media (max-width: 560px) { .wall [data-lead] .sheet-card { aspect-ratio: auto; } [data-lead] .sheet-sky { min-height: 92cqi; } li:not([data-lead]) .sheet-n .big-n { font-size: min(calc(140cqi / var(--n)), 31cqi); } li:not([data-lead]) .sheet-n[data-lines='2'] .big-n { font-size: min(calc(120cqi / var(--n)), 23cqi); } .sheet-n small { max-width: 72cqi; } [data-lead] .sheet-n .big-n { font-size: min(calc(130cqi / var(--n)), 27cqi); } }
 [data-lead] .sheet-ground { min-height: 34%; padding: 2cqi 5cqi 5cqi; } [data-lead] .sheet-ground strong { font-size: clamp(2rem, 9.4cqi, 4.5rem); line-height: .92; } :lang(zh) [data-lead] .sheet-ground strong { font-size: clamp(1.75rem, 7.6cqi, 3.5rem); line-height: 1.15; }
-[data-lead] .sheet-n { left: 5cqi; top: 4cqi; } .sheet-text { order: 2; font: 500 1.0625rem/1.4 var(--small); }
+[data-lead] .sheet-n { margin: 4cqi 5cqi 15cqi; } .sheet-text { order: 2; font: 500 1.0625rem/1.4 var(--small); }
 @media (hover: hover) { .sheet-card:hover strong { text-decoration: underline; text-decoration-color: var(--sun); text-decoration-thickness: .07em; text-underline-offset: .1em; } }
 @media (max-width: 430px) { li:not([data-lead]) .sheet-when span { display: none; } }
 
@@ -453,7 +454,7 @@ mark { background: var(--lamp); color: #101a38; }
 .clock-run:has(:focus-visible) { outline: 3px solid var(--sun); outline-offset: 4px; }
 .clock-run ol { display: flex; justify-content: space-between; } .clock-run li { width: 28px; text-align: center; }
 main:has(.arch) .clock { display: none; }
-@media (max-width: 860px) { .arch-top { grid-template-columns: minmax(0, 1fr); } .clock-at { font-size: 3.5rem; } .clock { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 18px; align-items: center; } .clock p { grid-column: 1 / -1; } .clock-at { min-width: 2.1em; } .clock-at small { display: none; } }
+@media (max-width: 860px) { .arch-top { grid-template-columns: minmax(0, 1fr); } .clock-at { font-size: 3.5rem; } .clock { display: flex; flex-wrap: wrap; gap: 0 18px; align-items: center; } .clock-run { flex: 1 1 8.5rem; min-width: 0; } .clock p { flex: 1 0 100%; } .clock-at { min-width: 2.1em; } .clock-at small { display: none; } }
 
 /* ---- read aloud ---- */
 ::highlight(spoken) { background-color: #ffcf70; color: #101a38; }
