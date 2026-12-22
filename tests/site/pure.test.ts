@@ -13,7 +13,8 @@ import { importRows } from '@/lib/import-rows'
 import { morning } from '@/lib/morning'
 import { printed } from '@/lib/printed'
 import { blocks, minutes } from '@/lib/reading'
-import { addDays, calendar } from '@/lib/run'
+import { speaksAsI } from '@/lib/byline'
+import { addDays, calendar, due } from '@/lib/run'
 import { clockText, localMinutes, sunriseMinutes } from '@/lib/sun'
 import type { PreviewItem } from '@/app/api/preview/route'
 
@@ -34,6 +35,11 @@ describe('the front page is cut from issues, never written', () => {
     expect(issueNumber(issue({ body: 'The Bank expects growth of 4% in the year after next in most provinces. The rate that banks pay for overnight money was 2.25% in November.' }))?.figure).toBe('2.25%')
     expect(issueNumber(issue({ body: 'No figures here.' }))).toBeNull()
   })
+  it('a Chinese figure is counted in ten thousands, in its sentence too', () => {
+    const n = (body: string) => { const x = issueNumber(issue({ body })); return [x?.figure, x?.text] }
+    expect(n('加拿大11月新增24,000个就业岗位，这份报告很可能让央行再次加息。')).toEqual(['2.4万', '加拿大11月新增2.4万个就业岗位，这份报告很可能让央行再次加息。'])
+    expect(n('加拿大11月新增24,317个就业岗位，这份报告很可能让央行再次加息。')[0]).toBe('24,317'); expect(n('Canada added 24,000 jobs in November, and the rate fell again that month.')[0]).toBe('24,000')
+  })
   it('lists each linked page once, and only web pages', () => {
     expect(sourcesIn('[A **b**](https://www.bank.example/x) and [again](https://www.bank.example/x), [mail](mailto:a@b.example), ![pic](https://p.example/i.png)')).toEqual([{ label: 'A b', href: 'https://www.bank.example/x', host: 'bank.example' }])
   })
@@ -52,6 +58,13 @@ describe('reading page', () => {
   it('describes an issue without markdown, cut at a word', () => {
     const d = summary(issue({ body: `${'Prices rose **again** and [again](https://x.example). '.repeat(8)}\n\nMore` }), 'en')
     expect(d).not.toMatch(/[*[\]]|https/); expect(d.length).toBeLessThanOrEqual(156); expect(d).toMatch(/\w…$/)
+  })
+})
+
+describe('an old AI draft that says “I”', () => {
+  it('says whose “I” it is, and no other issue does', () => {
+    expect(speaksAsI('2026-12-15', 'I was half right.')).toBe(true); expect(speaksAsI('2026-12-15', '我只说对了一半。')).toBe(true)
+    for (const [d, b] of [['2026-12-22', 'I was half right.'], ['2026-12-15', 'He said “I was wrong” about AI.'], ['2026-12-15', '我们看到，我国出口在涨。']]) expect(speaksAsI(d, b)).toBe(false)
   })
 })
 
@@ -79,6 +92,11 @@ describe('the calendar', () => {
   it('crosses a year in whole weeks', () => {
     const c = calendar(['2026-12-30'], '2027-01-02', '2027-01-03')
     expect([c.days[0].date, c.days.at(-1)!.date, c.missed]).toEqual(['2026-12-27', '2027-01-09', 2]); expect(kinds(c)['2026-12-29']).toBe('before'); expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
+  })
+  it('from 7:00 with nothing sent the clock counts to tomorrow, and after noon today is a miss', () => {
+    const dates = ['2026-12-17'], day = '2026-12-18', at = (hour: number, sent = dates) => { const d = due(sent, day, hour), c = calendar(sent, day, d.next, d.over); return [d.next.slice(8), kinds(c)[day], c.missed] }
+    expect([at(6), at(7), at(11), at(12), at(23)]).toEqual([['18', 'next', 0], ['19', 'today', 0], ['19', 'today', 0], ['19', 'missed', 1], ['19', 'missed', 1]])
+    expect(at(8, [day, ...dates])).toEqual(['19', 'issue', 0])
   })
   it('is empty before the first issue', () => { expect(calendar([], '2026-12-10', '2026-12-11')).toEqual({ days: [], missed: 0 }) })
 })

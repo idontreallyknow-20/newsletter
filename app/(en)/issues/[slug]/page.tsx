@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { redirect } from 'next/navigation'
 import { ARTICLES, getArticle } from '@/lib/articles'
 import { dailyIssue, dailyIssues } from '@/lib/archive'
 import { isoDate } from '@/lib/copy'
@@ -31,7 +31,7 @@ export default async function IssuePage(props: Props) {
     return <Long article={a} older={near(ARTICLES[i + 1])} newer={near(ARTICLES[i - 1])} />
   }
   const [issue, all] = await Promise.all([dailyIssue(slug), dailyIssues()])
-  if (!issue) notFound()
+  if (!issue) redirect('/lost') // a 404 with something on it, see lib/public-paths.ts
   const i = all.findIndex(x => x.slug === slug)
   const near = (x?: (typeof all)[number]): Neighbour | null => (x ? { href: `/issues/${x.slug}`, title: x.subject, date: x.date } : null)
   return <Daily lang="en" issue={issue} older={near(all[i + 1])} newer={i > 0 ? near(all[i - 1]) : null} sentAt={issue.sentAt} bodyHtml={issue.bodyHtml} />

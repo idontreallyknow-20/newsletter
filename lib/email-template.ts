@@ -72,7 +72,7 @@ const FONTS = {
 export const EMAIL_STRINGS = {
   en: {
     strap: 'Economics and AI, in plain words',
-    lands: 'Lands about 7:00 AM',
+    lands: 'Goes out at 7:00 AM Toronto time',
     who: (name: string, author: string) => `${name} is ${author}’s morning brief on economics and AI.`,
     how: (first: string) => `Drafted overnight with AI. ${first} gets it by email before it goes out and can stop it.`,
     wrote: (author: string) => `${author} wrote this issue.`,
@@ -86,7 +86,7 @@ export const EMAIL_STRINGS = {
   },
   zh: {
     strap: '用大白话讲经济和AI',
-    lands: '早上7点左右送到',
+    lands: '多伦多时间早上7点发出',
     who: (name: string, author: string) => `${name}是${author}的经济与AI晨报。`,
     how: (first: string) => `稿子由AI连夜起草。发出之前，${first}会先收到，也可以叫停。`,
     wrote: (author: string) => `这一期由${author}撰写。`,
@@ -218,7 +218,7 @@ export function buildEmailHtml(opts: EmailTemplateOptions): string {
       .headline { font-size: ${zh ? 28 : 32}px !important; }
       .wordmark { font-size: 32px !important; }
     }
-    @media only screen and (max-width: 420px) {
+    @media only screen and (max-width: 500px) {
       .band-l, .band-r { display: block !important; width: auto !important; text-align: left !important; }
       .band-r { padding-top: 0 !important; }
       .t-table { font-size: 13px !important; }

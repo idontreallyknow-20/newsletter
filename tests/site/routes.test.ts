@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
+import { readdirSync } from 'node:fs'
+import { lostPage } from '@/lib/public-paths'
+import { isAdminPath } from '@/lib/admin-paths'
 import * as w from '../email/harness'
 
 vi.mock('@/lib/db', async () => ({ db: (await import('../email/harness')).db }))
@@ -43,6 +46,22 @@ describe('what the public site may show', () => {
     expect(urls).not.toContain('/zh/issues/english')
     expect(urls.filter(u => /dashboard|kit|settings|unsubscribe/.test(u))).toEqual([])
     expect(new Set(urls).size).toBe(urls.length)
+  })
+})
+
+describe('an address nobody has', () => {
+  it('gets the missing page in its own language, as a 404', async () => {
+    const { middleware } = await import('@/middleware'), { NextRequest } = await import('next/server')
+    for (const [path, page] of [['/nope', '/lost'], ['/about/x', '/lost'], ['/lost', '/lost'], ['/zh/nope/x', '/zh/lost'], ['/zhou', '/lost']]) {
+      const r = await middleware(new NextRequest(w.BASE + path))
+      expect([path, r.status, new URL(r.headers.get('x-middleware-rewrite')!).pathname]).toEqual([path, 404, page])
+    }
+  })
+  it('never hides a page, a file or a picture the site has', () => {
+    const files = (['(en)', '(zh)', '(admin)', 'feed.xml', 'search.json'] as const).flatMap(d => readdirSync(`app/${d}`, { recursive: true, encoding: 'utf8' }).map(f => `/${d}/${f}`)).filter(f => /\/(?:page|route|opengraph-image)\.tsx?$/.test(f) && !/\blost\b/.test(f))
+    const paths = files.map(f => f.replace(/\/\([a-z]+\)/, '').replace(/\/(?:page|route)\.tsx?$/, '').replace(/\.tsx?$/, '-1x1kc8').replace('[slug]', 'some-issue') || '/')
+    expect(paths.length).toBeGreaterThan(20)
+    expect([...paths, '/joseph.jpg', '/robots.txt', '/_next/static/x.js', '/_vercel/insights/script.js', '/issues/'].filter(p => !isAdminPath(p) && lostPage(p))).toEqual([])
   })
 })
 
