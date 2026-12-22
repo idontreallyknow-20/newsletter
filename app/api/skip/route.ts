@@ -1,8 +1,7 @@
 export const dynamic = 'force-dynamic'
 
-import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { draftFor } from '@/lib/drafts'
+import { draftFor, setStopped } from '@/lib/drafts'
 import { drafts } from '@/lib/schema'
 import { verifyAction } from '@/lib/secret'
 import { ensureSchema } from '@/lib/ensure-schema'
@@ -56,7 +55,7 @@ export async function POST(req: Request) {
     const { fail, date, draft } = await check(await readFields(req))
     if (fail) return fail
     if (draft) {
-      if (!draft.skippedAt) await db.update(drafts).set({ skippedAt: new Date() }).where(eq(drafts.id, draft.id))
+      if (!draft.skippedAt) await setStopped(date, true)
     } else {
       // No draft yet. Park a placeholder so the send step still stops.
       await db.insert(drafts).values({ language: 'en', issueDate: date, skippedAt: new Date(), subject: null, bodyMarkdown: null })

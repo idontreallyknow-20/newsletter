@@ -9,6 +9,9 @@ export const writer = (value: unknown): Writer => value === 'owner' ? 'owner' : 
 /** AI drafts are the fallback for a morning nobody wrote. On unless switched off. */
 export const aiDrafts = (s: { ai_drafts?: string }): boolean => s.ai_drafts !== 'false'
 
+/** Spaces and empty lines are not a draft. A blank body counts as empty everywhere. */
+export const hasText = (body: string | null | undefined): body is string => !!body?.trim()
+
 const lines = (s: string) => new Set(s.split(/[.!?。！？\n]+/).map(x => x.replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase()).filter(x => x.length > 5))
 
 /** Is the second text the first one with changes, or a different story? Half the sentences in common is the line. */
@@ -28,6 +31,6 @@ type Chinese = Pick<Draft, 'bodyMarkdown' | 'writtenBy' | 'madeFor'>
  * different issue. What the owner wrote in Chinese always counts.
  */
 export function usable<T extends Chinese>(zh: T | null | undefined, enBody: string | null | undefined): T | null {
-  if (!zh?.bodyMarkdown) return null
-  return zh.writtenBy === 'owner' || !zh.madeFor || !enBody || sameStory(zh.madeFor, enBody) ? zh : null
+  if (!zh || !hasText(zh.bodyMarkdown)) return null
+  return zh.writtenBy === 'owner' || !zh.madeFor || !hasText(enBody) || sameStory(zh.madeFor, enBody) ? zh : null
 }
