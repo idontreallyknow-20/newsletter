@@ -1,84 +1,91 @@
-import { dailyIssues } from '@/lib/archive'
-import { COPY, SKY, at, dateText, torontoDate, type Lang } from '@/lib/copy'
-import { coverMap } from '@/lib/cover-map'
-import { localMinutes, sunriseMinutes } from '@/lib/sun'
+import { dailyIssues, type DailyIssue } from '@/lib/archive'
 import { ARTICLES } from '@/lib/articles'
-import Editions from './Editions'
+import { COPY, at, dateText, home, isoDate, type Lang } from '@/lib/copy'
+import { coverMap } from '@/lib/cover-map'
+import { parseIssue, plain } from '@/lib/frontpage'
+import { minutes } from '@/lib/reading'
 import Footer from './Footer'
-import FrontPage from './FrontPage'
 import Header from './Header'
-import LongReads from './LongReads'
-import Run from './Run'
+import Phrases from './Phrases'
 import SubscribeForm from './SubscribeForm'
-import Sunrise, { type Moment } from './Sunrise'
 import Who from './Who'
+import Art from './art/Art'
+import { opening } from './entry'
 
-/** The name in English, the promise in Chinese. Either way the sun ends up as the full stop. */
-function Mark({ lang, className }: { lang: Lang; className: string }) {
-  return lang === 'zh'
-    ? <span className={`mark ${className}`} aria-hidden="true"><span>每天早上</span><span>7点<span className="dot" /></span></span>
-    : <span className={`mark ${className}`} aria-hidden="true"><span>Daily<span className="dot" /></span><span>Brief</span></span>
+const RECENT = 6
+
+/** The top of a real issue, cut off the way an email is in a preview pane. It shows a visitor what they would get. */
+function Sample({ lang, issue }: { lang: Lang; issue: DailyIssue }) {
+  const t = COPY[lang], { intro, sections } = parseIssue(issue.body), first = sections[0], href = at(lang, `/issues/${issue.slug}`)
+  return (
+    <article className="sample" aria-labelledby="sample-h">
+      <p className="sample-top"><span>{t.front.kicker}</span><time dateTime={issue.date}>{dateText(issue.date, lang, { weekday: 'long', month: 'long', day: 'numeric' })}</time></p>
+      <h2 id="sample-h"><a href={href}><Phrases text={issue.subject} lang={lang} /></a></h2>
+      <p className="sample-intro">{plain(intro[0] ?? '')}</p>
+      {first && <div className="sample-cut"><h3>{first.heading}</h3><p>{plain(first.paragraphs[0] ?? '')}</p></div>}
+      <a className="more" href={href}>{t.front.read}<span>{t.issue.minutes(minutes(issue.body))}</span></a>
+    </article>
+  )
 }
 
 export default async function Home({ lang }: { lang: Lang }) {
-  const t = COPY[lang]
-  const all = await dailyIssues()
-  const issues = lang === 'zh' ? all.filter(i => i.hasZh).map(i => ({ ...i, subject: i.subjectZh!, body: i.bodyZh! })) : all
-  const latest = issues[0]
-  const href = latest ? at(lang, `/issues/${latest.slug}`) : `/issues/${ARTICLES[0].slug}`
-  const first = { href, title: latest?.subject ?? ARTICLES[0].title }
-  const day = latest?.date ?? torontoDate()
-  const sunrise = sunriseMinutes(day), rise = `${Math.floor(sunrise / 60)}:${String(sunrise % 60).padStart(2, '0')}`
-  const moments: Moment[] = [
-    { at: 161, text: t.clock.start }, // The cron in vercel.json stores the draft and emails the preview at 09:00 UTC.
-    { at: localMinutes(day, 540), text: t.clock.preview }, { at: 420, text: t.clock.out }, { at: sunrise, text: t.clock.sunrise },
-    ...(sunrise > 430 ? [{ at: 425, text: SKY[lang].landed(rise) }] : []),
-  ].sort((a, b) => a.at - b.at)
+  const t = COPY[lang], zh = lang === 'zh'
+  const all = await dailyIssues(), art = coverMap(all)
+  const issues = zh ? all.filter(i => i.hasZh).map(i => ({ ...i, subject: i.subjectZh!, body: i.bodyZh! })) : all
+  const [latest, ...older] = issues
+  const day = (date: string) => dateText(date, lang, { month: 'short', day: 'numeric' })
 
   return (
     <>
-      <Header lang={lang} front />
-      <main id="main">
-        <Sunrise moments={moments} sunrise={sunrise}>
-          <div className="sun-stage">
-            <span className="sun-edge" />
-            <div className="sun-still" aria-hidden="true" />
-            <noscript><style>{`.sun-stage,.sun-still,.sun-clock{animation-delay:0s!important}`}</style></noscript>
-            <canvas className="sun-canvas" aria-hidden="true" />
-            <canvas className="sun-cast" aria-hidden="true" />
-            <Mark lang={lang} className="mark-night" />
-            <Mark lang={lang} className="mark-day" />
-            <div className="sun-words">
-              <div className="sun-title" data-flip="">
-                {lang === 'zh' ? <h1><span className="sr">Daily Brief：每天早上7点，</span>把经济和AI讲清楚</h1> : <h1><span className="sr">Daily Brief. </span>{t.title}</h1>}
-                <p><span>{t.deck}</span></p>
-              </div>
-              <div className="sun-form"><SubscribeForm lang={lang} id="join-top" /></div>
+      <Header lang={lang} twin={home(zh ? 'en' : 'zh')} />
+      <main id="main" className="home">
+        <section className="hero" aria-labelledby="hero-h">
+          <div className="hero-in">
+            <div className="hero-say">
+              <h1 id="hero-h">{t.title}</h1>
+              <p>{t.deck}</p>
+              <SubscribeForm lang={lang} id="join-top" />
             </div>
-            <div className="sun-ground">
-              <p className="sun-clock" aria-hidden="true"><b>{rise}</b> <i>AM</i></p>
-              {/* The still picture is of the sunrise, so that is what it says until the live one starts at 2:41. */}
-              <p className="sun-says">{t.clock.sunrise}</p>
-              <button className="sun-play" type="button">{t.clock.play}</button>
-              <a className="sun-skip" href="#today"><span>{latest && latest.date === torontoDate() ? t.toIssue : t.toLatest}{latest && <time dateTime={latest.date}>{dateText(latest.date, lang, { month: 'long', day: 'numeric' })}</time>}</span> <strong>{latest?.subject ?? ARTICLES[0].title}</strong></a>
-            </div>
+            {latest && <Sample lang={lang} issue={latest} />}
           </div>
-        </Sunrise>
-        <FrontPage lang={lang} issues={issues} cover={coverMap(all).get(latest?.slug ?? ARTICLES[0].slug)} />
-        <Run lang={lang} issues={all} lead={latest?.slug} />
-        <LongReads lang={lang} />
-        {all.some(i => i.hasZh) && <Editions lang={lang} issue={all.find(i => i.hasZh)!} />}
-        <Who lang={lang} />
-        <section className="close" id="subscribe" aria-labelledby="close-h">
-          <picture className="close-sky">
-            <source media="(max-aspect-ratio: 3/4)" srcSet="/sky/night-tall.webp" />
+          <picture>
+            <source media="(max-width: 640px)" srcSet="/sky/dawn-tall.webp" />
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/sky/night-wide.webp" alt="" width={1440} height={900} loading="lazy" decoding="async" />
+            <img className="hero-street" src="/sky/dawn-wide.webp" alt="" width={1389} height={868} decoding="async" />
           </picture>
-          <div className="close-in">
-            <h2 id="close-h">{t.close.title}</h2>
-            <SubscribeForm lang={lang} id="join-end" latest={first} />
-          </div>
+        </section>
+
+        {older.length > 0 && (
+          <section className="part" aria-labelledby="recent-h">
+            <div className="part-head"><h2 id="recent-h">{t.front.briefs}</h2><a className="more" href={at(lang, '/issues')}>{t.home.all}</a></div>
+            <ol className="recent">
+              {older.slice(0, RECENT).map(i => {
+                const cover = art.get(i.slug)
+                return (
+                  <li key={i.slug}><a href={at(lang, `/issues/${i.slug}`)}>
+                    <span className="recent-pic" aria-hidden="true">{cover && <Art cover={cover} />}</span>
+                    <span className="recent-text"><time dateTime={i.date}>{day(i.date)}</time><strong><Phrases text={i.subject} lang={lang} /></strong><span>{opening(i.body) ?? ''}</span></span>
+                  </a></li>
+                )
+              })}
+            </ol>
+          </section>
+        )}
+
+        {zh
+          ? <section className="part" id="long"><a className="more" href="/issues?show=long" hrefLang="en">{t.long.body}</a></section>
+          : (
+            <section className="part part--side" id="long" aria-labelledby="long-h">
+              <div className="part-head"><h2 id="long-h">{t.long.title}</h2><p>{t.long.body}</p></div>
+              <ol className="pieces">{ARTICLES.map(a => <li key={a.slug}><a href={`/issues/${a.slug}`}><strong>{a.title}</strong><time dateTime={isoDate(a.date)}>{day(isoDate(a.date))}</time></a></li>)}</ol>
+            </section>
+          )}
+
+        <Who lang={lang} />
+
+        <section className="close" id="subscribe" aria-labelledby="close-h">
+          <div><h2 id="close-h">{t.sub.title}</h2><p>{t.sub.body}</p></div>
+          <SubscribeForm lang={lang} id="join-end" latest={latest ? { href: at(lang, `/issues/${latest.slug}`), title: latest.subject } : { href: `/issues/${ARTICLES[0].slug}`, title: ARTICLES[0].title }} />
         </section>
       </main>
       <Footer lang={lang} />

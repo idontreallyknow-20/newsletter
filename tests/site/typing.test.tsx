@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Archive from '@/components/site/Archive'
 import Header from '@/components/site/Header'
 import JoinForm from '@/components/site/JoinForm'
-import Seam from '@/components/site/Seam'
 import SkyClock from '@/components/site/SkyClock'
-import { savePlace, savedPlace, under } from '@/components/site/place'
 
 const sent: string[] = []
 beforeEach(() => {
@@ -94,30 +92,6 @@ describe('what a screen reader is told', () => {
     expect(container.querySelector('output, [aria-live], [role=status]')).toBeNull(); expect(screen.getByRole('slider').getAttribute('aria-valuetext')).toBe('7:00 AM')
     expect(container.querySelector('.clock-at')!.getAttribute('aria-hidden')).toBe('true')
   })
-  it.each(['en', 'zh'] as const)('two languages side by side: the one that can be read is the page’s own, then follows the slider: %s', async lang => {
-    const { container } = render(<Seam lang={lang} slug="a" labels={{ slider: 'line', en: 'en', zh: 'zh' }} en={<p>one</p>} zh={<p>一</p>} />), open = () => [...container.querySelectorAll('article')].filter(a => !a.hasAttribute('inert')).map(a => a.textContent)
-    const slider = screen.getByRole('slider'), move = (v: string) => fireEvent.change(slider, { target: { value: v } })
-    expect(open()).toEqual([lang === 'en' ? 'one' : '一']); move('80'); expect(open()).toEqual(['one']); move('20'); expect(open()).toEqual(['一'])
-  })
-})
-
-describe('the opening comes back to where the reader was', () => {
-  const box = (el: Element, top: number, bottom: number) => { el.getBoundingClientRect = () => ({ left: 0, right: 100, top, bottom, width: 100, height: bottom - top }) as DOMRect; return el }
-  it('finds the words at a point while the browser answers with the whole page', () => {
-    document.body.innerHTML = '<header></header><main><section id="a"></section><section id="b"><p id="p"></p></section></main>'
-    const el = (s: string) => document.querySelector(s)!
-    box(el('header'), 0, 10); box(el('main'), 10, 500); box(el('#a'), 10, 200); box(el('#b'), 200, 500); box(el('#p'), 250, 300)
-    let hit: Element = document.documentElement
-    document.elementFromPoint = () => hit
-    expect([under(50, 260), under(50, 450), under(50, 100), under(50, 900)]).toEqual([el('#p'), el('#b'), el('#a'), null])
-    hit = document.body; expect(under(50, 260)).toBe(el('#p')); hit = el('header'); expect(under(50, 260)).toBe(el('header'))
-  })
-  it('remembers the part of the morning for the scroll it was at, and nothing past it', () => {
-    vi.stubGlobal('scrollY', 880.4); savePlace(0.55); expect(savedPlace()).toBe(0.55)
-    vi.stubGlobal('scrollY', 0); expect(savedPlace()).toBeNull()
-    vi.stubGlobal('scrollY', 3000); savePlace(2); expect(savedPlace()).toBeNull()
-    sessionStorage.clear(); vi.stubGlobal('scrollY', 0); expect(savedPlace()).toBeNull()
-  })
 })
 
 describe('the language switch on the archive', () => {
@@ -126,7 +100,7 @@ describe('the language switch on the archive', () => {
     render(<><Header lang="en" twin="/zh/issues" /><Archive lang="en" entries={[]} /></>)
     const there = () => { const u = new URL(screen.getByRole<HTMLAnchorElement>('link', { name: '中文' }).href); return u.pathname + u.search }
     await waitFor(() => expect(there()).toBe('/zh/issues?q=nvidia&show=long'))
-    await userEvent.click(screen.getByRole('radio', { name: 'List' })); expect(there()).toBe('/zh/issues?q=nvidia&show=long&view=list')
-    await userEvent.click(screen.getByRole('radio', { name: 'All' })); expect(there()).toBe('/zh/issues?q=nvidia&view=list')
+    await userEvent.click(screen.getByRole('radio', { name: 'Wall' })); expect(there()).toBe('/zh/issues?q=nvidia&show=long&view=wall')
+    await userEvent.click(screen.getByRole('radio', { name: 'All' })); expect(there()).toBe('/zh/issues?q=nvidia&view=wall')
   })
 })

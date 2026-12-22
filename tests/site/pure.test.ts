@@ -1,5 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { dawn } from '@/components/site/dawn'
+import { existsSync, statSync } from 'node:fs'
 import Figure from '@/components/site/Figure'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -252,28 +251,6 @@ describe('is the next issue going out?', () => {
   it('does not call a Saturday a miss on a weekday schedule', () => {
     const m = ask('2026-12-26T18:00:00Z', [], null, { ...on, schedule_frequency: 'weekdays' })
     expect([m.missedToday, m.state]).toEqual([false, 'rest'])
-  })
-})
-
-describe('the morning on the front page', () => {
-  it('the still stands at the minute the sun comes up, in any season', () => {
-    for (const date of ['2026-12-22', '2026-03-10', '2026-06-21', '2026-09-22']) { const up = sunriseMinutes(date); for (const first of [160, 165]) { const day = dawn(first, up); expect([date, Math.abs(day.minutes(day.rise) - up) <= 5]).toEqual([date, true]) } }
-  })
-  it('never runs the clock backwards, and throws the paper at 7:00 in any season', () => {
-    for (const sunrise of [336, 401, 419, 420, 421, 428, 467, 471]) {
-      const d = dawn(161, sunrise)
-      expect(Math.round(d.minutes(d.seven))).toBe(420)
-      for (let p = 0.01, before = d.minutes(0); p <= 1; p += 0.01) { const m = d.minutes(p); expect(m).toBeGreaterThanOrEqual(before); before = m }
-    }
-  })
-})
-
-describe('the Chinese title face', () => {
-  // The opening is the only thing set in it. The other titles use the reader's own Songti, so a new word there needs no new font.
-  it('is asked for by the opening alone, and holds every character of it', () => {
-    expect(readFileSync('app/site.css', 'utf8').split('\n').filter(l => l.includes('--f-song')).map(l => l.split(' {')[0])).toEqual([':lang(zh) .mark'])
-    const cut = new Set(readFileSync('app/fonts/song.txt', 'utf8')), [, first, second] = /className=\{`mark \$\{className\}`\} aria-hidden="true"><span>([\u4e00-\u9fff]+)<\/span><span>([^<]+)</.exec(readFileSync('components/site/Home.tsx', 'utf8'))!
-    expect(first + second).toBe('每天早上7点'); expect([...first + second].filter(c => c > '\x7f' && !cut.has(c))).toEqual([])
   })
 })
 
