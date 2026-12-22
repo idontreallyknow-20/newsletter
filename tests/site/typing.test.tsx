@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Archive from '@/components/site/Archive'
 import Header from '@/components/site/Header'
 import JoinForm from '@/components/site/JoinForm'
+import Seam from '@/components/site/Seam'
+import SkyClock from '@/components/site/SkyClock'
 import { savePlace, savedPlace, under } from '@/components/site/place'
 
 const sent: string[] = []
@@ -60,6 +62,30 @@ describe('a press right after typing a likely typo', () => {
     await user.type(screen.getByLabelText(/email/i), 'ada@gmial.com{Enter}'); expect(asked()).toBeTruthy()
     await user.click(screen.getByRole('button', { name: /subscribe/i })); expect(asked()).toBeNull()
     answer(Response.json({ success: true })); await waitFor(() => expect(screen.getByText('Check your email.')).toBeTruthy())
+  })
+})
+
+describe('the answer to a sign-up', () => {
+  it.each([['en', /subscribe/i, 'Check your email.', 'Change it'], ['zh', /订阅/, '请查看邮箱。', '改一下']] as const)('says which address was typed, and a wrong one can be changed: %s', async (lang, name, title, change) => {
+    render(<JoinForm lang={lang} id="j" day={1} />)
+    const user = userEvent.setup(), box = () => document.querySelector<HTMLInputElement>('input[type=email]')
+    await user.type(box()!, 'ada@exmaple.org{Enter}'); if (!sent.length) await user.click(screen.getByRole('button', { name }))
+    await waitFor(() => expect(screen.getByText(title)).toBeTruthy()); expect(document.querySelector('.join')!.textContent).toContain('ada@exmaple.org')
+    await user.click(screen.getByRole('button', { name: change }))
+    await waitFor(() => expect(document.activeElement).toBe(box())); expect(box()!.value).toBe('ada@exmaple.org')
+  })
+})
+
+describe('what a screen reader is told', () => {
+  it('the archive clock speaks once', () => {
+    const { container } = render(<SkyClock lang="en" />)
+    expect(container.querySelector('output, [aria-live], [role=status]')).toBeNull(); expect(screen.getByRole('slider').getAttribute('aria-valuetext')).toBe('7:00 AM')
+    expect(container.querySelector('.clock-at')!.getAttribute('aria-hidden')).toBe('true')
+  })
+  it.each(['en', 'zh'] as const)('two languages side by side: the one that can be read is the page’s own, then follows the slider: %s', async lang => {
+    const { container } = render(<Seam lang={lang} slug="a" labels={{ slider: 'line', en: 'en', zh: 'zh' }} en={<p>one</p>} zh={<p>一</p>} />), open = () => [...container.querySelectorAll('article')].filter(a => !a.hasAttribute('inert')).map(a => a.textContent)
+    const slider = screen.getByRole('slider'), move = (v: string) => fireEvent.change(slider, { target: { value: v } })
+    expect(open()).toEqual([lang === 'en' ? 'one' : '一']); move('80'); expect(open()).toEqual(['one']); move('20'); expect(open()).toEqual(['一'])
   })
 })
 

@@ -257,6 +257,9 @@ describe('is the next issue going out?', () => {
 })
 
 describe('the morning on the front page', () => {
+  it('the still stands at the minute the sun comes up, in any season', () => {
+    for (const date of ['2026-12-22', '2026-03-10', '2026-06-21', '2026-09-22']) { const up = sunriseMinutes(date); for (const first of [160, 165]) { const day = dawn(first, up); expect([date, Math.abs(day.minutes(day.rise) - up) <= 5]).toEqual([date, true]) } }
+  })
   it('never runs the clock backwards, and throws the paper at 7:00 in any season', () => {
     for (const sunrise of [336, 401, 419, 420, 421, 428, 467, 471]) {
       const d = dawn(161, sunrise)

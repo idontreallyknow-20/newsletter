@@ -1,13 +1,16 @@
 import { issueNumber } from '@/lib/frontpage'
 import { readFileSync } from 'node:fs'
 import type { Metadata } from 'next'
-import type { ReactNode } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { prerender } from 'react-dom/static'
 import { describe, expect, it, vi } from 'vitest'
+import { ARTICLES, getArticle } from '@/lib/articles'
 import { COPY, dateText } from '@/lib/copy'
 import { asked, choose, excerpt, fold, instead, matcher, pieces, search, type Index } from '@/lib/find'
 import { printed } from '@/lib/printed'
-import { personJsonLd } from '@/lib/seo'
+import { minutes } from '@/lib/reading'
+import { articleJsonLd, personJsonLd } from '@/lib/seo'
 import * as w from '../email/harness'
 
 vi.mock('@/lib/db', async () => ({ db: (await import('../email/harness')).db }))
@@ -53,6 +56,16 @@ describe('search reads the whole issue', () => {
     expect(search(index, '房贷利率', 'zh', date).issues[0].line).toContain('浮动利率房贷'); expect(titles('火星移民')).toEqual([])
     expect(choose('inf', hit => hit('inflation fell'))).toEqual(['inf*']); expect(choose('ai', hit => hit('ai and air'))).toEqual(['ai']); expect(matcher(['inf*'])('inflation fell')).toBe(true)
     expect(choose('央行加息', hit => hit('央行加息了'))).toEqual(['央行加息']); expect(choose('央行加息', hit => hit('加息的是央行'))).toEqual(['央行', '加息'])
+  })
+  it('a name is found whichever way it is typed, and the word that is printed is marked', () => {
+    const issue = (title: string, text: string) => ({ title, href: `/${title}`, date: '2026-12-09', figure: null, heads: '', text })
+    const zh = { issues: [issue('英伟达停售获准对华销售的AI芯片', '英伟达已经告诉客户。'), issue('通胀降到2.4%', '加拿大央行行长麦克勒姆说通胀会回落。')], words: [] }, en = { issues: [issue('Rates hold', 'Tiff Macklem said the Bank of Canada would wait.'), issue('Chips', 'Nvidia told its customers.')], words: [] }
+    const found = (i: Index, q: string, lang: 'en' | 'zh') => { const s = search(i, q, lang, date); return s.issues.map(x => [x.title.slice(0, 5), ...pieces(`${x.title} ${x.line ?? ''}`, choose(q, hit => i.issues.some(y => hit(fold(`${y.title} ${y.text}`))))).filter((_, k) => k % 2)]) }
+    for (const q of ['Nvidia', '英伟达']) expect(found(zh, q, 'zh')[0].slice(0, 2)).toEqual(['英伟达停售', '英伟达'])
+    expect(found(zh, 'Nvidia芯片', 'zh')).toHaveLength(1); expect(found(zh, '通货膨胀', 'zh')[0].slice(0, 2)).toEqual(['通胀降到2', '通胀'])
+    for (const q of ['麦克勒姆', 'Macklem', 'BoC', 'Bank of Canada']) expect([q, found(zh, q, 'zh').map(x => x[0])]).toEqual([q, ['通胀降到2']])
+    for (const q of ['BoC', 'bank of canada', '加拿大央行']) expect([q, found(en, q, 'en')]).toEqual([q, [['Rates', 'Bank of Canada']]])
+    for (const q of ['麦克勒姆', 'macklem']) expect([q, found(en, q, 'en')]).toEqual([q, [['Rates', 'Macklem']]])
   })
   it('a word of two characters is never looked up as two loose ones', () => {
     const loose = { issues: [{ title: '房租和物价', href: '/zh/issues/d', date: '2026-12-09', figure: null, heads: '', text: '房租没动，物价上涨。' }], words: [] }, found = (q: string) => search(loose, q, 'zh', date).issues.length
@@ -136,6 +149,20 @@ describe('what the public pages claim', () => {
     expect(issueNumber(issue('Nvidia’s share of China’s market had fallen to 34% by June.'))).toMatchObject({ figure: '34%', label: 'Nvidia’s share of China’s data centre AI chips' })
     expect(issueNumber(issue('Nvidia’s share of China’s market had fallen to 12% by June.'))?.figure).toBe('12%')
   })
+  it('a summary does not say more than its chart', () => {
+    const a = getArticle('canada-productivity-problem-and-ai')!, [us, ca] = a.figure.data.map(d => d.value).sort((x, y) => y - x)
+    expect([ca, us]).toEqual([26.7, 67.9]); expect(a.summary).toContain('well under half as fast'); expect(a.summary).not.toMatch(/a quarter as fast/)
+  })
+  it('a year is named, not called this one', () => { expect(said('zh')).not.toMatch(/今年/); expect(COPY.zh.long.body).toContain('2026年') })
+  it('a long read takes as long as its words do, and nobody types the time', async () => {
+    expect(readFileSync('lib/articles.ts', 'utf8')).not.toMatch(/readTime|min read/)
+    const { Long } = await import('@/components/site/IssuePage')
+    for (const a of ARTICLES) expect((await new Response((await prerender(createElement(Long, { article: a, cover: null, older: null, newer: null }))).prelude).text()).replaceAll('<!-- -->', '')).toContain(`${COPY.en.issue.long}${COPY.en.issue.comma}${COPY.en.issue.minutes(minutes([a.intro, ...a.sections.map(s => `${s.heading ?? ''} ${s.body}`)].join(' ')))}`)
+  })
+  it('names no editor for an issue AI drafted', () => {
+    const ld = (ai: boolean) => articleJsonLd({ path: '/issues/a', title: 'A', description: 'B', datePublished: '2026-12-17', section: 'C', lang: 'en', image: '/a.png', ai })
+    expect(ld(true)).not.toHaveProperty('editor'); expect(ld(true).author['@type']).toBe('Organization'); expect(ld(false).author['@type']).toBe('Person')
+  })
   it('the answer to a sign-up is true for every address', () => { expect(COPY.en.form.okTitle + COPY.en.form.okBody).not.toMatch(/You’re on the list\./); expect(COPY.zh.form.okTitle + COPY.zh.form.okBody).not.toMatch(/订阅成功/) })
   it('Chinese has one spacing rule and one Nvidia', () => {
     expect(said('zh')).not.toMatch(/[\u4e00-\u9fff] [0-9]|[0-9] [\u4e00-\u9fff]/)
@@ -156,6 +183,13 @@ describe('what the public pages claim', () => {
       const { metadata: m } = await load() as { metadata: Metadata }
       expect(m.openGraph).toMatchObject({ title: m.title, description: m.description, url, siteName: 'Daily Brief', locale: url.startsWith('/zh') ? 'zh_CN' : 'en_CA', images: [{ url: url.startsWith('/zh') ? '/share/zh/daily-brief.png' : '/share/daily-brief.png' }] })
     }
+  })
+  it('the front page and every issue say their own address, and a share picture’s words are the ones on it', async () => {
+    await w.sql('INSERT INTO sent_emails (subject, body_markdown, slug, issue_date, status, subject_zh, body_markdown_zh) VALUES ($1,$2,$3,$4,$5,$6,$7)', ['Rates', w.BODY, 'rates', '2026-12-17', 'sent', '利率', w.BODY_ZH])
+    const url = async (m: Metadata | Promise<Metadata>) => (await m).openGraph?.url, of = (slug: string) => ({ params: Promise.resolve({ slug }) })
+    const en = await import('@/app/(en)/issues/[slug]/page'), zh = await import('@/app/(zh)/zh/issues/[slug]/page')
+    expect(await Promise.all([url((await import('@/app/(en)/page')).metadata), url((await import('@/app/(zh)/zh/page')).metadata), url(en.generateMetadata(of('rates'))), url(en.generateMetadata(of(ARTICLES[0].slug))), url(zh.generateMetadata(of('rates')))])).toEqual(['/', '/zh', '/issues/rates', `/issues/${ARTICLES[0].slug}`, '/zh/issues/rates'])
+    expect(JSON.stringify((await import('@/app/(en)/page')).metadata.openGraph)).toContain('/share/daily-brief.png'); expect(JSON.stringify((await import('@/app/(en)/about/page')).metadata.openGraph)).toContain('explained at 7 AM')
   })
 })
 
@@ -181,6 +215,14 @@ describe('the pages a signed link opens', () => {
       expect(a.twin.pathname).toBe(`/${path}`); expect(Object.fromEntries(b.twin.searchParams)).toMatchObject(q)
     }
   })
+  it('nobody who gets one a week is offered one a week', async () => {
+    process.env.EMAIL_TOKEN_SECRET = w.SECRET
+    const { signReader } = await import('@/lib/secret'), page = async (email: string, page?: string) => (await show('unsubscribe', { email, token: signReader(email), ...(page && { page }) })).html
+    await w.addReader('daily@example.com'); await w.addReader('weekly@example.com', { frequency: 'weekly' })
+    expect(await page('daily@example.com')).toContain('Switch to one a week'); expect(await page('daily@example.com', 'zh')).toContain('改成每周一期')
+    for (const p of [undefined, 'zh']) expect(await page('weekly@example.com', p)).not.toMatch(/one a week|每周一期|freq=weekly/)
+  })
+  it('open at once, so an early press is not lost to the page turning', async () => { for (const p of ['preferences', 'unsubscribe', 'confirm', 'unsubscribed'] as const) expect((await show(p, {})).html).toContain('@view-transition{navigation:none}') })
   it('claim only what a signed link proves', async () => {
     process.env.EMAIL_TOKEN_SECRET = w.SECRET
     const { signReaderGrant } = await import('@/lib/secret'), t = (purpose: 'confirm' | 'undo', ms: number) => signReaderGrant({ email: 'li@example.com', language: 'en', frequency: 'daily', purpose, exp: Date.now() + ms })
