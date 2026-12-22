@@ -9,12 +9,14 @@ import Progress from '../kit/Progress'
 import Switch from '../kit/Switch'
 
 type Freq = 'daily' | 'weekly'
+/** Addresses this page has sent. A second time for the same one changes no choices, so the answer doesn't repeat them. */
+const sent = new Set<string>()
 
 /** Works as a plain form before the script arrives, or if it never does. */
 export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: string; latest?: { href: string; title: string }; day: number }) {
   const t = COPY[lang].form
   const [email, setEmail] = useState(''), [zh, setZh] = useState(lang === 'zh'), [freq, setFreq] = useState<Freq>('daily')
-  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle'), [confirm, setConfirm] = useState(false)
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle'), [confirm, setConfirm] = useState(false), [first, setFirst] = useState(true)
   const [error, setError] = useState(''), [hint, setHint] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null), after = useRef<HTMLDivElement>(null), warned = useRef(''), pressing = useRef(false), later = useRef(0), again = useRef(false)
 
@@ -53,7 +55,7 @@ export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: st
       if (!res.ok) return wrong(res.status === 429 ? t.slow : res.status === 400 ? t.bad : t.fail)
       const data = await res.json().catch(() => ({}))
       if (data?.success !== true) return wrong(t.fail) // a sign-in page from a café network also answers 200
-      setConfirm(Boolean(data.confirm)); setState('done')
+      setConfirm(Boolean(data.confirm)); setFirst(!sent.has(clean)); sent.add(clean); setState('done')
     } catch { wrong(wait.signal.aborted ? t.stall : navigator.onLine === false ? t.offline : t.fail) } finally { clearTimeout(timer) }
   }
 
@@ -62,7 +64,7 @@ export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: st
       <div ref={after} tabIndex={-1} className="join join--done" role="status">
         <p className="join-ok">{confirm ? t.confirmTitle : t.okTitle}</p>
         <p className="join-typed">{t.typed}{lang === 'zh' ? '' : ' '}<strong>{normalizeEmail(email)}</strong>{lang === 'zh' ? '。' : '. '}<span>{t.wrong}{lang === 'zh' ? '' : ' '}<button type="button" className="link" onClick={() => { again.current = true; setState('idle') }}>{t.change}</button></span></p>
-        {!confirm && <p className="join-pick">{t.okPick(zh, freq === 'weekly' ? day : null)}</p>}
+        {!confirm && first && <p className="join-pick">{t.okPick(zh, freq === 'weekly' ? day : null)}</p>}
         <p>{confirm ? t.confirmBody : t.okBody}</p>
         {latest && <p>{t.okLink} <a href={latest.href}>{latest.title}</a></p>}
       </div>

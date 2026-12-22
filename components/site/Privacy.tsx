@@ -11,7 +11,7 @@ function English() {
   return (
     <>
       <h1 className="page-h">Privacy</h1>
-      <p className="page-p">The short version: we keep your email address so we can send you the issue. We don’t sell it, show it to anyone else, or track what you read.</p>
+      <p className="page-p">The short version: we keep your email address so we can send you the issue. We don’t sell it. Only the three companies that run the newsletter for us handle it. We don’t track what you read.</p>
       <div className="legal">
         <p className="when">Last changed December 22, 2026. Daily Brief is run by Joseph Leung in Ontario, Canada, who is responsible for this information.</p>
         <section>
@@ -54,7 +54,7 @@ function English() {
           <h2>Leaving</h2>
           <div>
             <p>Every email has an Unsubscribe link. It works at once and you don’t need a password. We keep your address marked as unsubscribed, so that a mistake can’t put you back on the list.</p>
-            <p>If you want your address erased completely, ask and we’ll delete it. You can also ask what we have about you, or have it corrected.</p>
+            <p>If you want your address erased completely, ask and we’ll delete it. One unreadable mark stays, so that an old list can’t bring you back. You can also ask what we have about you, or have it corrected.</p>
           </div>
         </section>
         <section>
@@ -74,7 +74,7 @@ function Chinese() {
   return (
     <>
       <h1 className="page-h">隐私说明</h1>
-      <p className="page-p">简单说：我们保存你的邮箱，只为了把每一期发给你。不出售，不给别人看，也不追踪你读了什么。</p>
+      <p className="page-p">简单说：我们保存你的邮箱，只为了把每一期发给你。不出售，只有替我们运营通讯的三家公司会经手。我们不追踪你读了什么。</p>
       <div className="legal">
         <p className="when">最近修改：2026年12月22日。Daily Brief由加拿大安大略省的Joseph Leung运营，他对这些信息负责。</p>
         <section>
@@ -117,7 +117,7 @@ function Chinese() {
           <h2>退订</h2>
           <div>
             <p>每封邮件底部都有退订链接，立刻生效，不需要密码。我们会保留你的邮箱并标记为已退订，这样就不会因为失误又把你加回来。</p>
-            <p>如果你想彻底删除，告诉我们就会删掉。你也可以询问我们保存了什么，或者要求更正。</p>
+            <p>如果你想彻底删除，告诉我们就会删掉，只留下一个无法还原成邮箱的记号，这样旧名单就不会把你加回来。你也可以询问我们保存了什么，或者要求更正。</p>
           </div>
         </section>
         <section>

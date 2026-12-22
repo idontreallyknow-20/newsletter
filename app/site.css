@@ -684,7 +684,9 @@ mark { background: var(--lamp); color: #101a38; }
 @media (max-width: 700px) {
   .first-desk { min-height: calc(var(--w) * 1.5); }
   .first-desk::before { left: auto; right: calc(var(--w) * -.7); bottom: calc(var(--w) * -.5); }
-  .first-desk:has(.paper) .first-last { margin: calc(var(--w) * 1.36) 2px 40px auto; width: calc(var(--w) * .76); } .first-last > p { font-size: .9375rem; padding-inline: 6%; }
+  /* The paper grows with its type, and the sheet comes over the blank end of it, never over a line. */
+  .first-desk:has(.first-last) .paper { position: relative; height: auto; min-height: calc(var(--w) * 1.62); } .paper-cols { flex: 1 0 calc(var(--w) * .33 + 20px); }
+  .first-desk:has(.paper) .first-last { margin: calc(var(--w) * -.26) 2px 40px auto; width: calc(var(--w) * .76); } .first-last > p { font-size: .9375rem; padding-inline: 6%; }
 }
 @media (prefers-reduced-motion: no-preference) {
   /* The press put it there: it comes in like the one that is thrown at 7:00, and the sheet under it feels it land. */
@@ -714,6 +716,7 @@ mark { background: var(--lamp); color: #101a38; }
   .jump, .head, .foot, .acts, .aloud, .find, .turn, .issue-join, .reading, .sun, .close, .lost-pic { display: none !important; } .lost { min-height: 0; background: none; color: #000; } .lost > p:not(.row) { background: none; } body { background: #fff; color: #000; } .issue-top h1 { font-size: 40pt; } }
 /* What is pale on night blue is ink on paper, since most printers leave the blue out. */
 @media print { .p-watch, .days a, .days a time, .ed-zh, .ed-links span + span { background: #fff; color: #000; } .p-watch { border: 2px solid #000; } .p-watch h3, .ed-zh .when, .ed-links span + span a { color: #000; } }
+@media print { .arch-tools, .arch-clock { display: none !important; } .wall-month { content-visibility: visible; } :is(.wall, .arch) li { break-inside: avoid; } .sheet-card { border: 1px solid #000; } .arch-kind, .sheet-card, .sheet-card .sky, .sheet-ground, .sheet-card :is(.sheet-n, .big-n, .sheet-when, small, strong) { background: #fff; color: #000; text-shadow: none; } }
 @media (forced-colors: active) { .ed-line, .ed-line i { background: CanvasText; forced-color-adjust: none; } .ed-line i::before { border-right-color: Canvas; } .ed-line i::after { border-left-color: Canvas; } .dot, .reading i { background: CanvasText; forced-color-adjust: none; } .clock-run > span { visibility: hidden; } .clock-run input { opacity: 1; } .btn, .k-switch-track, .k-glide { border-color: ButtonText; } }
 
 /* ---- about ---- */

@@ -5,6 +5,7 @@ import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { prerender } from 'react-dom/static'
 import { describe, expect, it, vi } from 'vitest'
+import Privacy from '@/components/site/Privacy'
 import { ARTICLES, getArticle } from '@/lib/articles'
 import { COPY, dateText } from '@/lib/copy'
 import { asked, choose, excerpt, fold, instead, matcher, pieces, search, type Index } from '@/lib/find'
@@ -77,6 +78,25 @@ describe('search reads the whole issue', () => {
     expect(['december 2.4%', 'december 24,000', 'dec 45', 'march 2026', '$25 march'].flatMap(q => asked(q)).join(' ')).toBe('december 2.4% december 24,000 dec 45 march 2026 $25 march')
     expect(pieces('Out on Dec. 9 and 12月9日, not Dec. 19', asked('december 9')).filter((_, i) => i % 2)).toEqual(['Dec. 9', '12月9日']); expect(search(days, 'December 30', 'en', date).issues).toEqual([])
   })
+  it('a month is found short or long, in either language, whatever the page prints', () => {
+    const year = { issues: Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}-12`).map(d => ({ title: 'Rates', href: d, date: d, figure: null, heads: '', text: 'It may march on, and decide.' })), words: [] }
+    const [long, short, han] = ['January February March April May June July August September October November December', 'jan feb mar apr may jun jul aug sept oct nov dec', '一 二 三 四 五 六 七 八 九 十 十一 十二'].map(x => x.split(' '))
+    for (const lang of ['en', 'zh'] as const) for (let i = 0; i < 12; i++) for (const q of [long[i], short[i], `${han[i]}月`, `${i + 1}月`, `${i + 1}月份`, `2026年${i + 1}月`, `${short[i]} 2026`]) expect([lang, q, search(year, q, lang, d => dateText(d, lang)).issues[0]?.date]).toEqual([lang, q, `2026-${String(i + 1).padStart(2, '0')}-12`])
+    for (const q of ['dec', 'December', '十二月', '12月']) expect([q, search(year, q, 'en', date).issues.length]).toEqual([q, 1])
+    expect(search(year, '一月', 'zh', date).issues.map(i => i.date)).toEqual(['2026-01-12'])
+  })
+  it('a date in figures is month first, and a fraction or a slogan is left alone', () => {
+    const on = (text: string, iso = '2026-12-09') => ({ issues: [{ title: 'A', href: '/a', date: iso, figure: null, heads: '', text }], words: [] }), n = (q: string, i: Index) => search(i, q, 'en', date).issues.length
+    for (const q of ['12/9', '12/09', '12/9/2026', '2026/12/9']) expect([q, n(q, on('')), n(q, on('', '2026-12-19')), n(q, on('', '2026-09-12'))]).toEqual([q, 1, 0, 0])
+    expect(asked('24/7 50/50 1.5/2')).toEqual(['24/7', '50/50', '1.5/2']); expect(n('9/11', on('After 9/11 it closed.'))).toBe(1)
+  })
+  it('a name is found by its other spelling', () => {
+    const has = (q: string, text: string) => matcher(asked(q))(fold(text)), marks = (q: string, text: string) => pieces(text, asked(q)).filter((_, i) => i % 2)
+    for (const q of ['data center', 'data centers', 'data centre', 'data-centres', '数据中心']) for (const t of ['Nvidia’s data centre revenue', 'new data centers', '数据中心业务']) expect([q, t, has(q, t)]).toEqual([q, t, true])
+    for (const q of ['chatgpt', 'ChatGPT', 'chat gpt', 'gpt4', 'GPT-4', 'gpt']) expect([q, has(q, 'When GPT-4’s API launched')]).toEqual([q, true])
+    expect(marks('chatgpt', 'GPT-6.2 and ChatGPT')).toEqual(['GPT', 'ChatGPT']); expect(marks('gpt4', 'GPT-4-class')).toEqual(['GPT-4'])
+    expect([has('labor', 'the labour market'), has('labour', 'a labor board'), has('h200', 'the H200 chip'), has('gpt4', 'GPT-6.2')]).toEqual([true, true, true, false])
+  })
   it('a number is one word, commas and points included, and never the tail of another', () => {
     const has = (q: string, text: string) => matcher(asked(q))(fold(text)), marks = (q: string, text: string) => pieces(text, asked(q)).filter((_, i) => i % 2)
     expect(asked('6,000 jobs, rates')).toEqual(['6,000', 'jobs', 'rates'])
@@ -123,7 +143,7 @@ describe('without a script', () => {
   const css = readFileSync('app/site.css', 'utf8')
   it('nothing is shown that needs one', () => {
     expect(css).toMatch(/@media \(scripting: none\) \{ \.js \{ display: none !important; \}/)
-    for (const [file, what] of [['Archive', 'arch-tools js'], ['Archive', 'arch-clock js'], ['Actions', 'acts js']]) expect(readFileSync(`components/site/${file}.tsx`, 'utf8')).toContain(`className="${what}"`)
+    for (const [file, what] of [['Archive', 'arch-tools js'], ['Archive', 'arch-clock js'], ['Actions', 'acts js'], ['Editions', 'js']]) expect(readFileSync(`components/site/${file}.tsx`, 'utf8')).toContain(`className="${what}"`)
   })
 })
 
@@ -164,6 +184,13 @@ describe('what the public pages claim', () => {
     expect(ld(true)).not.toHaveProperty('editor'); expect(ld(true).author['@type']).toBe('Organization'); expect(ld(false).author['@type']).toBe('Person')
   })
   it('the answer to a sign-up is true for every address', () => { expect(COPY.en.form.okTitle + COPY.en.form.okBody).not.toMatch(/You’re on the list\./); expect(COPY.zh.form.okTitle + COPY.zh.form.okBody).not.toMatch(/订阅成功/) })
+  it('the privacy page counts the companies that handle an address, and says what an erased reader leaves', () => {
+    const page = (lang: 'en' | 'zh') => renderToStaticMarkup(createElement(Privacy, { lang })), en = page('en'), zh = page('zh')
+    expect(en).not.toMatch(/show it to anyone/); expect(zh).not.toContain('不给别人看')
+    expect(en).toContain('We don’t sell it. Only the three companies that run the newsletter for us handle it.'); expect(zh).toContain('不出售，只有替我们运营通讯的三家公司会经手。')
+    for (const html of [en, zh]) expect(html.match(/<li><strong>/g)).toHaveLength(3)
+    expect(en).toContain('One unreadable mark stays, so that an old list can’t bring you back.'); expect(zh).toMatch(/只留下一个无法还原成邮箱的记号，这样旧名单就不会把你加回来/)
+  })
   it('Chinese has one spacing rule and one Nvidia', () => {
     expect(said('zh')).not.toMatch(/[\u4e00-\u9fff] [0-9]|[0-9] [\u4e00-\u9fff]/)
     expect(printed('Nvidia 的 AI 芯片卖了 35 亿')).toBe('英伟达的AI芯片卖了35亿')
@@ -231,7 +258,10 @@ describe('the pages a signed link opens', () => {
     for (const q of [{}, { t: 'x.y' }]) expect(await h1('unsubscribed', q as Record<string, string>)).toEqual(['Want to leave the list?', '想退订吗？'])
     expect(await h1('confirm', { done: '1', t: t('confirm', 1e6) })).toEqual(['You’re on the list.', '订阅成功。']); expect(await h1('confirm', { done: 'back', t: t('undo', -1) })).toEqual(['You’re back on the list.', '欢迎回来。'])
     expect(await h1('confirm', { t: t('confirm', -1) })).toEqual(['That link has expired.', '这个链接已经失效。']); expect((await h1('unsubscribed', { t: t('undo', -1) }))[0]).toBe('You’re off the list.')
-    const late = await show('confirm', { t: t('undo', -1) }); expect(late.h1).toBe('That button no longer works.'); expect(late.html).toContain('one hour'); expect(late.html).not.toContain('7 days')
+    const late = await show('confirm', { t: t('undo', -1) }); expect(late.h1).toBe('That button no longer works.'); expect(late.html).toContain('It worked for one hour after you left.'); expect(late.html).not.toContain('7 days')
+    const { signReaderGrant: sign } = await import('@/lib/secret'), back = { t: sign({ email: 'li@example.com', language: 'en', frequency: 'daily', purpose: 'return', exp: Date.now() - 1 }) }
+    expect((await show('confirm', back)).html).toContain('The button in that email worked for 7 days.'); expect((await show('confirm', { ...back, page: 'zh' })).html).toContain('邮件里的按钮只在7天内有效。')
+    expect((await show('confirm', { t: t('confirm', -1) })).html).toContain('Confirm links work for 7 days.')
   })
   it('a link that fails its signature keeps its message, and the address is not repeated', async () => {
     const a = await show('preferences', { email: 'li@example.com', token: '0'.repeat(64), lang: 'zh' }), b = await show('preferences', Object.fromEntries(a.twin.searchParams))

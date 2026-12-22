@@ -16,6 +16,8 @@ export function cleanIssue(pathname: string): string | null {
 /** The missing page to show for this address, or null when something may live there. */
 export function lostPage(pathname: string): string | null {
   const path = pathname.replace(/\/+$/, '') || '/'
+  // A % that stands for nothing. Next answers it with a bare 400.
+  try { decodeURIComponent(path) } catch { return /^\/zh(?:\/|$)/.test(path) ? '/zh/lost' : '/lost' }
   if (PAGES.includes(path) || /^(?:\/zh)?\/issues\/[^/]+(?:\/opengraph-image[^/]*)?$/.test(path)) return null
   // Nobody made this site of .html or .php files, so an address like that is a page that isn't here.
   if (/\.(?:[xs]?html?|php\d?|aspx?|jsp|cfm|cgi)$/i.test(path)) return /^\/zh\//.test(path) ? '/zh/lost' : '/lost'

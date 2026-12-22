@@ -73,7 +73,7 @@ export default async function ConfirmPage(props: { searchParams: Promise<{ t?: s
           ) : was?.purpose === 'undo' || q.undo ? (
             <>
               <h1>{zh ? '这个按钮已经失效。' : 'That button no longer works.'}</h1>
-              <p className="first-due">{zh ? <>退订后一小时内可以直接反悔。现在请<a href="/zh/subscribe">再订阅一次</a>，我们会发一封邮件，按里面的按钮就能回来。</> : <>It works for one hour after you leave. <a href="/subscribe">Sign up again</a> and we will email you a button to come back.</>}</p>
+              <p className="first-due">{zh ? <>退订后一小时内可以直接反悔。现在请<a href="/zh/subscribe">再订阅一次</a>，我们会发一封邮件，按里面的按钮就能回来。</> : <>It worked for one hour after you left. <a href="/subscribe">Sign up again</a> and we will email you a button to come back.</>}</p>
             </>
           ) : !was && q.error !== 'link' ? (
             <>
@@ -83,7 +83,7 @@ export default async function ConfirmPage(props: { searchParams: Promise<{ t?: s
           ) : (
             <>
               <h1>{zh ? '这个链接已经失效。' : 'That link has expired.'}</h1>
-              <p className="first-due">{zh ? <>确认链接只在7天内有效。<a href="/zh/subscribe">再订阅一次</a>，我们会发一个新的。</> : <>Confirm links work for 7 days. <a href="/subscribe">Sign up again</a> and we will send a new one.</>}</p>
+              <p className="first-due">{zh ? <>{back ? '邮件里的按钮' : '确认链接'}只在7天内有效。<a href="/zh/subscribe">再订阅一次</a>，我们会发一个新的。</> : <>{back ? 'The button in that email worked for 7 days.' : 'Confirm links work for 7 days.'} <a href="/subscribe">Sign up again</a> and we will send a new one.</>}</p>
             </>
           )}
         </div>

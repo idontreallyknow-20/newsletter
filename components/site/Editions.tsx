@@ -17,7 +17,7 @@ export default function Editions({ lang, issue }: { lang: Lang; issue: DailyIssu
   const t = COPY[lang].editions
   return (
     <section className="ed" aria-labelledby="ed-h">
-      <div className="ed-head"><h2 id="ed-h">{t.title}</h2><p>{t.body}</p></div>
+      <div className="ed-head"><h2 id="ed-h">{t.title}</h2><p>{t.body}<span className="js">{lang === 'zh' ? '' : ' '}{t.drag}</span></p></div>
       <Seam lang={lang} slug={issue.slug} labels={{ slider: t.slider, en: t.readEn, zh: t.readZh }} en={parts('en', issue).map((p, i) => <div key={i}>{p}</div>)} zh={parts('zh', issue).map((p, i) => <div key={i}>{p}</div>)} />
     </section>
   )
