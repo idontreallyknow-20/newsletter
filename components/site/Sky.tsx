@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { preload } from 'react-dom'
 import { moonAt } from '@/lib/moon'
 import { sunriseMinutes } from '@/lib/sun'
 
@@ -38,6 +39,8 @@ function House({ n, day, all }: { n: number; day: number; all?: boolean }) {
  * the roofs, June is broad daylight. `--t` on anything above it moves the clock.
  */
 export default function Sky({ sky, date, wide, className = '', children }: { sky: SkyFacts; date: string; wide?: boolean; className?: string; children?: ReactNode }) {
+  // The first thing on an issue and on the archive, and 2 KB.
+  preload('/sky/strip.webp', { as: 'image', fetchPriority: 'high' })
   const day = Number(date.slice(8)), street = (day * 7 + Number(date.slice(5, 7))) % 4, m = sky.moon
   return (
     <span className={`sky ${wide ? 'sky--wide ' : ''}${className}`} data-day={sky.sun > 12 || undefined} aria-hidden="true" style={{ ['--sun-up' as string]: sky.sun }}>
