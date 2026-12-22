@@ -1,15 +1,22 @@
 import type { DailyIssue } from '@/lib/archive'
-import { COPY, at, dateText, torontoDate, type Lang } from '@/lib/copy'
-import { calendar } from '@/lib/run'
+import { COPY, SKY, at, dateText, torontoDate, type Lang } from '@/lib/copy'
+import { issueNumber } from '@/lib/frontpage'
+import { addDays, calendar } from '@/lib/run'
+import { localMinutes } from '@/lib/sun'
 import Tilt from '../kit/Tilt'
+import Countdown from './Countdown'
+import { Big } from './Sky'
 
-/** The proof: every morning since the first issue, with the empty ones left empty. */
-export default function Run({ lang, issues }: { lang: Lang; issues: DailyIssue[] }) {
-  const t = COPY[lang].run
-  const { months, missed } = calendar(issues.map(i => i.date), torontoDate())
-  if (!months.length) return null
+/** The last few weeks, edge to edge: every morning's figure, with the empty mornings left empty. `lead` is the issue already printed above. */
+export default function Run({ lang, issues, lead }: { lang: Lang; issues: DailyIssue[]; lead?: string }) {
+  const t = COPY[lang].run, s = SKY[lang]
+  const today = torontoDate(), hour = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', hour: 'numeric', hourCycle: 'h23' }).format(new Date()))
+  // Nothing sends on its own after noon, so from then on the next one is tomorrow's.
+  const next = hour >= 12 || issues[0]?.date === today ? addDays(today, 1) : today
+  const { days, missed } = calendar(issues.map(i => i.date), today, next)
+  if (!days.length) return null
   const by = new Map(issues.map(i => [i.date, i]))
-  const week = Array.from({ length: 7 }, (_, i) => dateText(`2026-11-0${i + 1}`, lang, { weekday: 'short' }))
+  const short = (d: string) => dateText(d, lang, { month: 'short', day: 'numeric' })
   return (
     <section className="run" aria-labelledby="run-h">
       <div className="run-head">
@@ -17,28 +24,35 @@ export default function Run({ lang, issues }: { lang: Lang; issues: DailyIssue[]
         <p>{t.body(issues.length, missed)}</p>
         <a className="btn btn--line" href={at(lang, '/issues')}>{t.all}</a>
       </div>
-      {months.slice(0, 2).map(m => (
-        <div className="month" key={m.key}>
-          <h3>{dateText(`${m.key}-15`, lang, { month: 'long', year: 'numeric' })}</h3>
-          <div className="week" aria-hidden="true">{week.map(d => <span key={d}>{d}</span>)}</div>
-          <ol className="days">
-            {m.days.map((d, i) => {
-              const issue = by.get(d.date)
-              const n = Number(d.date.slice(8))
-              const zh = lang === 'zh' && issue?.hasZh
-              return (
-                <li key={d.date} data-kind={d.kind} style={i === 0 ? { ['--start' as string]: m.first + 1 } : undefined}>
-                  {issue ? (
-                    <Tilt max={7}><a href={at(zh ? 'zh' : 'en', `/issues/${issue.slug}`)}><time dateTime={d.date}><span className="sr">{dateText(d.date, lang, { weekday: 'long', month: 'long', day: 'numeric' })}: </span><span aria-hidden="true">{n}</span></time><span className="day-title">{zh ? issue.subjectZh : issue.subject}</span></a></Tilt>
-                  ) : (
-                    <span className="day-empty"><time dateTime={d.date}><span className="sr">{dateText(d.date, lang, { month: 'long', day: 'numeric' })}. </span><span aria-hidden="true">{n}</span></time>{d.kind === 'missed' ? <span>{t.missed}</span> : d.kind === 'today' ? <span>{t.today}</span> : null}</span>
-                  )}
-                </li>
-              )
-            })}
-          </ol>
-        </div>
-      ))}
+      <div className="week" aria-hidden="true">{days.slice(0, 7).map(d => <span key={d.date}>{dateText(d.date, lang, { weekday: 'short' })}</span>)}</div>
+      <ol className="days">
+        {days.map((d, i) => {
+          const issue = by.get(d.date), zh = lang === 'zh' && issue?.hasZh
+          const n = Number(d.date.slice(8)), long = dateText(d.date, lang, { weekday: 'long', month: 'long', day: 'numeric' })
+          const when = <time dateTime={d.date}><span className="sr">{long}</span><span aria-hidden="true" className="day-n">{n}</span><span aria-hidden="true" className="day-long">{short(d.date)}</span></time>
+          if (issue) {
+            const figure = issueNumber(zh ? { ...issue, body: issue.bodyZh! } : issue)?.figure, here = issue.slug === lead
+            return (
+              <li key={d.date} data-kind="issue" data-here={here || undefined}>
+                <Tilt max={5}><a href={here ? '#today' : at(zh ? 'zh' : 'en', `/issues/${issue.slug}`)}>
+                  {when}{figure && <Big figure={figure} />}<span className="day-title">{here ? s.above : zh ? issue.subjectZh : issue.subject}</span>
+                </a></Tilt>
+              </li>
+            )
+          }
+          if (d.kind === 'next') return <li key={d.date} data-kind="next"><div className="day-empty">{when}<Countdown lang={lang} at={Date.parse(`${d.date}T00:00:00Z`) + (420 - localMinutes(d.date, 0)) * 60000} /><span>{s.next}</span></div></li>
+          // On a phone a run of empty mornings is one thin strip, carried by its last day.
+          let from = i
+          while (days[from - 1]?.kind === 'missed') from--
+          const last = d.kind === 'missed' && days[i + 1]?.kind !== 'missed'
+          return (
+            <li key={d.date} data-kind={d.kind} data-strip={last || undefined}>
+              <div className="day-empty">{when}{d.kind === 'missed' && <span className="day-none">{s.none}</span>}{d.kind === 'today' && <span>{t.today}</span>}</div>
+              {last && <p className="day-strip" aria-hidden="true"><span>{from < i ? s.span(short(days[from].date), short(d.date)) : short(d.date)}</span><span>{s.none}</span></p>}
+            </li>
+          )
+        })}
+      </ol>
     </section>
   )
 }

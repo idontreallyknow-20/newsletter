@@ -1,22 +1,15 @@
 import { markdownToHtml } from '@/lib/markdown'
-import { sentences, mainFigure, plain, wordsIn, type WordCut } from '@/lib/frontpage'
+import { plain } from '@/lib/frontpage'
 
-export interface Block { html: string; heading: boolean; notes: Pick<WordCut, 'term' | 'meaning'>[]; figure: string | null }
+export interface Block { html: string; heading: string | null }
 
-/** An issue as blocks, so a term can be explained in the margin of the paragraph that uses it. */
+/** An issue as blocks, so the page can point at each heading. */
 export function blocks(markdown: string): Block[] {
-  let pulled = false
-  return markdown.replace(/\r/g, '').split(/\n{2,}/).map(b => b.trim()).filter(Boolean).map(b => {
-    const heading = /^#{1,6}\s/.test(b)
-    let figure: string | null = null
-    if (!heading && !pulled) {
-      const s = sentences(plain(b)).find(x => mainFigure(x))
-      if (s) { figure = mainFigure(s); pulled = true }
-    }
+  return markdown.replace(/\r/g, '').split(/\n{2,}/).map(b => b.trim()).filter(Boolean).map(b => ({
     // An issue has one h1, the page's own.
-    const html = markdownToHtml(b.replace(/^#\s/, '## '))
-    return { html, heading, notes: wordsIn({ body: b, slug: '', date: '' }), figure }
-  })
+    html: markdownToHtml(b.replace(/^#\s/, '## ')),
+    heading: plain(/^#{1,6}\s+(.+)/.exec(b)?.[1] ?? '') || null,
+  }))
 }
 
 /** Minutes to read. Chinese is counted in characters. */

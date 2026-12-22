@@ -1,7 +1,7 @@
 import { ARTICLES } from '@/lib/articles'
 import { dailyIssues } from '@/lib/archive'
 import { isoDate } from '@/lib/copy'
-import { issueFigure, parseIssue, wordsIn } from '@/lib/frontpage'
+import { issueNumber, parseIssue, wordsIn } from '@/lib/frontpage'
 
 export const revalidate = 300
 
@@ -17,7 +17,7 @@ export async function GET() {
     const at = zh ? '/zh/issues/' : '/issues/', seen = new Set<string>()
     return {
       issues: [
-        ...daily.map(i => ({ title: i.subject, href: at + i.slug, date: i.date, figure: issueFigure(i), more: parseIssue(i.body).sections.map(s => s.heading).join(' ') })),
+        ...daily.map(i => ({ title: i.subject, href: at + i.slug, date: i.date, figure: issueNumber(i)?.figure ?? null, more: parseIssue(i.body).sections.map(s => s.heading).join(' ') })),
         ...ARTICLES.map(a => ({ title: a.title, href: `/issues/${a.slug}`, date: isoDate(a.date), figure: null, more: `${a.tag} ${a.summary}` })),
       ].sort((a, b) => b.date.localeCompare(a.date)),
       words: daily.flatMap(i => wordsIn(i).map(w => ({ term: w.term, meaning: w.meaning, href: at + i.slug }))).filter(w => { const k = w.term.toLowerCase(); return !seen.has(k) && !!seen.add(k) }),

@@ -102,6 +102,25 @@ const zh: typeof en = {
   sub: { title: '订阅明天这一期', body: '大约在多伦多时间早上7点送到。一个话题，大约三分钟，每个来源都写明。' },
 }
 
+// ---- the month, the scene over an issue, and the morning you can move ----
+const skyEn = {
+  landed: 'The issue is out. The sun isn’t up yet.',
+  above: 'The story above', none: 'No issue', next: 'Next issue due', nextAt: '7:00 AM', wait: (h: number, m: number) => (h ? `${h} h ${m} min` : `${m} min`),
+  span: (a: string, b: string) => `${a} to ${b}`,
+  gap: (a: string, b: string) => `Nothing went out from ${a} to ${b}.`,
+  time: 'Time of morning', timeHelp: 'Drag the clock. Every sky follows that day’s own sunrise.',
+  sources: 'Sources', others: 'The other seven', english: '',
+}
+const skyZh: typeof skyEn = {
+  landed: '这一期已经送到，太阳还没出来。',
+  above: '就是上面这一篇', none: '没有出刊', next: '下一期', nextAt: '早上7点', wait: (h, m) => (h ? `${h}小时${m}分` : `${m}分钟`),
+  span: (a, b) => `${a}至${b}`,
+  gap: (a, b) => `${a}至${b}没有出刊。`,
+  time: '早上几点', timeHelp: '拖动时间，每一张天空都会跟着那天真实的日出变化。',
+  sources: '来源', others: '另外七篇', english: '八篇长文，目前只有英文',
+}
+export const SKY = { en: skyEn, zh: skyZh }
+
 export const COPY = { en, zh }
 export type Copy = typeof en
 export const home = (lang: Lang) => (lang === 'zh' ? '/zh' : '/')

@@ -1,5 +1,5 @@
 import { dailyIssues } from '@/lib/archive'
-import { COPY, at, torontoDate, type Lang } from '@/lib/copy'
+import { COPY, SKY, at, torontoDate, type Lang } from '@/lib/copy'
 import { localMinutes, sunriseMinutes } from '@/lib/sun'
 import { ARTICLES } from '@/lib/articles'
 import Editions from './Editions'
@@ -12,8 +12,11 @@ import SubscribeForm from './SubscribeForm'
 import Sunrise, { type Moment } from './Sunrise'
 import Who from './Who'
 
-function Mark({ className }: { className: string }) {
-  return <span className={`mark ${className}`} aria-hidden="true"><span>Daily<span className="dot" /></span><span>Brief</span></span>
+/** The name in English, the promise in Chinese. Either way the sun ends up as the full stop. */
+function Mark({ lang, className }: { lang: Lang; className: string }) {
+  return lang === 'zh'
+    ? <span className={`mark ${className}`} aria-hidden="true"><span>每天早上</span><span>7点前<span className="dot" /></span></span>
+    : <span className={`mark ${className}`} aria-hidden="true"><span>Daily<span className="dot" /></span><span>Brief</span></span>
 }
 
 export default async function Home({ lang }: { lang: Lang }) {
@@ -27,6 +30,7 @@ export default async function Home({ lang }: { lang: Lang }) {
   const moments: Moment[] = [
     { at: 161, text: t.clock.start }, // The cron in vercel.json stores the draft and emails the preview at 09:00 UTC.
     { at: localMinutes(day, 540), text: t.clock.preview }, { at: 420, text: t.clock.out }, { at: sunrise, text: t.clock.sunrise },
+    ...(sunrise > 430 ? [{ at: 425, text: SKY[lang].landed }] : []),
   ].sort((a, b) => a.at - b.at)
 
   return (
@@ -39,24 +43,25 @@ export default async function Home({ lang }: { lang: Lang }) {
             <div className="sun-still" aria-hidden="true" />
             <noscript><style>{`.sun-still{background-image:var(--dawn)}`}</style></noscript>
             <canvas className="sun-canvas" aria-hidden="true" />
-            <Mark className="mark-night" />
-            <Mark className="mark-day" />
+            <Mark lang={lang} className="mark-night" />
+            <Mark lang={lang} className="mark-day" />
             <div className="sun-words">
               <div className="sun-title" data-flip="night">
-                <h1><span className="sr">Daily Brief. </span>{t.title}</h1>
-                <p>{t.deck}</p>
+                {lang === 'zh' ? <h1><span className="sr">Daily Brief：每天早上7点前，</span>讲清楚经济和AI</h1> : <h1><span className="sr">Daily Brief. </span>{t.title}</h1>}
+                <p><span>{t.deck}</span></p>
               </div>
               <div className="sun-form"><SubscribeForm lang={lang} id="join-top" latest={href} /></div>
             </div>
             <div className="sun-ground">
               <p className="sun-clock" aria-hidden="true"><b>2:41</b> <i>AM</i></p>
-              <p className="sun-says">{moments[0].text}</p>
+              {/* The still picture is of sunrise, so that is what it says until the live one starts at 2:41. */}
+              <p className="sun-says">{t.clock.sunrise}</p>
               <a className="sun-skip" href="#today">{latest && latest.date === torontoDate() ? t.toIssue : t.toLatest}</a>
             </div>
           </div>
         </Sunrise>
         <FrontPage lang={lang} issues={issues} />
-        <Run lang={lang} issues={all} />
+        <Run lang={lang} issues={all} lead={latest?.slug} />
         <LongReads lang={lang} />
         {all.some(i => i.hasZh) && <Editions lang={lang} issue={all.find(i => i.hasZh)!} />}
         <Who lang={lang} />
