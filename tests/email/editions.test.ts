@@ -25,6 +25,23 @@ describe('Chinese readers', () => {
     w.at(`${DAY}T11:05:00Z`); await w.runSend()
     expect(to('zh@example.com')[0].html).not.toContain('央行今天加息')
   })
+  it.each([['after', true], ['before', false]])('AI Chinese queued %s the owner wrote another story stays home', async (_n, first) => {
+    await zhReader(); await w.setting('autosend_enabled', 'true'); await w.setting('schedule_frequency', 'daily'); w.at(`${DAY}T03:00:00Z`)
+    const drafts = await import('@/app/api/drafts/route'), queued = await import('@/app/api/drafts/queue/route')
+    const own = () => drafts.POST(w.post('/x', { language: 'en', writtenBy: 'owner', subject: 'Rents', bodyMarkdown: OWN, issueDate: DAY }))
+    const chinese = async () => { const r = await queued.POST(w.post('/x', { subject: '加息了', bodyMarkdown: w.BODY_ZH, language: 'zh', issueDate: DAY }, { authorization: `Bearer ${w.CRON}` })); return [r.status, (await r.json()).error] }
+    if (first) { await own(); expect(await chinese()).toEqual([409, 'owner_wrote_it']) } else { expect(await chinese()).toEqual([409, 'english_first']); await own() }
+    const { GET } = await import('@/app/api/cron/generate/route'); w.at(`${DAY}T09:05:00Z`); await GET(w.cronGet('/x')); w.at(`${DAY}T11:05:00Z`); await w.runSend()
+    expect(to('zh@example.com')[0].subject).toBe('Rents')
+  })
+  it.each([['owner', 'ai', '这一期由Joseph Leung撰写。中文版由AI翻译。'], ['ai', 'owner', '英文稿由AI连夜起草，中文版由Joseph Leung撰写。'], ['ai', 'ai', '稿子由AI连夜起草。'], ['owner', 'owner', '这一期由Joseph Leung撰写。</p>']])('English by %s, Chinese by %s: the label names both', async (en, zh, says) => {
+    await zhReader(); await w.readyIssue(DAY); await w.sql(`UPDATE drafts SET written_by = CASE language WHEN 'en' THEN $1 ELSE $2 END`, [en, zh]); w.at(`${DAY}T11:05:00Z`); await w.runSend()
+    expect(to('zh@example.com')[0].html).toContain(says)
+  })
+  it('get an AI draft in English with no word about a Chinese author', async () => {
+    await zhReader(); await w.readyIssue(DAY, { zh: false }); w.at(`${DAY}T11:05:00Z`); await w.runSend()
+    expect(to('zh@example.com')[0].html).toContain('稿子由AI连夜起草'); expect(to('zh@example.com')[0].html).not.toContain('中文版由')
+  })
   it('get the English with a note, and no claim that AI translated it', async () => {
     await zhReader(); await w.readyIssue(DAY, { zh: false }); await w.sql(`UPDATE drafts SET written_by='owner'`); w.at(`${DAY}T11:05:00Z`); await w.runSend()
     const { html } = to('zh@example.com')[0]

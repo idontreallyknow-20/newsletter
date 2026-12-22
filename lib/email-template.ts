@@ -37,8 +37,9 @@ export interface EmailTemplateOptions {
   mailingAddress?: string
   /** True when replies reach an inbox someone reads (the reply_to setting). */
   replies?: boolean
-  /** Who wrote this issue, and its Chinese edition. AI unless told otherwise. */
+  /** Who wrote this issue. AI unless told otherwise. */
   writtenBy?: string | null
+  /** Who made the Chinese edition: 'owner', 'ai', or 'none' when a Chinese reader gets the English text. */
   writtenByZh?: string | null
   /** Why this person got this email. Defaults to "you subscribed". */
   reason?: string
@@ -76,6 +77,7 @@ export const EMAIL_STRINGS = {
     how: (first: string) => `Drafted overnight with AI. ${first} gets it by email before it goes out and can stop it.`,
     wrote: (author: string) => `${author} wrote this issue.`,
     translated: '',
+    chinese: () => '',
     reply: (first: string) => `Reply to this email and it reaches ${first}.`,
     reason: (name: string) => `You are getting this because you subscribed to ${name}.`,
     readOnline: 'Read this on the web',
@@ -89,12 +91,20 @@ export const EMAIL_STRINGS = {
     how: (first: string) => `稿子由AI连夜起草。发出之前，${first}会先收到，也可以叫停。`,
     wrote: (author: string) => `这一期由${author}撰写。`,
     translated: '中文版由AI翻译。',
+    chinese: (author: string) => `英文稿由AI连夜起草，中文版由${author}撰写。`,
     reply: (first: string) => `直接回复这封邮件，${first}就能收到。`,
     reason: (name: string) => `你收到这封邮件，是因为你订阅了${name}。`,
     readOnline: '在网页上阅读',
     preferences: '订阅设置',
     unsubscribe: '退订',
   },
+}
+
+/** The line in the footer that says who made this edition. It names both writers when they differ. */
+function madeBy(t: (typeof EMAIL_STRINGS)[EmailLanguage], author: string, by: Pick<EmailTemplateOptions, 'writtenBy' | 'writtenByZh'>): string {
+  const own = by.writtenByZh === 'owner'
+  if (by.writtenBy === 'owner') return t.wrote(author) + (own || by.writtenByZh === 'none' ? '' : t.translated)
+  return (own && t.chinese(author)) || t.how(author.split(/\s+/)[0])
 }
 
 /** "Saturday, September 5, 2026" from "2026-09-05", without touching the host timezone. */
@@ -279,7 +289,7 @@ ${banner ? `
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td class="rule-ink t-muted" style="border-top:3px solid ${INK};padding:18px 0 0;${small}">
-                    <p style="margin:0 0 10px;">${escapeHtml(t.who(rawName, author))}${zh ? '' : ' '}${escapeHtml(opts.writtenBy === 'owner' ? t.wrote(author) + (opts.writtenByZh === 'owner' ? '' : t.translated) : t.how(firstName))}</p>${opts.replies ? `
+                    <p style="margin:0 0 10px;">${escapeHtml(t.who(rawName, author))}${zh ? '' : ' '}${escapeHtml(madeBy(t, author, opts))}</p>${opts.replies ? `
                     <p style="margin:0 0 10px;">${escapeHtml(t.reply(firstName))}</p>` : ''}
                     <p style="margin:0 0 6px;">${escapeHtml(opts.reason ?? t.reason(rawName))}</p>
                     <div>${opts.readOnlineUrl ? footLink(opts.readOnlineUrl, t.readOnline) : ''}${opts.preferencesUrl ? footLink(opts.preferencesUrl, t.preferences) : ''}${footLink(opts.unsubscribeUrl, t.unsubscribe)}</div>
@@ -312,7 +322,7 @@ export function buildEmailText(opts: Omit<EmailTemplateOptions, 'bodyHtml' | 'ba
     opts.subject,
     opts.bodyText,
     '* * *',
-    `${t.who(name, author)}${language === 'zh' ? '' : ' '}${opts.writtenBy === 'owner' ? t.wrote(author) + (opts.writtenByZh === 'owner' ? '' : t.translated) : t.how(firstName)}`,
+    `${t.who(name, author)}${language === 'zh' ? '' : ' '}${madeBy(t, author, opts)}`,
     opts.replies ? t.reply(firstName) : '',
     opts.reason ?? t.reason(name),
     [
