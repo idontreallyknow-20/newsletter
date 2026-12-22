@@ -1,36 +1,31 @@
 import { ARTICLES } from '@/lib/articles'
 import { dailyIssues, type DailyIssue } from '@/lib/archive'
 import { COPY, at, dateText, isoDate, type Lang } from '@/lib/copy'
-import { moonAtSeven } from '@/lib/moon'
-import { sunriseMinutes } from '@/lib/sun'
-import { issueFigure, parseIssue, plain, sentences, wordsIn } from '@/lib/frontpage'
+import { issueNumber, parseIssue, plain, sentences, wordsIn } from '@/lib/frontpage'
 import Archive, { type Entry } from './Archive'
 import Footer from './Footer'
 import Header from './Header'
 import { headline } from './LongReads'
+import { skyOn } from './Sky'
+import SkyClock from './SkyClock'
 import SubscribeForm from './SubscribeForm'
 
 const other = (lang: Lang, path: string) => at(lang === 'zh' ? 'en' : 'zh', path)
 const inLang = (lang: Lang, all: DailyIssue[]) => (lang === 'zh' ? all.filter(i => i.hasZh).map(i => ({ ...i, subject: i.subjectZh!, body: i.bodyZh! })) : all)
-
-/** Minutes the sun had been up at 7:00 in Toronto. Below zero, it was still on its way. */
-const sunUp = (date: string) => 420 - sunriseMinutes(date)
-
-const moonUp = (date: string) => { const m = moonAtSeven(date); return m.altitude > 2 && m.lit > 0.02 ? m : null }
 
 export async function ArchivePage({ lang }: { lang: Lang }) {
   const t = COPY[lang].archive
   const entries: Entry[] = [
     ...inLang(lang, await dailyIssues()).map((i): Entry => {
       const { intro, sections } = parseIssue(i.body)
-      return { slug: i.slug, href: at(lang, `/issues/${i.slug}`), date: i.date, kind: 'daily', title: i.subject, figure: issueFigure(i), sun: sunUp(i.date), moon: moonUp(i.date), text: sentences(plain(intro.join(' ')))[0] ?? '', terms: `${sections.map(s => s.heading).join(' ')} ${wordsIn(i).map(w => w.term).join(' ')}` }
+      return { slug: i.slug, href: at(lang, `/issues/${i.slug}`), date: i.date, kind: 'daily', title: i.subject, figure: issueNumber(i)?.figure ?? null, sky: skyOn(i.date), text: sentences(plain(intro.join(' ')))[0] ?? '', terms: `${sections.map(s => s.heading).join(' ')} ${wordsIn(i).map(w => w.term).join(' ')}` }
     }),
-    ...ARTICLES.map((a): Entry => ({ slug: a.slug, href: `/issues/${a.slug}`, date: isoDate(a.date), kind: 'long', title: a.title, figure: headline(a).value, sun: sunUp(isoDate(a.date)), moon: moonUp(isoDate(a.date)), text: a.summary, terms: `${a.tag} ${a.sections.map(s => s.heading ?? '').join(' ')}`, lang: lang === 'zh' ? 'en' : undefined })),
+    ...ARTICLES.map((a): Entry => ({ slug: a.slug, href: `/issues/${a.slug}`, date: isoDate(a.date), kind: 'long', title: a.title, figure: headline(a).value, sky: skyOn(isoDate(a.date)), text: a.summary, terms: `${a.tag} ${a.sections.map(s => s.heading ?? '').join(' ')}`, lang: lang === 'zh' ? 'en' : undefined })),
   ].sort((a, b) => b.date.localeCompare(a.date))
   return (
     <>
       <Header lang={lang} here="archive" twin={other(lang, '/issues')} />
-      <main id="main" className="page"><h1 className="page-h">{t.title}</h1><p className="page-p">{t.body}</p><Archive lang={lang} entries={entries} /></main>
+      <main id="main" className="page page--arch"><div className="arch-top"><div><h1 className="page-h">{t.title}</h1><p className="page-p">{t.body}</p></div><SkyClock lang={lang} /></div><Archive lang={lang} entries={entries} /></main>
       <Footer lang={lang} />
     </>
   )

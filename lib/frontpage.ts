@@ -6,15 +6,11 @@ import type { DailyIssue } from '@/lib/archive'
 export interface Section { heading: string; paragraphs: string[] }
 export interface Cut { text: string; slug: string; date: string }
 export interface NumberCut extends Cut { figure: string }
-export interface QuoteCut extends Cut { quote: string; source: string }
 export interface WordCut extends Cut { term: string; meaning: string }
 export interface FrontPage {
-  lead: DailyIssue & { intro: string; sections: Section[]; headings: string[] }
+  lead: DailyIssue & { intro: string; sections: Section[] }
   takeaway: string[]
-  numbers: NumberCut[]
-  quote: QuoteCut | null
   words: WordCut[]
-  briefs: (Cut & { subject: string })[]
 }
 
 export const plain = (md: string) => md.replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/(^|\s)[*_]([^*_]+)[*_]/g, '$1$2').trim()
@@ -64,10 +60,26 @@ export function mainFigure(sentence: string): string | null {
   return all[0] ?? null
 }
 
-/** The figure to print big for an issue: one from a line that stands alone, or else the first one it names. */
-export function issueFigure(issue: DailyIssue): string | null {
+/** The figure to print big for an issue, with the sentence it comes from: one that stands alone, or else the first that names one. */
+export function issueNumber(issue: DailyIssue): NumberCut | null {
+  const own = numbersIn(issue)[0]
+  if (own) return own
   const { intro, sections } = parseIssue(issue.body)
-  return numbersIn(issue)[0]?.figure ?? [...intro, ...sections.flatMap(s => s.paragraphs)].flatMap(p => sentences(plain(p))).map(mainFigure).find(Boolean) ?? null
+  for (const text of [...intro, ...sections.flatMap(s => s.paragraphs)].flatMap(p => sentences(plain(p)))) {
+    const figure = mainFigure(text)
+    if (figure) return { figure, text, slug: issue.slug, date: issue.date }
+  }
+  return null
+}
+
+/** The web pages an issue links to, each once, in the order it names them. */
+export function sourcesIn(body: string): { label: string; href: string; host: string }[] {
+  const out: { label: string; href: string; host: string }[] = []
+  for (const [, label, href] of body.matchAll(/(?<!!)\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g)) {
+    if (!URL.canParse(href) || out.some(x => x.href === href)) continue
+    out.push({ label: plain(label), href, host: new URL(href).hostname.replace(/^www\./, '') })
+  }
+  return out
 }
 
 function numbersIn(issue: DailyIssue): NumberCut[] {
@@ -79,24 +91,7 @@ function numbersIn(issue: DailyIssue): NumberCut[] {
       // A line that leans on the one before it makes no sense on its own.
       // Neither does one about "this morning" a week later, or one that was still a forecast.
       const [min, max] = /[\u4e00-\u9fff]/.test(s) ? [18, 90] : [50, 190]
-      if (figure && s.length >= min && s.length <= max && !/^(?:这|那|它|他|她|其中|但|而|所以|如果)/.test(s) && !/今天|今早|明天|昨天|预计|将会|会在/.test(s) && !/\b(?:this morning|today|tomorrow|yesterday|expects?|expected|will)\b/i.test(s) && !/^(?:That|This|These|Those|It|He|She|They|Its|His|Her|And|But|So|Here|Both|If|Revisions)\b/.test(s)) out.push({ figure, text: s, slug: issue.slug, date: issue.date })
-    }
-  }
-  return out
-}
-
-function quotesIn(issue: DailyIssue): QuoteCut[] {
-  const { sections } = parseIssue(issue.body)
-  const out: QuoteCut[] = []
-  for (const p of sections.flatMap(s => s.paragraphs)) {
-    for (const s of sentences(plain(p))) {
-      const m = /["“]([^"“”]{8,150})["”]/.exec(s)
-      if (!m || (s.match(/["“”]/g) ?? []).length > 2) continue
-      const quote = m[1].replace(/[,，。]$/, '')
-      // Only when the same sentence names who said it. "He said" is no use on its own.
-      const en = /(?:\b[A-Z][\w’'-]+ (?:said|told|called|quoted|wrote|warned)\b|\b(?:quoted|told)\b.*\b[A-Z][a-z]+ [A-Z][a-z]+)/.test(s) && !/^(?:He|She|They)\b/.test(s) && quote.split(' ').length >= 5
-      const zh = /[\u4e00-\u9fff]/.test(quote) && quote.length >= 8 && /说|称|表示|告诉|警告/.test(s) && !/^[他她]/.test(s)
-      if (en || zh) out.push({ quote, source: s, text: s, slug: issue.slug, date: issue.date })
+      if (figure && s.length >= min && s.length <= max && !/^(?:这|那|它|他|她|其中|但|而|所以|如果)/.test(s) && !/今天|今早|明天|昨天|预计|预测|预期|将会|会在/.test(s) && !/\b(?:this morning|today|tomorrow|yesterday|expects?|expected|forecasts?|will)\b/i.test(s) && !/^(?:That|This|These|Those|It|He|She|They|Its|His|Her|And|But|So|Here|Both|If|Revisions)\b/.test(s)) out.push({ figure, text: s, slug: issue.slug, date: issue.date })
     }
   }
   return out
@@ -120,25 +115,15 @@ export function wordsIn(issue: Pick<DailyIssue, 'body' | 'slug' | 'date'>): Word
 
 /** Built from newest first. Null when there is nothing to print. */
 export function frontPage(issues: DailyIssue[]): FrontPage | null {
-  const [today, ...past] = issues
+  const [today] = issues
   if (!today) return null
   const { intro, sections } = parseIssue(today.body)
   const last = sections.at(-1)
-  const isTakeaway = Boolean(last && /takeaway|watch|what to do/i.test(last.heading))
-  const numbers: NumberCut[] = []
-  // The strongest line of each of the last few issues, so the page is a week and not one story.
-  for (const i of issues.slice(0, 7)) {
-    const pick = numbersIn(i).find(n => !numbers.some(x => x.figure === n.figure))
-    if (pick) numbers.push(pick)
-    if (numbers.length === 4) break
-  }
+  const isTakeaway = Boolean(last && sections.length > 1 && /takeaway|watch|what to do|^(?:要点|总结|我的建议|接下来)/i.test(last.heading))
   return {
-    lead: { ...today, intro: plain(intro.join(' ')), sections: sections.slice(0, isTakeaway ? -1 : undefined).map(s => ({ heading: s.heading, paragraphs: s.paragraphs.map(plain) })), headings: sections.map(s => s.heading) },
+    lead: { ...today, intro: plain(intro.join(' ')), sections: sections.slice(0, isTakeaway ? -1 : undefined).map(s => ({ heading: s.heading, paragraphs: s.paragraphs.map(plain) })) },
     takeaway: isTakeaway ? sentences(plain(last!.paragraphs.join(' '))) : [],
-    numbers,
-    quote: issues.slice(0, 7).flatMap(quotesIn)[0] ?? null,
     words: dedupe(issues.slice(0, 14).flatMap(wordsIn)).slice(0, 5),
-    briefs: past.slice(0, 6).map(i => ({ subject: i.subject, text: sentences(plain(parseIssue(i.body).intro.join(' ')))[0] ?? '', slug: i.slug, date: i.date })),
   }
 }
 

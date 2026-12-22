@@ -32,22 +32,30 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       el.dataset.live = ''
       const find = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!
       const stage = find('.sun-stage'), dot = find('.mark-day .dot'), ground = find('.sun-ground'), words = find('.sun-words'), clock = find('.sun-clock b'), half = find('.sun-clock i'), says = find('.sun-says')
+      const caption = says.textContent // what the still picture shows
       const flips = [...el.querySelectorAll<HTMLElement>('[data-flip]')]
       const nav = document.querySelector<HTMLElement>('.head')
-      let W = 0, H = 0, R = 0, G = 0, span = 1, dx = 0, dy = 0, dr = 0, tops: number[] = []
+      let W = 0, H = 0, R = 0, G = 0, low = 0, girth = 0, span = 1, dx = 0, dy = 0, dr = 0, tops: number[] = []
       let want = 0, p = -1, frame = 0, spoke = -1
       let intro = performance.now(), lens = 0, lensTo = 0, px = 0, py = 0
       const first = moments[0].at, last = Math.max(sunrise + 8, 7 * 60 + 4)
 
       const measure = () => {
         const s = stage.getBoundingClientRect(), d = dot.getBoundingClientRect()
-        const g = ground.offsetHeight, r = Math.max(60, s.bottom - words.getBoundingClientRect().bottom - g - 12)
+        const g = ground.offsetHeight, end = words.getBoundingClientRect().bottom, free = s.bottom - end - g
+        // The words don't fit on one screen: this reader gets the finished page, which grows with them.
+        if (free < 24) return false
+        // Where the form sits under the headline, the sun waits below it, over lower roofs.
+        const stacked = s.width < 641, r = Math.max(48, stacked ? free * 0.6 : free - 12)
+        low = stacked ? (end - s.top + free * 0.45) / s.height : 0
+        girth = Math.min(s.width * 0.2, free * 0.42)
         const fresh = Math.abs(s.width - W) > 1 || Math.abs(s.height - H) > 1 || Math.abs(r - R) > 8 || Math.abs(g - G) > 4
         W = s.width; H = s.height; R = r; G = g
         span = Math.max(1, el.offsetHeight - H)
         dx = d.left + d.width / 2 - s.left; dy = d.top + d.height / 2 - s.top; dr = d.width / 2
         tops = flips.map(f => { const r = f.getBoundingClientRect(); return (r.top + r.height / 2 - s.top) / H })
         if (fresh) sky.size(W, H, R, G)
+        return true
       }
 
       const draw = (now: number) => {
@@ -55,10 +63,10 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         const minutes = p < 0.42 ? mix(first, sunrise - 7, p / 0.42) : mix(sunrise - 7, last, (p - 0.42) / 0.58)
         const light = mix(-0.42, 1.62, ramp(p, 0.22, 0.98) * 0.55 + clamp((p - 0.22) / 0.76) * 0.45)
         const up = ramp(p, 0.36, 0.7), dock = ramp(p, 0.72, 0.95)
-        const big = Math.min(H * 0.17, W * 0.26)
+        const big = low ? girth : Math.min(H * 0.105, W * 0.1)
         const s: Sky = {
           light, soft: 0.24, lit: mix(0.04, 1, clamp(p / 0.62)), glow: ramp(p, 0.2, 0.42) * (1 - ramp(p, 0.72, 0.94)),
-          sun: [mix(W * 0.5, dx, dock), mix(mix(H * 1.05, H * 0.5, up), dy, dock), mix(big, dr, dock)],
+          sun: [mix(W * (low ? 0.3 : 0.525), dx, dock), mix(mix(H * 1.05, H * (low || 0.56), up), dy, dock), mix(big, dr, dock)],
           fade: 1, lens, pointer: [px, py], cell: 6.5,
         }
         const born = clamp((now - intro) / 900)
@@ -105,7 +113,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         want = clamp(y / span)
         if (y < el.offsetHeight + 50) ask()
       }
-      const resize = () => { measure(); scroll(); ask() }
+      const resize = () => { if (!measure()) { stop(); return } scroll(); ask() }
       const move = (e: PointerEvent) => {
         if (e.pointerType !== 'mouse') return
         const r = stage.getBoundingClientRect()
@@ -116,7 +124,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       const out = () => { lensTo = 0; ask() }
       const lost = (e: Event) => { e.preventDefault(); delete el.dataset.live; el.dataset.still = ''; stopAll() }
 
-      measure()
+      if (!measure()) { delete el.dataset.live; el.dataset.still = ''; return }
       want = clamp(-el.getBoundingClientRect().top / span); p = want
       if (p > 0.02) intro = -1e9
       tick(performance.now())
@@ -131,6 +139,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         window.removeEventListener('scroll', scroll); document.removeEventListener('visibilitychange', ask)
         stage.removeEventListener('pointermove', move); stage.removeEventListener('pointerleave', out)
         stage.style.removeProperty('--line'); delete stage.dataset.sun
+        says.textContent = caption; flips.forEach(f => { f.dataset.flip = 'night' })
         if (nav) delete nav.dataset.sky
       }
       stop = () => { canvas.removeEventListener('webglcontextlost', lost); stopAll(); delete el.dataset.live; el.dataset.still = '' }

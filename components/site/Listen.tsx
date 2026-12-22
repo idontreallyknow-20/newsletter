@@ -10,7 +10,7 @@ const SPEEDS = [1, 1.25, 1.5]
 
 /** One spoken bit per sentence: Chrome stops long ones halfway. Each remembers where it sits on the page. */
 function script(root: Element): Bit[] {
-  return [...root.querySelectorAll<HTMLElement>('h1, .prose h2, .prose h3, .prose p, .prose li')].filter(el => !el.closest('.margin, .fin, .figure') && !(el.tagName === 'P' && el.parentElement?.tagName === 'LI')).flatMap(el => {
+  return [...root.querySelectorAll<HTMLElement>('h1, .prose h2, .prose h3, .prose p, .prose li')].filter(el => !el.closest('.sources, .fin, .figure') && !(el.tagName === 'P' && el.parentElement?.tagName === 'LI')).flatMap(el => {
     const all = el.textContent ?? ''
     let from = 0
     return sentences(all).map(text => { const start = Math.max(0, all.indexOf(text, from)); from = start + text.length; return { el, node: null, start, text } })

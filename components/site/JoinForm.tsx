@@ -11,7 +11,7 @@ import Switch from '../kit/Switch'
 type Freq = 'daily' | 'weekly'
 
 /** Works as a plain form before the script arrives, or if it never does. */
-export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: string; latest?: string; day: number }) {
+export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: string; latest?: { href: string; title: string }; day: number }) {
   const t = COPY[lang].form
   const [email, setEmail] = useState(''), [zh, setZh] = useState(lang === 'zh'), [freq, setFreq] = useState<Freq>('daily')
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle'), [confirm, setConfirm] = useState(false)
@@ -51,7 +51,7 @@ export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: st
         <p className="join-ok">{confirm ? t.confirmTitle : t.okTitle}</p>
         {!confirm && <p>{t.okPick(zh, freq === 'weekly' ? day : null)}</p>}
         <p>{confirm ? t.confirmBody : t.okBody}</p>
-        {latest && <p><a href={latest}>{t.okLink}</a></p>}
+        {latest && <p>{t.okLink} <a href={latest.href}>{latest.title}</a></p>}
       </div>
     )
   }

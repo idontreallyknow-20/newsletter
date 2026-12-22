@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import * as copies from '@/lib/copies'
 import type { Copy } from '@/lib/copies'
@@ -5,8 +6,9 @@ import { issueSystemPrompt, issueUserPrompt, translationPrompt } from '@/lib/gen
 import { returnTo } from '@/lib/return-to'
 import { settingsWarnings } from '@/lib/settings'
 import type { DailyIssue } from '@/lib/archive'
+import { COPY, SKY } from '@/lib/copy'
 import { describe as summary } from '@/lib/describe'
-import { frontPage, mainFigure, plain, sentences } from '@/lib/frontpage'
+import { frontPage, issueNumber, mainFigure, plain, sentences, sourcesIn } from '@/lib/frontpage'
 import { importRows } from '@/lib/import-rows'
 import { morning } from '@/lib/morning'
 import { printed } from '@/lib/printed'
@@ -22,13 +24,19 @@ const issue = (o: Partial<DailyIssue> = {}): DailyIssue => ({
 
 describe('the front page is cut from issues, never written', () => {
   it('uses only words the issue printed', () => {
-    const f = frontPage([issue()])!, all = plain(issue().body)
-    expect(f.numbers.map(n => n.figure)).toEqual(['2.25%'])
-    expect(f.quote?.quote).toBe('we have room to wait and see')
+    const f = frontPage([issue()])!, n = issueNumber(issue())!, all = plain(issue().body)
+    expect(n.figure).toBe('2.25%')
     expect(f.takeaway).toEqual(['Watch January 27.', 'Then check your renewal date.'])
-    for (const s of [f.numbers[0].text, f.quote!.source, ...f.takeaway, f.words[0].term, f.words[0].meaning]) expect(all).toContain(s)
+    for (const s of [n.text, ...f.takeaway, f.words[0].term, f.words[0].meaning]) expect(all).toContain(s)
   })
   it('prints nothing when there is nothing', () => { expect(frontPage([])).toBeNull() })
+  it('does not print a forecast as the figure', () => {
+    expect(issueNumber(issue({ body: 'The Bank expects growth of 4% in the year after next in most provinces. The rate that banks pay for overnight money was 2.25% in November.' }))?.figure).toBe('2.25%')
+    expect(issueNumber(issue({ body: 'No figures here.' }))).toBeNull()
+  })
+  it('lists each linked page once, and only web pages', () => {
+    expect(sourcesIn('[A **b**](https://www.bank.example/x) and [again](https://www.bank.example/x), [mail](mailto:a@b.example), ![pic](https://p.example/i.png)')).toEqual([{ label: 'A b', href: 'https://www.bank.example/x', host: 'bank.example' }])
+  })
   it('leaves out a figure it cannot place', () => {
     expect(mainFigure('It went from 1% to 2% to 3% to 4% to 5% and 6% and 7%.')).toBeNull()
     expect(mainFigure('Nothing changed.')).toBeNull()
@@ -37,10 +45,8 @@ describe('the front page is cut from issues, never written', () => {
 })
 
 describe('reading page', () => {
-  it('puts a word beside the paragraph that uses it', () => {
-    const b = blocks(issue().body)
-    expect(b.filter(x => x.notes.length).map(x => x.notes[0].term)).toEqual(['term premium'])
-    expect(b.filter(x => x.figure)).toHaveLength(1)
+  it('names its headings, for the list beside the text', () => {
+    expect(blocks(issue().body).flatMap(b => b.heading ?? [])).toEqual(['What happened', 'The takeaway'])
   })
   it('counts Chinese by character', () => { expect(minutes('字'.repeat(1200))).toBe(3); expect(minutes('word '.repeat(690))).toBe(3); expect(minutes('')).toBe(1) })
   it('describes an issue without markdown, cut at a word', () => {
@@ -59,14 +65,22 @@ describe('typeset quotes', () => {
 })
 
 describe('the calendar', () => {
+  const kinds = (c: ReturnType<typeof calendar>) => Object.fromEntries(c.days.map(d => [d.date, d.kind]))
   it('shows a morning with no issue as a miss, but not today', () => {
-    const c = calendar(['2026-12-06', '2026-12-07', '2026-12-09'], '2026-12-10')
+    const c = calendar(['2026-12-06', '2026-12-07', '2026-12-09'], '2026-12-10', '2026-12-11'), k = kinds(c)
     expect(c.missed).toBe(1)
-    const day = (d: string) => c.months[0].days.find(x => x.date === d)!.kind
-    expect([day('2026-12-05'), day('2026-12-06'), day('2026-12-08'), day('2026-12-10'), day('2026-12-11')]).toEqual(['before', 'issue', 'missed', 'today', 'ahead'])
+    expect(c.days).toHaveLength(7)
+    expect([k['2026-12-06'], k['2026-12-08'], k['2026-12-10'], k['2026-12-11'], k['2026-12-12']]).toEqual(['issue', 'missed', 'today', 'next', 'ahead'])
   })
-  it('crosses a year, newest month first', () => { expect(calendar(['2026-12-30'], '2027-01-02').months.map(m => m.key)).toEqual(['2027-01', '2026-12']); expect(addDays('2026-12-31', 1)).toBe('2027-01-01') })
-  it('is empty before the first issue', () => { expect(calendar([], '2026-12-10')).toEqual({ months: [], missed: 0 }) })
+  it('counts misses in weeks it no longer shows', () => {
+    const c = calendar(['2026-10-01'], '2026-12-10', '2026-12-11')
+    expect(c.days).toHaveLength(35); expect(c.days[0].kind).toBe('missed'); expect(c.missed).toBe(69)
+  })
+  it('crosses a year in whole weeks', () => {
+    const c = calendar(['2026-12-30'], '2027-01-02', '2027-01-03')
+    expect([c.days[0].date, c.days.at(-1)!.date, c.missed]).toEqual(['2026-12-27', '2027-01-09', 2]); expect(kinds(c)['2026-12-29']).toBe('before'); expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
+  })
+  it('is empty before the first issue', () => { expect(calendar([], '2026-12-10', '2026-12-11')).toEqual({ days: [], missed: 0 }) })
 })
 
 describe('Toronto sunrise', () => {
@@ -108,6 +122,14 @@ describe('is the next issue going out?', () => {
   it('does not call a Saturday a miss on a weekday schedule', () => {
     const m = ask('2026-12-26T18:00:00Z', [], null, { ...on, schedule_frequency: 'weekdays' })
     expect([m.missedToday, m.state]).toEqual([false, 'rest'])
+  })
+})
+
+describe('the Chinese title face', () => {
+  it('holds every character the titles use', () => {
+    const cut = new Set(readFileSync('app/fonts/song.txt', 'utf8')), t = COPY.zh
+    const titles = [t.run.title, t.editions.title, t.who.title, t.close.title, t.archive.title, SKY.zh.english, '每天早上7点前'].join('')
+    expect([...new Set(titles)].filter(c => /[^\x00-\x7f]/.test(c) && !cut.has(c))).toEqual([])
   })
 })
 

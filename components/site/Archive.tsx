@@ -2,16 +2,17 @@
 
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { COPY, dateText, type Lang } from '@/lib/copy'
+import { COPY, SKY, dateText, type Lang } from '@/lib/copy'
 import { asked, excerpt, fold, instead, loadIndex, matcher, pieces, type Index } from '@/lib/find'
-import type { Moon } from '@/lib/moon'
+import { addDays } from '@/lib/run'
 import { kept } from '@/lib/kept'
 import Glide from '../kit/Glide'
 import { still } from '../kit/motion'
 import Search from '../kit/Search'
 import Sheet from './Sheet'
+import type { SkyFacts } from './Sky'
 
-export interface Entry { slug: string; href: string; date: string; kind: 'daily' | 'long'; title: string; text: string; lang?: 'en'; terms: string; figure: string | null; sun: number; moon: Moon | null }
+export interface Entry { slug: string; href: string; date: string; kind: 'daily' | 'long'; title: string; text: string; lang?: 'en'; terms: string; figure: string | null; sky: SkyFacts }
 type Show = 'all' | 'daily' | 'long' | 'kept'
 type View = 'wall' | 'list'
 
@@ -62,6 +63,7 @@ export default function Archive({ lang, entries }: { lang: Lang; entries: Entry[
   }, [index, words, show, mine, lang])
   const change = (v: View) => shuffle(() => setView(v))
   let month = ''
+  const whole = show === 'all' && !words.length
   return (
     <>
       <div className="arch-tools">
@@ -73,7 +75,7 @@ export default function Archive({ lang, entries }: { lang: Lang; entries: Entry[
       {found.length === 0 ? (
         <div className="arch-none"><p className="arch-none-h">{show === 'kept' && !words.length ? t.kept : words.length ? COPY[lang].find.none(late.trim()) : t.none}</p><p>{show === 'kept' && !words.length ? t.noneKept : t.noneBody}</p>{words.length > 0 && show === 'all' && full && <p className="find-other">{COPY[lang].find.instead} {instead(full).map(o => <button key={o} type="button" className="btn btn--line" onClick={() => setQ(o)}>{o}</button>)}</p>}</div>
       ) : view === 'wall' ? (
-        <ol className="wall">{found.map(e => <li key={e.slug} style={{ ['--vt' as string]: `s-${e.slug}` }}><Sheet entry={e} lang={lang} /></li>)}</ol>
+        <Wall entries={found} lang={lang} whole={whole} />
       ) : (
         <ol className="arch">
           {found.map(e => {
@@ -94,4 +96,24 @@ export default function Archive({ lang, entries }: { lang: Lang; entries: Entry[
       )}
     </>
   )
+}
+
+/** Month by month. Seen whole, the newest sheet is the biggest and a long silence says how long it was. */
+function Wall({ entries, lang, whole }: { entries: Entry[]; lang: Lang; whole: boolean }) {
+  const months: Entry[][] = []
+  for (const e of entries) {
+    if (months.at(-1)?.[0].date.slice(0, 7) === e.date.slice(0, 7)) months.at(-1)!.push(e)
+    else months.push([e])
+  }
+  const day = (d: string, year = true) => dateText(d, lang, { month: 'long', day: 'numeric', ...(year && { year: 'numeric' }) })
+  return months.map((m, i) => {
+    const after = months[i - 1]?.at(-1)?.date, quiet = whole && after && addDays(m[0].date, 35) < after
+    return (
+      <section key={m[0].date.slice(0, 7)} className="wall-month">
+        {quiet && <p className="wall-gap"><span>{SKY[lang].gap(day(addDays(m[0].date, 1), m[0].date.slice(0, 4) !== after.slice(0, 4)), day(addDays(after, -1)))}</span></p>}
+        <h2><span>{dateText(m[0].date, lang, { month: 'long', year: 'numeric' })}</span><small>{COPY[lang].archive.count(m.length)}</small></h2>
+        <ol className="wall">{m.map((e, k) => { const lead = whole && !i && !k; return <li key={e.slug} data-lead={lead || undefined} style={{ ['--vt' as string]: `s-${e.slug}` }}><Sheet entry={e} lang={lang} lead={lead} /></li> })}</ol>
+      </section>
+    )
+  })
 }

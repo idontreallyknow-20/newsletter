@@ -1,22 +1,26 @@
 import type { ReactNode } from 'react'
-import { COPY, at, dateText, isoDate, type Lang } from '@/lib/copy'
+import { COPY, SKY, at, dateText, isoDate, type Lang } from '@/lib/copy'
 import { SITE_URL, articleJsonLd, breadcrumbJsonLd } from '@/lib/seo'
+import { issueNumber, sourcesIn } from '@/lib/frontpage'
 import { blocks, minutes } from '@/lib/reading'
 import { describe } from '@/lib/describe'
 import { markdownToHtml } from '@/lib/markdown'
 import type { Article } from '@/lib/articles'
 import type { DailyIssue } from '@/lib/archive'
 import Actions from './Actions'
+import Contents from './Contents'
 import Figure from './Figure'
 import Footer from './Footer'
 import Header from './Header'
+import { headline } from './LongReads'
 import { JsonLd } from './Page'
+import Sky, { Big, skyOn } from './Sky'
 import SubscribeForm from './SubscribeForm'
 
 export interface Neighbour { href: string; title: string; date: string }
 
-function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, children, side, ld }: {
-  lang: Lang; twin?: string; slug: string; date: string; kind: string; by: string; title: string; mins: number; older: Neighbour | null; newer: Neighbour | null; children: ReactNode; side?: ReactNode; ld: unknown
+function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, children, figure, contents, sources = [], ld }: {
+  lang: Lang; twin?: string; slug: string; date: string; kind: string; by: string; title: string; mins: number; older: Neighbour | null; newer: Neighbour | null; children: ReactNode; figure: { value: string; label: string } | null; contents: { id: string; text: string }[]; sources?: ReturnType<typeof sourcesIn>; ld: unknown
 }) {
   const t = COPY[lang], i = t.issue
   return (
@@ -27,24 +31,32 @@ function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, ch
       <main id="main" className="issue">
         <article>
           <header className="issue-top">
+            <Sky wide sky={skyOn(date)} date={date} className="scene-sky">{figure && <Big figure={figure.value} className="scene-n" />}</Sky>
             <p className="folio"><span><time dateTime={date}>{dateText(date, lang)}</time></span><span>{kind}{i.comma}{i.minutes(mins)}</span></p>
             <h1 className={title.length > (lang === 'zh' ? 22 : 62) ? 'is-long' : undefined}>{title}</h1>
+            {figure && <p className="scene-label"><b>{figure.value}</b> {figure.label}</p>}
             <div className="issue-meta">
               <p>{by}{twin && <> <a href={twin} lang={lang === 'zh' ? 'en' : 'zh-CN'} hrefLang={lang === 'zh' ? 'en-CA' : 'zh-CN'}>{lang === 'zh' ? 'Read it in English' : '读中文版'}</a></>}</p>
               <Actions lang={lang} slug={slug} title={title} path={at(lang, `/issues/${slug}`)} />
             </div>
           </header>
-          {side}
-          <div className="prose">{children}<p className="fin"><span className="dot" />{i.end}</p></div>
+          <div className="read">
+            {contents.length > 1 && <Contents title={i.inThis} items={contents} />}
+            <div className="prose">
+              {children}
+              {sources.length > 0 && <section className="sources" aria-labelledby="sources-h"><h2 id="sources-h">{SKY[lang].sources}</h2><ol>{sources.map(s => <li key={s.href}><a href={s.href} rel="noopener">{s.label}</a> <span>{s.host}</span></li>)}</ol></section>}
+              <p className="fin"><span className="dot" />{i.end}</p>
+            </div>
+          </div>
         </article>
+        <section className="issue-join" aria-labelledby="join-h">
+          <div><h2 id="join-h">{t.close.title}</h2><p>{t.sub.body}</p></div>
+          <SubscribeForm lang={lang} id="join-issue" latest={newer ?? older ?? undefined} />
+        </section>
         <nav className="turn" aria-label={t.nav.archive}>
           {older ? <a href={older.href} rel="prev"><span className="when">{i.older}{i.comma}{dateText(older.date, lang, { month: 'short', day: 'numeric' })}</span><strong>{older.title}</strong></a> : <span />}
           {newer ? <a href={newer.href} rel="next"><span className="when">{i.newer}{i.comma}{dateText(newer.date, lang, { month: 'short', day: 'numeric' })}</span><strong>{newer.title}</strong></a> : <span />}
         </nav>
-        <section className="issue-join" aria-labelledby="join-h">
-          <div><h2 id="join-h">{t.close.title}</h2><p>{t.sub.body}</p></div>
-          <SubscribeForm lang={lang} id="join-issue" />
-        </section>
       </main>
       <Footer lang={lang} />
     </>
@@ -54,25 +66,15 @@ function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, ch
 export function Daily({ lang, issue, older, newer, sentAt, bodyHtml }: { lang: Lang; issue: DailyIssue; older: Neighbour | null; newer: Neighbour | null; sentAt: Date; bodyHtml: string | null }) {
   const zh = lang === 'zh', i = COPY[lang].issue
   const title = zh ? issue.subjectZh! : issue.subject, body = zh ? issue.bodyZh! : issue.body
-  const parts = body ? blocks(body) : []
+  const parts = body ? blocks(body) : [], n = issueNumber({ ...issue, body })
   const path = at(lang, `/issues/${issue.slug}`)
   const ld = [
     articleJsonLd({ path, title, description: describe(issue, lang), datePublished: sentAt.toISOString(), section: 'Economics and AI', wordCount: body.split(/\s+/).length, lang, image: `${path}/opengraph-image`, ai: issue.writtenBy === 'ai' }),
     breadcrumbJsonLd([{ name: 'Daily Brief', url: `${SITE_URL}${zh ? '/zh' : ''}` }, { name: COPY[lang].archive.title, url: `${SITE_URL}${at(lang, '/issues')}` }, { name: title, url: `${SITE_URL}${path}` }]),
   ]
   return (
-    <Frame lang={lang} twin={zh ? `/issues/${issue.slug}` : issue.hasZh ? `/zh/issues/${issue.slug}` : undefined} slug={issue.slug} date={issue.date} kind={i.daily} by={issue.writtenBy === 'ai' ? i.by : zh && issue.writtenByZh === 'ai' ? i.byTranslated : i.byLong} title={title} mins={minutes(body)} older={older} newer={newer} ld={ld}>
-      {parts.length ? parts.map((b, n) => (
-        <div className="block" key={n}>
-          <div dangerouslySetInnerHTML={{ __html: b.html }} />
-          {(b.figure || b.notes.length > 0) && (
-            <aside className="margin">
-              {b.figure && <p className="pull" aria-hidden="true">{b.figure}</p>}
-              {b.notes.map(w => <p className="note" key={w.term}><strong>{w.term}</strong> {w.meaning}</p>)}
-            </aside>
-          )}
-        </div>
-      )) : <div dangerouslySetInnerHTML={{ __html: bodyHtml ?? '' }} />}
+    <Frame lang={lang} twin={zh ? `/issues/${issue.slug}` : issue.hasZh ? `/zh/issues/${issue.slug}` : undefined} slug={issue.slug} date={issue.date} kind={i.daily} by={issue.writtenBy === 'ai' ? i.by : zh && issue.writtenByZh === 'ai' ? i.byTranslated : i.byLong} title={title} mins={minutes(body)} older={older} newer={newer} ld={ld} figure={n && { value: n.figure, label: n.text }} contents={parts.flatMap((b, k) => (b.heading ? [{ id: `part-${k}`, text: b.heading }] : []))} sources={sourcesIn(body)}>
+      {parts.length ? parts.map((b, n) => <div className="block" key={n} id={b.heading ? `part-${n}` : undefined} dangerouslySetInnerHTML={{ __html: b.html }} />) : <div dangerouslySetInnerHTML={{ __html: bodyHtml ?? '' }} />}
     </Frame>
   )
 }
@@ -86,12 +88,12 @@ export function Long({ article: a, older, newer }: { article: Article; older: Ne
     breadcrumbJsonLd([{ name: 'Daily Brief', url: SITE_URL }, { name: COPY.en.archive.title, url: `${SITE_URL}/issues` }, { name: a.title, url: `${SITE_URL}/issues/${a.slug}` }]),
   ]
   return (
-    <Frame lang="en" slug={a.slug} date={date} kind={i.long} by={i.byLong} title={a.title} mins={parseInt(a.readTime)} older={older} newer={newer} ld={ld}>
+    <Frame lang="en" slug={a.slug} date={date} kind={i.long} by={i.byLong} title={a.title} mins={parseInt(a.readTime)} older={older} newer={newer} ld={ld} figure={headline(a)} contents={a.sections.flatMap((s, n) => (s.heading ? [{ id: `part-${n}`, text: s.heading }] : []))} sources={sourcesIn(a.sections.map(s => s.body).join('\n\n'))}>
       <div className="block"><p>{a.intro}</p></div>
       {a.sections.map((s, n) => (
         <div key={n}>
           {n === mid && <Figure figure={a.figure} id={`fig-${a.slug}`} />}
-          {s.heading && <h2>{s.heading}</h2>}
+          {s.heading && <h2 id={`part-${n}`}>{s.heading}</h2>}
           {s.body.split('\n\n').map((p, k) => <div className="block" key={k} dangerouslySetInnerHTML={{ __html: markdownToHtml(p) }} />)}
         </div>
       ))}
