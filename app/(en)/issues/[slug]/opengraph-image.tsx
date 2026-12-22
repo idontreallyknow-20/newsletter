@@ -12,5 +12,5 @@ export default async function Image(props: { params: Promise<{ slug: string }> }
   const a = getArticle(slug)
   if (a) return card({ title: a.title, foot: `Long read, ${a.date}` })
   const issue = await dailyIssue(slug)
-  return card(issue ? { title: issue.subject, foot: dateText(issue.date, 'en') } : { title: 'The economy and AI, explained by 7 AM', foot: 'dailybriefhq.com' })
+  return card(issue ? { title: issue.subject, foot: dateText(issue.date, 'en') } : { title: 'The economy and AI, explained at 7 AM', foot: 'dailybriefhq.com' })
 }

@@ -10,7 +10,7 @@ export const WEEKDAYS = {
 const en = {
   skip: 'Skip to the page',
   nav: { today: 'Today', archive: 'Archive', words: 'Words', about: 'About', subscribe: 'Subscribe', other: '中文' },
-  title: 'The economy and AI, explained by 7 AM',
+  title: 'The economy and AI, explained at 7 AM',
   find: { button: 'Search', label: 'Search every issue, word and number', hint: 'A company or a word', issues: 'Issues', words: 'Words', latest: 'The latest', none: (q: string) => `No results for “${q}”.`, instead: 'Try', wait: 'Loading the issues', all: 'Open the archive', close: 'Close', keys: 'Press / to open this from any page.', fail: 'The list didn’t load. Try the archive.' },
   listen: { play: 'Listen', pause: 'Pause', resume: 'Resume', stop: 'Stop', speed: 'Speed', now: 'Reading aloud', left: (m: number) => `about ${m} min` },
   deck: 'One story a morning, in plain words, with its main sources named.',
@@ -62,7 +62,7 @@ const en = {
 const zh: typeof en = {
   skip: '跳到正文',
   nav: { today: '今天', archive: '往期', words: '词汇', about: '关于（英文）', subscribe: '订阅', other: 'English' },
-  title: '每天早上7点前，讲清楚经济和AI',
+  title: '每天早上7点，讲清楚经济和AI',
   find: { button: '搜索', label: '搜索每一期、每个词和数字', hint: '公司，或者一个词', issues: '往期', words: '词汇', latest: '最近几期', none: (q: string) => `没有找到“${q}”。`, instead: '试试', wait: '正在加载', all: '打开往期', close: '关闭', keys: '在任何页面按 / 都能打开。', fail: '列表没有加载出来，去往期看看吧。' },
   listen: { play: '听', pause: '暂停', resume: '继续', stop: '停止', speed: '语速', now: '正在朗读', left: (m: number) => `约${m}分钟` },
   deck: '每天早上一个话题，用大白话讲，主要来源都会写明。',
@@ -114,7 +114,7 @@ const zh: typeof en = {
 // ---- the month, the scene over an issue, and the morning you can move ----
 const skyEn = {
   landed: 'The issue is out. The sun isn’t up yet.',
-  above: 'The story above', none: 'No issue', next: 'Next issue due', nextAt: '7:00 AM', wait: (h: number, m: number) => (h ? `${h} h ${m} min` : `${m} min`),
+  above: 'The story above', none: 'No issue', next: 'Next issue due', nextAt: '7:00 AM', wait: (h: number, m: number) => (h ? `${h}\u00a0h ${m}\u00a0min` : `${m}\u00a0min`),
   span: (a: string, b: string) => `${a} to ${b}`,
   gap: (a: string, b: string) => `Nothing went out from ${a} to ${b}.`,
   time: 'Time of morning', timeHelp: 'Drag the clock. Every sky follows that day’s own sunrise.',
@@ -122,7 +122,7 @@ const skyEn = {
 }
 const skyZh: typeof skyEn = {
   landed: '这一期已经送到，太阳还没出来。',
-  above: '就是上面这一篇', none: '没有出刊', next: '下一期', nextAt: '早上7点', wait: (h, m) => (h ? `${h}小时${m}分` : `${m}分钟`),
+  above: '就是上面这一篇', none: '没有出刊', next: '下一期', nextAt: '早上7点', wait: (h, m) => (h ? `${h}\u2060小\u2060时\u200b${m}\u2060分` : `${m}\u2060分\u2060钟`),
   span: (a, b) => `${a}至${b}`,
   gap: (a, b) => `${a}至${b}没有出刊。`,
   time: '早上几点', timeHelp: '拖动时间，每一张天空都会跟着那天真实的日出变化。',

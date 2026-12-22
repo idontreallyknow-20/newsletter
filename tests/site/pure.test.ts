@@ -128,7 +128,7 @@ describe('is the next issue going out?', () => {
 describe('the Chinese title face', () => {
   it('holds every character the titles use', () => {
     const cut = new Set(readFileSync('app/fonts/song.txt', 'utf8')), t = COPY.zh
-    const titles = [t.run.title, t.editions.title, t.who.title, t.close.title, t.archive.title, SKY.zh.english, '每天早上7点前'].join('')
+    const titles = [t.run.title, t.editions.title, t.who.title, t.close.title, t.archive.title, SKY.zh.english, '每天早上7点'].join('')
     expect([...new Set(titles)].filter(c => /[^\x00-\x7f]/.test(c) && !cut.has(c))).toEqual([])
   })
 })

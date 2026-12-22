@@ -8,5 +8,5 @@ export const revalidate = 86400
 
 export default async function Image(props: { params: Promise<{ slug: string }> }) {
   const issue = await dailyIssue((await props.params).slug)
-  return card(issue?.subjectZh ? { title: issue.subjectZh, foot: dateText(issue.date, 'zh'), zh: true } : { title: '每天早上7点前，讲清楚经济和AI', foot: 'dailybriefhq.com', zh: true })
+  return card(issue?.subjectZh ? { title: issue.subjectZh, foot: dateText(issue.date, 'zh'), zh: true } : { title: '每天早上7点，讲清楚经济和AI', foot: 'dailybriefhq.com', zh: true })
 }
