@@ -3,7 +3,7 @@
 // the name and address, which put people who had left back on the list. The
 // columns nobody understood are named, so the owner can see what was missed.
 export interface ImportRow { email: string; name: string; language: string; frequency: string; status: string }
-export interface Sheet { rows: ImportRow[]; /** Columns with something in them that changed nothing. */ unused: string[]; /** Columns with a date for a few people, which may be when they left. Only the owner can tell. */ ask: { name: string; people: number }[]; /** Those with fewer than eight different values, and what they are. */ few: { name: string; values: string[] }[]; problems: string[]; /** A stray quotation mark swallowed cells, maybe the one that says somebody left, so this can't be imported. */ broken: boolean }
+export interface Sheet { rows: ImportRow[]; /** Columns with something in them that changed nothing. */ unused: string[]; /** Columns of dates, which may be when people left. Only the owner can tell. */ ask: { name: string; people: number }[]; /** Those with fewer than eight different values, and what they are. */ few: { name: string; values: string[] }[]; problems: string[]; /** A stray quotation mark swallowed cells, maybe the one that says somebody left, so this can't be imported. */ broken: boolean }
 type Raw = Record<string, unknown>
 
 /** From the one nobody may undo to the one that gets mail. When a file says two things about someone, the first of these wins. */
@@ -20,7 +20,7 @@ const ELSE = /name|address$|姓名|link|url|token|order|purchase|refund|booking|
 const skip = (k: string) => EMAIL.test(k) || ELSE.test(k) || (PHONE.test(k) && !/mail/.test(k))
 
 /** Anything in one of these, a date above all, means they left. */
-const GONE = /unsub|opt(ed)?out|disabled|deactivat|do(nt|not)(e?mail|contact|send|market|disturb)|^no(more)?e?mails?$|^dn[ce]$|suppress|cancel|blocked|blacklist|blocklist|inactive|deleted|d[ée]s(abonn|inscri)|^(date|day)?(removed?|removal|left|leave|leaving|stop(ped)?|quit|end(ed)?|exit(ed)?|banned|excluded?)(at|on|date|day|time)?$|退[订訂出]|取消[订訂][阅閱]|拒收|停用|黑名单/
+const GONE = /unsub|opt(ed)?out|disabled|deactivat|do(nt|not)(e?mail|contact|send|market|disturb)|^no(more)?e?mails?$|^dn[ce]$|suppress|cancel|blocked|blacklist|blocklist|inactive|deleted|^(not|nolonger)(subscribed|active)|d[ée]s(abonn|inscri)|^(date|day)?(removed?|removal|left|leave|leaving|stop(ped)?|quit|end(ed)?|exit(ed)?|banned|excluded?)(at|on|date|day|time|since)?$|^(off|gone|out)(the)?(list)?since$|退[订訂出]|取消[订訂][阅閱]|拒收|停用|黑名单/
 /** Mailchimp calls a dead address "cleaned". */
 const BOUNCED = /^(e?mail|is|has|hard)*bounced?(at|on|date|time)?$|^clean(ed)?(at|on|date|time|campaign\w*)?$|^退信/, SPAM = /complain|spam|投诉/
 /** A "no" in one of these means they never said yes, or took it back. */
@@ -132,13 +132,14 @@ function unusedColumns(data: Raw[], is: Kinds): string[] {
 /** A date as a spreadsheet writes it, and not any number. */
 const DAY = /^\d{1,4}([-/.]\d{1,2}[-/.]\d{1,4}|年\d{1,2}月(\d{1,2}日)?)(?=$|[\sT])|^(19|20)\d{6}$|^((mon|tue|wed|thu|fri|sat|sun)[a-z]*,? )?(\d{1,2}(st|nd|rd|th)? )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?( \d|$)/i
 const isDate = (v: string) => /\d/.test(v) && (DAY.test(v) || DAY.test(bare(v)))
-/** Dates that say something else. */
-const OTHER_DATE = /start|join|birth|dob|bday|anniversary|creat|added|import|since|regist|confirm|sign(ed)?up|updat|modif|chang|last(e?mail|open|click|seen|sent|visit|activ|contact|engag|log)|first|open|click|renew|生日|加入|注册|註冊|创建|創建|开始|開始|更新|入会/
-/** A column with a date for at most half the people, under a name nobody here knows. */
+/** Dates that say something else. Any other “since” may be since they left. */
+const OTHER_DATE = /start|join|birth|dob|bday|anniversary|creat|added|import|^since|(member|reader|subscriber|customer|client|user|contact|follower|donor|here|withus)since|(?<!un|de|dis)(regist|enrol)|timestamp|submi|confirm|sign(ed)?up|updat|modif|chang|last(e?mail|open|click|seen|sent|visit|activ|contact|engag|log)|first|open|click|renew|生日|加入|注册|註冊|创建|創建|开始|開始|更新|入会/
+/** A column of dates under a name nobody here knows. A word or two between them, like “unknown”, changes nothing. */
 function dated(data: Raw[], names: string[], is: Kinds): Sheet['ask'] {
   return names.filter(n => is(n) === 'other' && !OTHER_DATE.test(key(n))).flatMap(n => {
     const cells = data.map(row => String(row[n] ?? '').trim()).filter(v => v && !NO.test(v))
-    return cells.length && cells.length * 2 <= data.length && cells.every(isDate) ? [{ name: n, people: cells.length }] : []
+    const people = cells.filter(isDate).length
+    return people && people * 2 >= cells.length ? [{ name: n, people }] : []
   })
 }
 

@@ -86,7 +86,7 @@ export async function GET(req: Request) {
       if (!report) return skip('already_running')
       if (unused.length && !report.stopped) await notifyOwner(s, `[Daily Brief] Your changes to ${issueDate} weren't mailed`,
         `Some readers may have "${existing.subject}" already, so everyone gets that same text and nobody gets two versions. What was saved since isn't used.\n\nTo put it on the site, open ${senderFrom(s).baseUrl}/compose/en?date=${issueDate}, make the change there and press "Fix it on the site". Nobody gets mail about that.\n\nThis is what was saved:\n\n${unused.map(e => `${e.subject}\n\n${e.bodyMarkdown}`).join('\n\n')}`, `unused-${issueDate}`)
-      return finish(s, issueDate, revised ? written!.subject : existing.subject, report, true, unused.length > 0)
+      return await finish(s, issueDate, revised ? written!.subject : existing.subject, report, true, unused.length > 0)
     }
 
     const decision = evaluateSend({ settings: s, issueDate, draft: enDraft, alreadySent: false })
@@ -121,7 +121,7 @@ export async function GET(req: Request) {
     await markUsed(issueDate)
     const report = issue.readers ? await deliverIssue(issue.id, s, { deadline }) : await summarise(issue.id, { sentNow: 0, errors: [] })
     if (!report) return skip('already_running')
-    return finish(s, issueDate, en.subject, report, false)
+    return await finish(s, issueDate, en.subject, report, false)
   } catch (err) {
     const message = errorMessage(err)
     console.error('[send] failed:', message)
@@ -139,8 +139,8 @@ export async function GET(req: Request) {
   }
 }
 
-/** The key that keeps a later run from mailing the same alert again, unless it is the last one. */
-const once = (issueDate: string, text: string) => `send-${issueDate}-${anotherRun() ? '' : 'last-'}${createHash('sha256').update(text).digest('hex').slice(0, 32)}`
+/** The key that keeps a later run from mailing the same alert again, unless it is the last one and something is left to do. */
+const once = (issueDate: string, text: string, more = true) => `send-${issueDate}-${anotherRun() || !more ? '' : 'last-'}${createHash('sha256').update(text).digest('hex').slice(0, 32)}`
 
 /** How often two runs may follow each other before the owner has had no time to read the preview. */
 const READ_MS = 15 * 60_000
@@ -174,7 +174,7 @@ async function waitForPreview(s: Record<string, string>, issueDate: string, issu
     await logRun({ job: 'generate', issueDate, status: 'error', message: `The preview could not be sent: ${message}` })
     outcome = `It could not be sent this time either.\n\nError: ${message}\n\n${last ? byHand : `Open ${senderFrom(s).baseUrl}/preview and press "Email me this". If that works, the next run this morning sends it.`}`
   }
-  if (!log.some(r => r.message === TOLD) && await notifyOwner(s, `[Daily Brief] Today's issue is on hold (${issueDate})`, `Your preview of "${issue.subject}" never reached you, so nothing has gone out yet. ${outcome}`)) {
+  if (!log.some(r => r.message === TOLD) && await notifyOwner(s, `[Daily Brief] Today's issue is on hold (${issueDate})`, `Your preview of "${issue.subject}" never reached you, so nothing has gone out yet. ${outcome}`, `hold-${issueDate}`)) {
     await logRun({ job: 'send', issueDate, status: 'skipped', message: TOLD })
   }
   return 'no_preview'
@@ -240,9 +240,9 @@ async function finish(s: Record<string, string>, issueDate: string, subject: str
   })
   if (short && !quiet) {
     const { baseUrl } = senderFrom(s), one = r.refused === 1, more = left > 0 || r.asking > 0, again = r.sent || r.unknown ? restButton(r.missed) : '"Hold to send it now"'
-    const names = r.refused ? (await db.select({ email: deliveries.email }).from(deliveries).where(and(eq(deliveries.sentEmailId, r.id), eq(deliveries.status, 'failed'), eq(deliveries.retryable, false), isNull(deliveries.batchKey))).orderBy(deliveries.id).limit(20)).filter(d => !isErased(d.email)).map(d => d.email) : []
-    // Asked of the record and not of this run, so a later run with the same trouble has the same words for it.
-    const why = (await db.selectDistinct({ error: deliveries.error }).from(deliveries).where(and(eq(deliveries.sentEmailId, r.id), eq(deliveries.status, 'failed'), isNotNull(deliveries.error))).orderBy(deliveries.error)).map(d => d.error)
+    const names = r.refused ? (await db.select({ email: deliveries.email }).from(deliveries).where(and(eq(deliveries.sentEmailId, r.id), eq(deliveries.status, 'failed'), eq(deliveries.retryable, false), isNull(deliveries.batchKey))).orderBy(deliveries.id).limit(20).catch(() => [])).filter(d => !isErased(d.email)).map(d => d.email) : []
+    // Asked of the record and not of this run, so a later run with the same trouble has the same words for it. What the run saw stands in when the record can't be read.
+    const why = (await db.selectDistinct({ error: deliveries.error }).from(deliveries).where(and(eq(deliveries.sentEmailId, r.id), eq(deliveries.status, 'failed'), isNotNull(deliveries.error))).orderBy(deliveries.error).catch(() => r.errors.map(error => ({ error })))).map(d => d.error)
     const about = !r.sent ? r.unknown ? `No answer about ${issueDate}` : `Send failed for ${issueDate}` : !r.missed ? `${people(r.unknown)} may have missed ${issueDate}`
       : left || r.unknown ? `${people(r.missed)} missed ${issueDate}` : `${r.refused} ${one ? 'address was' : 'addresses were'} refused for ${issueDate}`
     const text = [
@@ -251,7 +251,7 @@ async function finish(s: Record<string, string>, issueDate: string, subject: str
       left ? `${people(left)} did not get it.` : '',
       r.refused ? `The mail service refused ${r.refused} ${one ? 'address' : 'addresses'}${names.length ? `: ${names.join(', ')}` : ''}${r.refused > names.length && names.length ? ' and more' : ''}. ${one ? "It isn't" : "They aren't"} tried again on ${one ? 'its' : 'their'} own. For a typo, unsubscribe the address in Readers, ${baseUrl}/subscribers, and add the right one.` : '',
     ].filter(Boolean).join(' ') + `${why.length ? `\n\n${why.join('\n')}` : left ? '\n\nThe job ran out of time.' : ''}${!more ? '' : `\n\n${anotherRun() ? `The next run this morning ${left ? 'tries the missed ones again' : 'asks again'}. You can also press` : 'That was the last run of the morning, so nothing more goes out on its own. To try again, press'} ${again} in the dashboard. Nobody is mailed twice.`}`
-    await notifyOwner(s, `[Daily Brief] ${about}`, text, once(issueDate, text))
+    await notifyOwner(s, `[Daily Brief] ${about}`, text, once(issueDate, text, more))
   }
   if (nobody) {
     await notifyOwner(s, `[Daily Brief] Nobody was mailed for ${issueDate}`,

@@ -88,6 +88,44 @@ describe('3. an address the mail service refuses', () => {
     await w.addReaders(2); await w.readyIssue(DAY, { zh: false }); await run('11:05'); await w.sql(`UPDATE deliveries SET status = 'failed', retryable = false, error = 'Invalid \`from\` field. The email address needs to follow the format.'`)
     await morning(NEXT, `${w.BODY} Thursday.`); expect(mails()).toHaveLength(4)
   })
+  const refuseEach = (message: string, only?: string) => {
+    const f = globalThis.fetch
+    vi.stubGlobal('fetch', async (u: string, i: RequestInit) => {
+      if (!String(u).endsWith('/emails/batch')) return f(u, i)
+      const list = JSON.parse(String(i.body)) as { to: string[] }[], bad = list.flatMap((m, index) => !only || m.to[0] === only ? [{ index, message }] : [])
+      return new Response(JSON.stringify({ data: list.slice(bad.length).map((_, n) => ({ id: `x${n}` })), errors: bad }), { status: 200, headers: { 'content-type': 'application/json' } })
+    })
+    return () => vi.stubGlobal('fetch', f)
+  }
+  it('every mail in a batch refused for the sender: nobody is blamed or named, and the next run reaches them once', async () => {
+    await w.addReaders(3); await w.readyIssue(DAY, { zh: false }); const fixed = refuseEach('Invalid `from` field. The email address needs to follow the `email@example.com` or `Name <email@example.com>` format.')
+    expect((await run('11:05')).body).toMatchObject({ sent: 0, missed: 3, refused: 0 }); expect(owner()[0].subject).toBe(`[Daily Brief] Send failed for ${DAY}`); expect(owner()[0].text).toMatch(/3 readers did not get it[^]*Invalid `from` field[^]*next run this morning/); expect(owner()[0].text).not.toMatch(/refused|r1@/)
+    expect((await people()).every(p => !p.refusedAt)).toBe(true); fixed(); await run('12:05'); await run('13:05'); expect(mails().map(m => m.to[0]).sort()).toEqual(['r1@example.com', 'r2@example.com', 'r3@example.com'])
+  })
+  it.each([['from the run before', '12:05'], ['in the same run', '11:05']])('the same after a try nobody answered, %s: they may have it, so the key stays and nobody gets it twice', async (_, at) => {
+    await w.addReaders(3); await w.readyIssue(DAY, { zh: false }); let n = 0
+    const each = (m: unknown[]) => ({ status: 200, body: { data: [], errors: m.map((_, index) => ({ index, message: 'Invalid `from` field.' })) } })
+    w.resend.plan = ({ path, mails: m }) => !path.endsWith('/batch') ? null : at === '12:05' || !n++ ? 'lost-reply' : each(m); await run('11:05')
+    if (at === '12:05') { w.resend.plan = ({ path, mails: m }) => path.endsWith('/batch') ? each(m) : null; await run(at) }
+    expect(await counts()).toMatchObject({ unknown: 3, asking: 3 }); expect(owner().at(-1)!.subject).toBe(`[Daily Brief] No answer about ${DAY}`)
+    w.resend.plan = null; expect((await run('13:05')).body).toMatchObject({ sent: 3, missed: 0, unknown: 0 }); expect(mails()).toHaveLength(3)
+  })
+  it('pressing the button while nothing gets through doesn’t bring the same mail about a refused address again', async () => {
+    await w.addReaders(3); await w.readyIssue(DAY, { zh: false }); w.resend.rejectAddresses.add('r2@example.com'); await run('12:05'); refuse(); await retry(); w.resend.plan = null; await run('13:05'); expect(owner()).toHaveLength(1)
+  })
+  it('an error that names `to` is final, for that one address', async () => {
+    await w.addReaders(3); await w.readyIssue(DAY, { zh: false }); refuseEach('Invalid `to` field.', 'r2@example.com'); expect((await run('11:05')).body).toMatchObject({ sent: 2, missed: 1, refused: 1 }); expect((await run('12:05')).body).toMatchObject({ sentNow: 0 })
+  })
+  it('one who left and came back with the button in the mail has shown that the address works, and a refusal after that counts again', async () => {
+    const { leave, acceptGrant } = await import('@/lib/readers'), marked = async () => (await people()).find(p => p.email === 'r2@example.com')!.refusedAt
+    await w.addReaders(3); w.resend.rejectAddresses.add('r2@example.com'); await morning(DAY); expect(await marked()).toBeTruthy(); w.at(`${DAY}T15:00:00Z`)
+    await leave('r2@example.com'); await acceptGrant({ email: 'r2@example.com', language: 'en', frequency: 'daily', purpose: 'return', exp: Date.now() + 60_000 }); await w.settle(); expect(await marked()).toBeNull()
+    await morning(NEXT, `${w.BODY} Thursday.`); expect(await marked()).toBe(`${NEXT}T11:05:00.000Z`); const n = tries(); await morning('2026-07-17', `${w.BODY} Friday.`); expect(tries()).toBe(n + 1); expect(mails().filter(m => m.to[0] === 'r2@example.com')).toEqual([])
+  })
+  it('a refusal counts for the other spelling of the address, and an older confirmation doesn’t clear it', async () => {
+    await w.addReaders(2); await w.sql(`UPDATE subscribers SET confirmed_at = '2026-01-01'`); w.resend.rejectAddresses.add('r2@example.com'); await morning(DAY); await w.sql(`UPDATE subscribers SET email = ' R2@Example.com' WHERE email = 'r2@example.com'`)
+    await morning(NEXT, `${w.BODY} Thursday.`); expect(tries()).toBe(2); expect((await people()).filter(p => p.refusedAt)).toHaveLength(1)
+  })
 })
 
 describe('4, 5. what a list says about language, pace and leaving', () => {
@@ -117,9 +155,20 @@ describe('4, 5. what a list says about language, pace and leaving', () => {
     const no = await sheet(few('Last day'), { 'Last day': false }); expect([no.ask, no.unused, no.rows[0].status]).toEqual([[], ['Last day'], 'active'])
   })
   it.each(['Start date', 'Joined', 'Date joined', 'Birthday', 'Created at', 'Last opened', '生日', 'Order date'])('“%s” is neither leaving nor a question', async column => { const s = await sheet(few(column)); expect([s.ask, s.rows[0].status, s.unused]).toEqual([[], 'active', [column]]) })
-  it('numbers, and dates for nearly everyone, are only listed', async () => {
+  it('numbers, and words with a date somewhere, are only listed', async () => {
     for (const v of ['3', '4.5', '416-555-1234', '203.0.113.9', 'May']) expect((await sheet(few('Extra', v))).ask).toEqual([])
-    expect((await sheet('email,Extra\na@example.com,2025-03-02\nb@example.com,2025-03-02\nc@example.com,\n')).ask).toEqual([])
+    expect((await sheet('email,Extra\na@example.com,2025-03-02\nb@example.com,blue\nc@example.com,green\n')).ask).toEqual([])
+  })
+  it('dates for most people or for everyone, and one “unknown” between them, are asked about', async () => {
+    const list = (...cells: string[]) => sheet(`email,Last day\n${cells.map((c, i) => `r${i}@example.com,${c}`).join('\n')}\n`)
+    expect((await list('2025-03-02', '2025-03-02', '2025-03-02', '')).ask).toEqual([{ name: 'Last day', people: 3 }]); expect((await list('2025-03-02', '2025-04-02')).ask).toEqual([{ name: 'Last day', people: 2 }])
+    expect((await list('2025-03-02', 'unknown', '', '')).ask).toEqual([{ name: 'Last day', people: 1 }])
+    const yes = await sheet('email,Last day\na@example.com,2025-03-02\nb@example.com,unknown\nc@example.com,\n', { 'Last day': true }); expect(yes.rows.map(r => r.status)).toEqual(['unsubscribed', 'unsubscribed', 'active'])
+  })
+  it.each(['Left since', 'Stopped since', 'Off since', 'Unsubscribed since', 'Inactive since', 'Gone since', 'Not subscribed since', 'Not active'])('“%s” is a column about leaving', async column => { const s = await sheet(few(column)); expect([s.ask, s.rows.map(r => r.status)]).toEqual([[], ['unsubscribed', 'active', 'active']]) })
+  it.each(['Withdrew since', 'Unregistered on', 'Expiry'])('“%s” is asked about', async column => { expect((await sheet(few(column))).ask).toEqual([{ name: column, people: 1 }]) })
+  it.each(['Joined', 'Start date', 'Birthday', 'Created', 'Updated at', 'Timestamp', 'Member since', 'Since', 'Subscribed since', 'Registered'])('“%s” isn’t, also with a date for everyone', async column => {
+    const s = await sheet(`email,${column}\na@example.com,2025-03-02\nb@example.com,2025-03-03\n`); expect([s.ask, s.rows.map(r => r.status)]).toEqual([[], ['active', 'active']])
   })
 })
 
@@ -146,6 +195,39 @@ describe('6 to 9. what the owner is told', () => {
     await w.addReaders(3); await w.readyIssue(DAY, { zh: false }); w.resend.plan = () => ({ status: 403, body: { statusCode: 403, name: 'validation_error', message: 'x' } }); await run('11:05'); expect(owner()).toEqual([])
     w.resend.plan = null; refuse('x'); await run('12:05'); expect(owner()).toHaveLength(1)
   })
+})
+
+describe('a database that fails while the owner is being told', () => {
+  type Db = Record<string | symbol, unknown>
+  const g = globalThis as unknown as { __emailDb: Db }
+  /** One method of the database fails for as long as the work runs, but only once the readers have been mailed. */
+  const broken = async (method: string, how: (...a: unknown[]) => unknown, work: () => Promise<{ status: number; body: Record<string, unknown> }>) => {
+    const real = g.__emailDb
+    g.__emailDb = new Proxy(real, { get: (t, k) => typeof t[k] !== 'function' ? t[k] : k === method && mails().length ? (...a: unknown[]) => how(...a) ?? (t[k] as (...a: unknown[]) => unknown).apply(t, a) : (t[k] as () => unknown).bind(t) })
+    try { return await work() } finally { g.__emailDb = real }
+  }
+  const lostLink = () => Object.assign(Promise.reject(new Error('Connection terminated')), {}) as Promise<never>
+  const chain = () => { const c: Record<string, unknown> = {}; for (const k of ['from', 'where', 'limit']) c[k] = () => c; c.orderBy = () => { const p = lostLink(); return Object.assign(p, { limit: () => p }) }; return c }
+  const one = async () => { await w.addReaders(3); await w.readyIssue(DAY, { zh: false }); w.resend.rejectAddresses.add('r2@example.com') }
+  it('the reason can’t be read: the mail goes out with what the run saw', async () => {
+    await one(); expect((await broken('selectDistinct', chain, () => run('13:05'))).status).toBe(200)
+    expect(owner()).toHaveLength(1); expect(owner()[0].text).toMatch(/refused 1 address: r2@example\.com[^]*Invalid `to` field/); expect(owner()[0].text).not.toContain('ran out of time'); expect(mails()).toHaveLength(2)
+  })
+  it('the refused addresses can’t be read: the mail goes out without them', async () => {
+    await one(); expect((await broken('select', (what: unknown) => what && Object.keys(what as object).join() === 'email' ? chain() : undefined, () => run('13:05'))).status).toBe(200)
+    expect(owner()).toHaveLength(1); expect(owner()[0].text).toMatch(/refused 1 address\. /)
+  })
+  it.each([['the first run', false], ['a later one', true]])('anything else that breaks there still reaches the owner, in %s', async (_, later) => {
+    await one(); if (later) { half(); await w.addReaders(150).catch(() => w.sql(`INSERT INTO subscribers (email, frequency) SELECT 'q' || g || '@example.com', 'daily' FROM generate_series(1, 150) g`)); await run('11:05'); w.resend.plan = null }
+    const before = owner().length, r = await broken('selectDistinct', () => { throw new Error('Connection terminated') }, () => run('13:05'))
+    expect(r.status).toBe(500); expect(owner()).toHaveLength(before + 1); expect(owner()[before].subject).toBe(`[Daily Brief] Send failed for ${DAY}`)
+  })
+})
+
+it('the “on hold” mail comes once a day, also when the note that it went was lost', async () => {
+  await w.addReaders(2); await w.readyIssue(DAY, { zh: false }); await w.sql(`UPDATE drafts SET preview_sent_at = NULL`); w.resend.plan = ({ mails: [m] }) => m.subject.startsWith('[Preview') ? { status: 422, body: { statusCode: 422, name: 'validation_error', message: 'x' } } : null
+  const held = () => owner().filter(m => m.subject.includes('on hold'))
+  await run('11:05'); expect(held()).toHaveLength(1); await w.sql(`DELETE FROM send_log WHERE message LIKE '%you were told%'`); w.resend.plan = null; await run('12:05'); expect(held()).toHaveLength(1); expect(mails()).toEqual([])
 })
 
 it('10. a space at the end is not another text', async () => {

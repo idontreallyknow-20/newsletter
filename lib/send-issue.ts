@@ -14,7 +14,7 @@
 //    asked when the issue is made and again before every batch.
 import { createHash } from 'crypto'
 import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm'
-import { onTheList, plain, stillOn } from '@/lib/address'
+import { blamesAddress, onTheList, plain, stillOn } from '@/lib/address'
 import { db } from '@/lib/db'
 import { deliveries, sentEmails, type Delivery, type SentEmail } from '@/lib/schema'
 import { buildEmailHtml, buildEmailText, emailBytes, MAX_EMAIL_BYTES, type EmailLanguage } from '@/lib/email-template'
@@ -325,6 +325,8 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
 
       if (res.ok) {
         const okRows = go.filter((_, i) => !res.refused.has(i))
+        // When all of them are refused after a try nobody answered, that says nothing about the try. It may have arrived, so the key stays.
+        const sure = okRows.length > 0 || !(job.key || res.unsure)
         sentNow += okRows.length
         // One statement for the whole batch: 100 round trips would eat the time limit.
         if (okRows.length) {
@@ -333,9 +335,11 @@ export async function deliverIssue(id: number, s: Settings, opts: { deadline: nu
         }
         for (const [i, message] of Array.from(res.refused)) {
           errors.add(message)
-          await set([go[i].id], { status: 'failed', batchKey: null, retryable: false, error: oneLine(message, 300) })
+          // Refused for the sender or the text, they stay in line like a batch that was refused whole.
+          const theirs = blamesAddress(message)
+          await set([go[i].id], { status: 'failed', retryable: !theirs, error: oneLine(message, 300), ...(theirs || sure ? { batchKey: null } : {}) })
         }
-        if (job.key) await set(left.map(r => r.id), { status: 'skipped', batchKey: null, error: 'No longer on the list' })
+        if (job.key && sure) await set(left.map(r => r.id), { status: 'skipped', batchKey: null, error: 'No longer on the list' })
         continue
       }
       if (res.kind === 'accepted') {

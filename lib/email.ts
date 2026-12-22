@@ -59,7 +59,7 @@ function payload(mail: OutgoingEmail, sender: Sender) {
  */
 export type FailureKind = 'busy' | 'unknown' | 'accepted' | 'rejected' | 'stop'
 export interface Failure { ok: false; kind: FailureKind; message: string; retryAfterMs?: number; halt?: boolean }
-export type BatchResult = { ok: true; ids: (string | null)[]; refused: Map<number, string> } | Failure
+export type BatchResult = { ok: true; ids: (string | null)[]; refused: Map<number, string>; /** An earlier try of this request got no answer. */ unsure?: boolean } | Failure
 
 type ResendError = { name?: string; message?: string; statusCode?: number | null }
 
@@ -111,7 +111,7 @@ export async function sendBatch(mails: OutgoingEmail[], sender: Sender, key: str
   let sawUnknown = false
   for (let attempt = 0; ; attempt++) {
     const res = await tryBatch(mails, sender, key)
-    if (res.ok) return res
+    if (res.ok) return { ...res, unsure: sawUnknown }
     if (res.kind === 'unknown') sawUnknown = true
     const wait = res.retryAfterMs ?? 1000 * 2 ** attempt
     const again = (res.kind === 'busy' || res.kind === 'unknown') && attempt < 3 && Date.now() + wait + 2_000 < deadline
