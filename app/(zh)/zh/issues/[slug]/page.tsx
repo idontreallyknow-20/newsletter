@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { redirect } from 'next/navigation'
 import { dailyIssue, dailyIssues } from '@/lib/archive'
 import { Daily, type Neighbour } from '@/components/site/IssuePage'
 import { describe } from '@/lib/describe'
@@ -21,7 +21,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 export default async function IssuePage(props: Props) {
   const { slug } = await props.params
   const [issue, every] = await Promise.all([dailyIssue(slug), dailyIssues()])
-  if (!issue?.hasZh) notFound()
+  if (!issue?.hasZh) redirect('/zh/lost') // a 404 with something on it, see lib/public-paths.ts
   const all = every.filter(x => x.hasZh), i = all.findIndex(x => x.slug === slug)
   const near = (x?: (typeof all)[number]): Neighbour | null => (x ? { href: `/zh/issues/${x.slug}`, title: x.subjectZh!, date: x.date } : null)
   return <Daily lang="zh" issue={issue} older={near(all[i + 1])} newer={i > 0 ? near(all[i - 1]) : null} sentAt={issue.sentAt} bodyHtml={null} />

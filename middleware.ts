@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { isAdminPath } from '@/lib/admin-paths'
+import { lostPage } from '@/lib/public-paths'
 
 // API routes that need no dashboard session. Matched with a path-segment boundary
 // so that e.g. '/api/subscribe' does NOT expose '/api/subscribers' (admin-only PII).
@@ -53,7 +54,8 @@ export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl
 
   if (isPublicPath(pathname)) {
-    return NextResponse.next()
+    const lost = pathname.startsWith('/api') ? null : lostPage(pathname)
+    return lost ? NextResponse.rewrite(new URL(lost, req.url), { status: 404 }) : NextResponse.next()
   }
 
   // Block all access if no password is configured (fail closed)
