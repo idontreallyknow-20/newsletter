@@ -1,0 +1,54 @@
+import type { Metadata } from 'next'
+import Footer from '@/components/site/Footer'
+import Header from '@/components/site/Header'
+import { verifyReaderGrant } from '@/lib/secret'
+
+export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Confirm your address', robots: { index: false, follow: true } }
+
+/** Opened from the "confirm" and "want back in?" emails. The button does it, not the visit. */
+export default async function ConfirmPage(props: { searchParams: Promise<{ t?: string; lang?: string; done?: string; error?: string }> }) {
+  const q = await props.searchParams
+  const t = typeof q.t === 'string' ? q.t : ''
+  const grant = q.done ? null : verifyReaderGrant(t)
+  const zh = q.lang === 'zh' || grant?.language === 'zh'
+  const back = q.done === 'back' || (grant && grant.purpose !== 'confirm')
+
+  return (
+    <>
+      <Header lang={zh ? 'zh' : 'en'} />
+      <main className="simple" id="main" lang={zh ? 'zh-CN' : undefined}>
+        <div className="panel">
+          {q.done ? (
+            <>
+              <h1>{back ? (zh ? '欢迎回来。' : 'You’re back on the list.') : zh ? '订阅成功。' : 'You’re on the list.'}</h1>
+              <p className="copy">{back ? (zh ? '下一期会照常送到。' : 'The next issue comes as usual, at about 7:00 AM Toronto time.') : zh ? '欢迎邮件已经在路上了。' : 'A welcome email is on its way.'}</p>
+              <p className="copy"><a href={zh ? '/zh' : '/'}>{zh ? '先看看最近几期' : 'Read a past issue'}</a></p>
+            </>
+          ) : grant ? (
+            <>
+              <h1>{back ? (zh ? '想回来吗？' : 'Want back in?') : zh ? '请确认你的邮箱' : 'Confirm your address'}</h1>
+              <p className="copy">
+                {zh
+                  ? <><strong>{grant.email}</strong> 将收到{grant.frequency === 'weekly' ? '每周一期' : '每一期'}中文版。</>
+                  : <><strong>{grant.email}</strong> will get {grant.frequency === 'weekly' ? 'one issue a week' : 'every issue'}, in {grant.language === 'zh' ? 'Chinese' : 'English'}.</>}
+              </p>
+              {q.error === 'server' && <p className="field-error" role="alert">{zh ? '刚才没有成功，请再按一次。' : 'That did not go through. Press the button again.'}</p>}
+              <form method="post" action="/api/confirm">
+                <input type="hidden" name="t" value={t} />
+                <button className="btn btn--sun" type="submit">{back ? (zh ? '重新订阅' : 'Put me back on the list') : zh ? '确认订阅' : 'Confirm'}</button>
+              </form>
+              <p className="field-note">{zh ? '随时可以退订，每封邮件底部都有链接。' : 'You can leave at any time from the link at the bottom of every email.'}</p>
+            </>
+          ) : (
+            <>
+              <h1>{zh ? '这个链接已经失效。' : 'That link has expired.'}</h1>
+              <p className="copy">{zh ? <>确认链接只在 7 天内有效。<a href="/zh/subscribe">再订阅一次</a>，我们会发一个新的。</> : <>Confirm links work for 7 days. <a href="/subscribe">Sign up again</a> and we will send a new one.</>}</p>
+            </>
+          )}
+        </div>
+      </main>
+      <Footer lang={zh ? 'zh' : 'en'} />
+    </>
+  )
+}

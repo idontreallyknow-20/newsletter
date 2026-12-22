@@ -14,7 +14,8 @@ export const HUB_URL = 'https://joseph-leung.vercel.app'
 export const OLD_HUB_URL = 'https://josephleung-site.vercel.app'
 export const PERSON_ID = `${HUB_URL}/#joseph`
 export const AUTHOR_DESCRIPTION = 'Joseph Leung is the founder and writer of Daily Brief (dailybriefhq.com), a morning newsletter on economics and AI. He is a Grade 11 student in Richmond Hill, Ontario, and a retired national-level chess player who won the Canadian national team championship three times. His team placed in the top 12 at the Rotman Boardroom case competition, and he is co-founder and CEO of NerfChess.'
-export const SITE_DESCRIPTION = 'Daily Brief (dailybriefhq) is a morning newsletter on economics and AI, written before school by Joseph Leung, a Grade 11 student and three-time national team chess champion in Richmond Hill, Ontario. Free, in English and Chinese.'
+export const SITE_DESCRIPTION = 'Daily Brief is a free morning newsletter that explains one story in economics or AI in plain words, with its sources named. In English and Chinese, around 7 AM Toronto time. Run by Joseph Leung.'
+export const SITE_DESCRIPTION_ZH = 'Daily Brief是一份免费的晨间通讯，每天早上用大白话讲清楚一条经济或AI新闻，并写明来源。中英双语，多伦多时间早上7点左右送到。由Joseph Leung创办。'
 
 // Public chess records. Linked from the About page and the Person entity so a
 // search for the name resolves to one person.
@@ -115,22 +116,25 @@ export function websiteJsonLd() {
   }
 }
 
-export function articleJsonLd(a: { slug: string; title: string; description: string; datePublished: string; section: string; wordCount?: number }) {
+export function articleJsonLd(a: { path: string; title: string; description: string; datePublished: string; section: string; wordCount?: number; lang: 'en' | 'zh'; image: string; ai?: boolean }) {
   return {
     '@context': 'https://schema.org',
     '@type': 'NewsArticle',
-    '@id': `${SITE_URL}/issues/${a.slug}`,
+    '@id': `${SITE_URL}${a.path}`,
     headline: a.title,
     description: a.description,
     datePublished: a.datePublished,
     dateModified: a.datePublished,
     articleSection: a.section,
-    wordCount: a.wordCount,
-    inLanguage: 'en',
+    wordCount: a.lang === 'en' ? a.wordCount : undefined,
+    inLanguage: a.lang === 'zh' ? 'zh-CN' : 'en-CA',
     isAccessibleForFree: true,
-    mainEntityOfPage: `${SITE_URL}/issues/${a.slug}`,
-    image: [`${SITE_URL}/issues/${a.slug}/opengraph-image`],
-    author: { '@id': PERSON_ID, '@type': 'Person', name: AUTHOR_NAME, url: HUB_URL },
+    mainEntityOfPage: `${SITE_URL}${a.path}`,
+    image: [`${SITE_URL}${a.image}`],
+    // Daily issues are drafted with AI, so the publication signs them and a person is named as editor.
+    ...(a.ai
+      ? { author: { '@id': `${SITE_URL}/#publication`, '@type': 'Organization', name: SITE_NAME, url: SITE_URL }, editor: { '@id': PERSON_ID, '@type': 'Person', name: AUTHOR_NAME, url: HUB_URL } }
+      : { author: { '@id': PERSON_ID, '@type': 'Person', name: AUTHOR_NAME, url: HUB_URL } }),
     publisher: { '@id': `${SITE_URL}/#publication`, '@type': 'Organization', name: SITE_NAME, logo: { '@type': 'ImageObject', url: `${SITE_URL}/opengraph-image` } },
   }
 }

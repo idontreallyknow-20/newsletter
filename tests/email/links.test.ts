@@ -15,8 +15,8 @@ const oneClick = async (url: string, body = 'List-Unsubscribe=One-Click') => {
   return { res, u }
 }
 const status = async (email: string) => (await w.reader(email)).status
-const unsubscribePage = (q: URLSearchParams | Record<string, string>) => w.page(() => import('@/app/unsubscribe/page') as never, q)
-const preferencesPage = (q: URLSearchParams | Record<string, string>) => w.page(() => import('@/app/preferences/page') as never, q)
+const unsubscribePage = (q: URLSearchParams | Record<string, string>) => w.page(() => import('@/app/(en)/unsubscribe/page') as never, q)
+const preferencesPage = (q: URLSearchParams | Record<string, string>) => w.page(() => import('@/app/(en)/preferences/page') as never, q)
 
 describe('one-click unsubscribe (RFC 8058)', () => {
   it('works from the address in the List-Unsubscribe header of a real issue', async () => {
@@ -98,7 +98,7 @@ describe('the unsubscribe page', () => {
     expect(await status('a@example.com')).toBe('unsubscribed')
     const { path, q } = w.where(res)
     expect(path).toBe('/unsubscribed')
-    const after = await w.page(() => import('@/app/unsubscribed/page') as never, q)
+    const after = await w.page(() => import('@/app/(en)/unsubscribed/page') as never, q)
     expect(after).toContain('你已退订'); expect(after).toContain('action="/api/confirm"')
 
     const confirm = await import('@/app/api/confirm/route')

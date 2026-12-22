@@ -1,0 +1,27 @@
+import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
+import { dailyIssue, dailyIssues } from '@/lib/archive'
+import { Daily, describe, type Neighbour } from '@/components/site/IssuePage'
+import { pair } from '@/components/site/Page'
+
+export const revalidate = 300
+export function generateStaticParams() { return [] }
+
+type Props = { params: Promise<{ slug: string }> }
+
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const { slug } = await props.params
+  const issue = await dailyIssue(slug)
+  if (!issue?.hasZh) return {}
+  const description = describe(issue, 'zh')
+  return { title: issue.subjectZh!, description, alternates: pair('zh', `/issues/${slug}`, `/zh/issues/${slug}`), openGraph: { title: issue.subjectZh!, description, type: 'article', publishedTime: issue.sentAt.toISOString(), siteName: 'Daily Brief', locale: 'zh_CN' } }
+}
+
+export default async function IssuePage(props: Props) {
+  const { slug } = await props.params
+  const [issue, every] = await Promise.all([dailyIssue(slug), dailyIssues()])
+  if (!issue?.hasZh) notFound()
+  const all = every.filter(x => x.hasZh), i = all.findIndex(x => x.slug === slug)
+  const near = (x?: (typeof all)[number]): Neighbour | null => (x ? { href: `/zh/issues/${x.slug}`, title: x.subjectZh!, date: x.date } : null)
+  return <Daily lang="zh" issue={issue} older={near(all[i + 1])} newer={i > 0 ? near(all[i - 1]) : null} sentAt={issue.sentAt} bodyHtml={null} />
+}
