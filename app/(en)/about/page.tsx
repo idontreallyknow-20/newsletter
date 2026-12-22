@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   title: 'About Joseph Leung and Daily Brief',
   description,
   alternates: pair('en', '/about', null),
-  openGraph: { title: 'About Joseph Leung and Daily Brief', description, type: 'profile', url: '/about', siteName: 'Daily Brief', locale: 'en_CA', images: [shareImage('en', null, 'Daily Brief: the economy and AI, explained by 7 AM')] },
+  openGraph: { title: 'About Joseph Leung and Daily Brief', description, type: 'profile', url: '/about', siteName: 'Daily Brief', locale: 'en_CA', images: [shareImage('en', null, 'Daily Brief: the economy and AI, explained at 7 AM')] },
 }
 
 const out = { rel: 'me noopener', target: '_blank' } as const
