@@ -12,6 +12,13 @@ const always: Sends = () => true
 
 export const addDays = (d: string, n: number) => text(ms(d) + n * DAY)
 
+/** A day that is on the calendar: not 2026-13-45, and not February 30. */
+export const isDay = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(ms(d)) && addDays(d, 0) === d
+/** A count from an address, or what stands in for one that makes no sense. */
+export const whole = (value: string | null, fallback: number, max: number) => /^\d{1,9}$/.test(value ?? '') ? Math.min(Number(value), max) : fallback
+/** The number of a row, from an address or a body. Null for anything the database would choke on. */
+export const rowId = (v: unknown): number | null => /^[1-9]\d{0,9}$/.test(String(v)) && Number(v) < 2 ** 31 ? Number(v) : null
+
 /**
  * Which morning the next issue is due, and whether today is already a miss.
  * From 7:00 today's is late and the clock counts to tomorrow. Nothing sends on

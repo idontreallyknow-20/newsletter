@@ -135,7 +135,8 @@ describe('4. one refused address', () => {
     await w.addReaders(150); await w.readyIssue(DAY, { zh: false }); w.resend.rejectAddresses.add('r3@example.com'); let n = 0
     w.resend.plan = ({ path }) => path.endsWith('/batch') && n++ ? { status: 429, body: { statusCode: 429, name: 'daily_quota_exceeded', message: 'x' } } : null
     await run('11:05'); expect(owner()[0].text).toMatch(/50 readers did not get it.*refused 1 address/); expect(owner()[0].text).toContain('next run this morning'); expect((await today()).line).toMatch(/next run tries them again/)
-    await run('12:05'); expect(owner()).toHaveLength(2)
+    // The same trouble with the same numbers is said again only by the last run.
+    await run('12:05'); expect(owner()).toHaveLength(1); await run('13:05'); expect(owner()).toHaveLength(2); expect(owner()[1].text).toMatch(/last run of the morning.*"Hold to send to the 51 who missed it"/)
   })
 })
 

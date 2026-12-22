@@ -8,6 +8,7 @@ import { errorMessage, loadSettings } from '@/lib/cron'
 import { nextFreeDay, saveDraft, type Language, type Refused } from '@/lib/drafts'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { previewLate } from '@/lib/preview'
+import { isDay, rowId } from '@/lib/run'
 import { drafts } from '@/lib/schema'
 
 /** The newest drafts, without their text. Open one with /api/drafts/<id>. */
@@ -38,11 +39,12 @@ export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => null)
     if (typeof body !== 'object' || body === null) return NextResponse.json({ error: 'Body must be a JSON object' }, { status: 400 })
+    if ((body.id && !rowId(body.id)) || (body.issueDate && !isDay(body.issueDate))) return NextResponse.json({ error: 'There’s no such day or draft, so nothing was saved.' }, { status: 400 })
     await ensureSchema()
     const base = typeof body.base === 'string' ? new Date(body.base) : null
     const saved = await saveDraft({
-      id: Number.isInteger(body.id) ? body.id : null, language: body.language === 'zh' ? 'zh' : 'en',
-      issueDate: typeof body.issueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.issueDate) ? body.issueDate : null,
+      id: rowId(body.id), language: body.language === 'zh' ? 'zh' : 'en',
+      issueDate: body.issueDate || null,
       words: { subject: string(body.subject), previewText: string(body.previewText), bodyMarkdown: string(body.bodyMarkdown) },
       writtenBy: body.writtenBy === undefined ? undefined : writer(body.writtenBy),
       base: base && !isNaN(base.getTime()) ? base : null, replace: body.replace === true, again: body.again, sending: body.preview === false,

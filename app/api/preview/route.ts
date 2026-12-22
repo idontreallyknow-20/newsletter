@@ -14,6 +14,7 @@ import { draftFor, kept, placeAiDraft, sentOn, setStopped, written } from '@/lib
 import { previewLate, sendOwnerPreview } from '@/lib/preview'
 import { warnings } from '@/lib/missed'
 import { closeDead, findIssue, tooLong } from '@/lib/send-issue'
+import { isDay } from '@/lib/run'
 import { progress, stopDay } from '@/lib/stop'
 import { getIssueDate, evaluateSend, runsLeft, SEND_REASON_TEXT, type SendBlockReason } from '@/lib/schedule'
 
@@ -125,7 +126,7 @@ export async function POST(req: Request) {
   let body: { date?: string; action?: string }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Body must be JSON' }, { status: 400 }) }
   const issueDate = body.date || ''
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(issueDate)) return NextResponse.json({ error: 'date must be YYYY-MM-DD' }, { status: 400 })
+  if (!isDay(issueDate)) return NextResponse.json({ error: 'date must be YYYY-MM-DD' }, { status: 400 })
 
   try {
     await ensureSchema()
@@ -156,7 +157,7 @@ export async function POST(req: Request) {
 
     if (body.action === 'email') {
       const sentRow = await sentOn(issueDate)
-      const { to } = await sendOwnerPreview({ settings: s, issueDate, issue: { subject: en.subject || 'Daily Brief', bodyMarkdown: en.bodyMarkdown!, previewText: en.previewText, writtenBy: en.writtenBy }, alreadySent: !!sentRow })
+      const { to } = await sendOwnerPreview({ settings: s, issueDate, issue: { subject: en.subject || 'Daily Brief', bodyMarkdown: en.bodyMarkdown!, previewText: en.previewText, writtenBy: en.writtenBy }, alreadySent: !!sentRow && sentRow.status !== 'failed' })
       await logRun({ job: 'generate', issueDate, status: 'ok', message: `Preview re-sent to ${to} from the dashboard` })
       return NextResponse.json({ ok: true, sentTo: to })
     }

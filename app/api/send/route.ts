@@ -13,6 +13,7 @@ import { ensureSchema } from '@/lib/ensure-schema'
 import { errorMessage, loadSettings, logRun, mailSender, senderFrom } from '@/lib/cron'
 import { MissingSecretError, signingSecret } from '@/lib/secret'
 import { createIssue, deliverIssue, findIssue, reviseUnsent, sameIssue, sameText, sendKeyFor, type Edition, type Report } from '@/lib/send-issue'
+import { isDay, rowId } from '@/lib/run'
 import { revalidateSite } from '@/lib/revalidate'
 import { oneLine } from '@/lib/settings'
 
@@ -27,7 +28,8 @@ const audience = (frequencies: unknown) => Array.from(new Set(pick(frequencies, 
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams
   try {
-    const asked = q.get('date'), day = asked === 'today' ? getIssueDate() : /^\d{4}-\d{2}-\d{2}$/.exec(asked ?? '')?.[0]
+    const asked = q.get('date'), day = asked === 'today' ? getIssueDate() : asked
+    if (day && !isDay(day)) return no('There’s no such day.', 400)
     const [{ readers }] = await db.select({ readers: count() }).from(subscribers).where(and(
       onTheList('subscribers'),
       inArray(subscribers.language, pick(q.get('languages')?.split(','), ['en', 'zh'] as const)),
@@ -59,7 +61,8 @@ export async function POST(req: Request) {
     const today = getIssueDate()
     await ensureSchema()
     let draft: Draft | null = null
-    if (Number.isInteger(body?.draftId)) {
+    if (body?.draftId) {
+      if (!rowId(body.draftId)) return no('There’s no such draft.', 400)
       draft = (await db.select().from(drafts).where(eq(drafts.id, body.draftId)).limit(1))[0] ?? null
       if (!draft) return no('That draft was deleted. Save it again as a new one.', 404, 'gone')
       if (typeof body.base === 'string' && Date.parse(body.base) !== draft.updatedAt.getTime()) return no('This draft changed after you opened it. Nothing was sent.', 409, 'changed')

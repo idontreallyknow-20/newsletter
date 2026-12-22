@@ -9,6 +9,7 @@ import { hasText, sameStory, type Writer } from '@/lib/byline'
 import { drafts, sentEmails, type Draft, type SentEmail } from '@/lib/schema'
 import { getIssueDate, NEWSLETTER_TZ, nextSendDays, type ScheduleSettings } from '@/lib/schedule'
 import { closeDead, findIssue, whoHas } from '@/lib/send-issue'
+import { mayBeOut } from '@/lib/site-copy'
 
 export type Language = 'en' | 'zh'
 export interface Words { subject: string | null; previewText: string | null; bodyMarkdown: string | null }
@@ -36,10 +37,10 @@ export const setStopped = (issueDate: string, stopped: boolean) =>
 export const kept = (d: Pick<Draft, 'bodyMarkdown' | 'writtenBy' | 'editedAt'> | null | undefined): boolean => !!d && hasText(d.bodyMarkdown) && (d.writtenBy !== 'ai' || !!d.editedAt)
 const free = or(not(written(drafts.bodyMarkdown)), and(eq(drafts.writtenBy, 'ai'), isNull(drafts.editedAt)))
 
-/** A day whose issue is already with readers, whole or in part. */
+/** A day whose issue is with readers, whole or in part, or may be: a failed one that is here got no answer about some of them. */
 export async function sentOn(issueDate: string): Promise<SentEmail | null> {
   const row = await findIssue({ issueDate })
-  return row?.status === 'failed' ? null : row
+  return row?.status === 'failed' && !(await whoHas(row)).maybe ? null : row
 }
 
 /** The next mornings an issue can still go out on, soonest first. A day whose issue is out is not one. */
@@ -47,7 +48,7 @@ export async function openDays(s: ScheduleSettings, now = new Date(), count = 7)
   const days = nextSendDays(s, now, count + 1)
   if (!days.length) return []
   await closeDead()
-  const out = new Set((await db.select({ d: sentEmails.issueDate }).from(sentEmails).where(and(gte(sentEmails.issueDate, days[0]), ne(sentEmails.status, 'failed')))).map(r => r.d))
+  const out = new Set((await db.select({ d: sentEmails.issueDate }).from(sentEmails).where(and(gte(sentEmails.issueDate, days[0]), or(ne(sentEmails.status, 'failed'), mayBeOut)))).map(r => r.d))
   return days.filter(d => !out.has(d)).slice(0, count)
 }
 
@@ -123,7 +124,8 @@ export async function saveDraft(o: Save): Promise<Saved | Refused> {
   const there = issueDate ? await draftFor(issueDate, language) : null
   if (issueDate) {
     if (there && hasText(there.bodyMarkdown) && identical(there, o) && (issueDate < getIssueDate() || await sentOn(issueDate))) return { ok: true, row: there, created: false, unskipped: false }
-    if (await sentOn(issueDate)) return refuse('day_sent', 'The issue for that day already went out.')
+    const out = await sentOn(issueDate)
+    if (out) return refuse('day_sent', out.status === 'failed' ? 'Some readers may have the issue for that day already, so what they were mailed can’t change.' : 'The issue for that day already went out.')
     if (issueDate < getIssueDate() && !(o.sending && opened?.issueDate)) return refuse('day_past', 'That morning is over, so nothing goes out for it.')
     // A new text for a day is asked about too, unless it is there already and only the answer got lost.
     const before = !opened?.issueDate && !(there && identical(there, o)) ? await sentBefore({ sentId: null, usedAt: null, ...opened, issueDate: null, bodyMarkdown: words.bodyMarkdown }) : null

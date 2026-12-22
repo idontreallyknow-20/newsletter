@@ -59,3 +59,32 @@ it('1, 10. the check names the columns with their words, and says that everybody
   await userEvent.upload(pick, new File(['email,standing,frequency\na@example.com,here,weekly\nb@example.com,quit,weekly\n'], 'list.csv', { type: 'text/csv' }))
   await screen.findByText(/Everyone comes in as a weekly reader/); expect(container.querySelector('.check-cols')!.textContent).toBe('standing: here, quit')
 })
+
+it('a day some may have, though nobody is known to: Write says so first, and a save leads to the site', async () => {
+  const sent = { subject: 'The bank holds', sentAt: `${TODAY}T11:05:00.000Z`, readers: 0, maybe: 5, status: 'failed', writtenBy: 'owner' }
+  await open({ sent, site: { ...text, at: null } })
+  expect(screen.getByText(/5 readers may have this issue already.*gets the same text/)).toBeTruthy(); expect(screen.queryByText(/On the site/)).toBeNull()
+  await userEvent.type(screen.getByLabelText('Subject'), ' again'); const real = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, o?: RequestInit) => url === '/api/drafts' && o?.method === 'POST' ? Response.json({ code: 'day_sent', error: 'x', next: '2026-07-16' }, { status: 409 }) : real(url, o))
+  await userEvent.click(button('Save')!); await screen.findByText(/5 readers may have it already, so a change can’t reach their mail/)
+  answers['/api/history/fix'] = { success: true }; await userEvent.click(screen.getAllByRole('button', { name: 'Fix it on the site', hidden: true }).at(-1)!)
+  await screen.findByText(/^Kept for the site/); expect(posts.map(p => p.url)).toEqual(['/api/history/fix'])
+})
+
+it('an issue that went out while the page was open: the refused save offers the site', async () => {
+  await open({}); await userEvent.type(screen.getByLabelText('Subject'), ' again'); const real = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, o?: RequestInit) => url === '/api/drafts' && o?.method === 'POST' ? Response.json({ code: 'day_sent', error: 'x', next: null }, { status: 409 }) : real(url, o))
+  answers['/api/drafts/day'] = day({ sent: { subject: 'The bank holds', sentAt: `${DAY}T11:05:00.000Z`, readers: 9, maybe: 0, status: 'sent', writtenBy: 'owner' }, site: { ...text, at: null } })
+  await userEvent.click(button('Save')!); await screen.findByText('That day’s issue is out'); expect(screen.getAllByRole('button', { name: 'Fix it on the site', hidden: true })).toHaveLength(2)
+  expect(screen.getByLabelText<HTMLInputElement>('Subject').value).toBe('The bank holds again')
+})
+
+it('a refused address is marked, and a column of a few dates is asked about before anything is imported', async () => {
+  answers['/api/subscribers'] = { subscribers: [{ id: 1, name: null, email: 'a@exmaple.com', status: 'active', language: 'en', frequency: 'daily', createdAt: `${DAY}T12:00:00Z`, consentAt: null, consentSource: null, confirmedAt: null, refusedAt: `${DAY}T11:05:00.000Z` }], total: 1, byStatus: { active: 1 } }
+  answers['/api/subscribers/import'] = { mail: 3, off: 0, here: 0, invalid: 0 }
+  const { container } = render(<><Readers /><Say /></>); await screen.findByText(/^Refused, last tried Jul 14, 7:05 AM$/); expect(screen.getByText(/unsubscribe it here and add the right one/)).toBeTruthy()
+  await userEvent.upload(container.querySelector<HTMLInputElement>('input[type=file]')!, new File(['email,Last day,frequency\na@example.com,2025-03-02,daily\nb@example.com,,daily\nc@example.com,,daily\n'], 'list.csv', { type: 'text/csv' }))
+  await screen.findByText(/has a date for 1 person. Is that when they left/); expect(button('Answer that first')!.disabled).toBe(true)
+  await userEvent.click(button('Yes, they left')!); await waitFor(() => expect(button('Import 3 people')!.disabled).toBe(false))
+  expect((posts.at(-1)!.body.rows as { status: string }[]).map(r => r.status)).toEqual(['unsubscribed', 'active', 'active'])
+})

@@ -18,7 +18,8 @@ export const keyFor = (language: string, at: { id: number | null; date: string |
 /** The draft or day a key is for, whatever the tab. */
 export const pageOf = (key: string) => key.replace(ASIDE, '').replace(/~.*$/, '')
 const tabOf = (key: string) => /~(.*)$/.exec(key)?.[1] ?? ''
-export const sameWords = (a: Text, b: Text) => a.subject === b.subject && a.previewText === b.previewText && a.body === b.body && a.writtenBy === b.writtenBy
+/** Spaces and line ends around the words are cut off when they are saved, so they make no difference here. */
+export const sameWords = (a: Text, b: Text) => a.subject.trim() === b.subject.trim() && a.previewText.trim() === b.previewText.trim() && a.body.trim() === b.body.trim() && a.writtenBy === b.writtenBy
 export const blank = (t: Pick<Text, 'subject' | 'body' | 'previewText'>) => !t.subject.trim() && !t.body.trim() && !t.previewText.trim()
 
 function get<T>(store: Store, key: string): T | null { try { return JSON.parse(store.getItem(key) ?? 'null') as T | null } catch { return null } }

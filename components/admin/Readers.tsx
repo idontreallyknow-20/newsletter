@@ -13,7 +13,8 @@ import { normalizeEmail } from '@/lib/validate-email'
 import { ask, LOST, readers, stamp, unsure, why } from './ask'
 import { say } from './Say'
 
-type Data = { subscribers: Subscriber[]; total: number; byStatus: Record<string, number> }
+type Reader = Subscriber & { refusedAt?: string | null }
+type Data = { subscribers: Reader[]; total: number; byStatus: Record<string, number> }
 const PAGE = 100
 const STATUS: Record<string, string> = { active: 'Gets it', pending: 'Not confirmed', unsubscribed: 'Left', bounced: 'Bounced', complained: 'Marked as spam', archived: 'Archived' }
 const SOURCE: Record<string, string> = { site: 'on the site', confirmed: 'on the site, confirmed by email', import: 'from an imported list', dashboard: 'added by hand here' }
@@ -67,9 +68,10 @@ export default function Readers() {
               {data.subscribers.map(s => (
                 <li key={s.id}>
                   <details name="reader">
-                    <summary><b>{s.email}</b><span>{s.name}</span><span className="people-how">{s.language === 'zh' ? '中文' : 'English'}, {s.frequency === 'weekly' ? 'weekly' : 'daily'}</span><em data-status={s.status}>{STATUS[s.status] ?? s.status}</em></summary>
+                    <summary><b>{s.email}</b><span>{s.name}</span><span className="people-how">{s.language === 'zh' ? '中文' : 'English'}, {s.frequency === 'weekly' ? 'weekly' : 'daily'}</span><em data-status={s.status === 'active' && s.refusedAt ? 'refused' : s.status}>{s.status === 'active' && s.refusedAt ? `Refused, last tried ${stamp(s.refusedAt)}` : STATUS[s.status] ?? s.status}</em></summary>
                     <div>
                       <p>Joined {stamp(s.createdAt)}{s.consentSource ? `, ${SOURCE[s.consentSource] ?? s.consentSource}` : ''}.{s.confirmedAt ? ` Confirmed ${stamp(s.confirmedAt)}.` : ''}</p>
+                      {s.status === 'active' && s.refusedAt && <p>The mail service refused this address, so new issues aren’t sent to it. If it has a typo, unsubscribe it here and add the right one above.</p>}
                       {s.status === 'active' || s.status === 'pending' ? <p>If they asked you to stop, unsubscribe them. The record stays, and it’s what keeps them off if they turn up in an import.</p>
                         : <p>They don’t get anything. This record is what keeps them off the list.</p>}
                       <p>Erasing removes the record too. What’s left is a code that can’t be turned back into an address, and it keeps them out of an import. Do it only when they ask you to delete their details.</p>
@@ -116,10 +118,10 @@ function Add({ onDone }: { onDone: () => void }) {
 
 const people = (n: number) => `${n.toLocaleString('en-CA')} ${n === 1 ? 'person' : 'people'}`
 type Would = { mail: number; off: number; here: number; invalid: number; erased?: number }
-interface Picked extends Sheet, Would { name: string }
+interface Picked extends Sheet, Would { name: string; bytes: Uint8Array; /** What the owner answered about a column of dates. */ said: Record<string, boolean> }
 
 /** What a file would do, before it does anything. */
-function Check({ file: f, busy, onYes, onNo }: { file: Picked; busy: boolean; onYes: () => void; onNo: () => void }) {
+function Check({ file: f, busy, reading, onSay, onYes, onNo }: { file: Picked; busy: boolean; reading: boolean; onSay: (column: string, left: boolean) => void; onYes: () => void; onNo: () => void }) {
   const add = f.broken ? 0 : f.mail + f.off, box = useRef<HTMLDivElement>(null)
   useEffect(() => box.current?.focus(), [])
   return (
@@ -130,6 +132,12 @@ function Check({ file: f, busy, onYes, onNo }: { file: Picked; busy: boolean; on
       {!f.broken && !!f.erased && <p>{people(f.erased)} in it {f.erased === 1 ? 'was' : 'were'} erased here, so {f.erased === 1 ? 'that row is' : 'those rows are'} left out.</p>}
       {!f.broken && f.invalid > 0 && <p>{f.invalid.toLocaleString('en-CA')} {f.invalid === 1 ? 'row is a repeat or has' : 'rows are repeats or have'} an address that doesn’t work.</p>}
       {!f.broken && f.mail > 0 && f.rows.every(r => r.frequency === 'weekly') && <p>Everyone comes in as a weekly reader, so they only get the issue of your weekly day. For every issue, add a column named “frequency” with “daily” in it and pick the file again.</p>}
+      {!f.broken && f.ask.map(a => (
+        <div key={a.name}>
+          <p><b>{a.name.trim() || 'A column with no heading'}</b> has a date for {people(a.people)}. Is that when they left?</p>
+          <div className="row"><button type="button" className="btn" disabled={busy || reading} onClick={() => onSay(a.name, true)}>Yes, they left</button><button type="button" className="btn" disabled={busy || reading} onClick={() => onSay(a.name, false)}>No, it’s something else</button></div>
+        </div>
+      ))}
       {!f.broken && f.unused.length > 0 && <>
         <p>These columns weren’t used:</p>
         <ul className="check-cols">{f.few.map((c, i) => <li key={i}><b>{c.name}</b>: {c.values.join(', ')}</li>)}{f.unused.length > f.few.length && <li>{f.few.length ? 'And ' : ''}{f.unused.filter(n => !f.few.some(c => c.name === n)).join(', ')}</li>}</ul>
@@ -137,7 +145,7 @@ function Check({ file: f, busy, onYes, onNo }: { file: Picked; busy: boolean; on
       </>}
       {f.problems.length > 0 && <ul role="alert">{f.problems.slice(0, 5).map(p => <li key={p}>{p}</li>)}{f.problems.length > 5 && <li>And {f.problems.length - 5} more like these.</li>}</ul>}
       <div className="row">
-        {add > 0 && <button type="button" className="btn btn--sun" disabled={busy} onClick={onYes}>{busy ? 'Importing' : `Import ${people(add)}`}</button>}
+        {add > 0 && <button type="button" className="btn btn--sun" disabled={busy || reading || f.ask.length > 0} onClick={onYes}>{busy ? 'Importing' : f.ask.length > 0 ? 'Answer that first' : `Import ${people(add)}`}</button>}
         <button type="button" className="btn btn--line" disabled={busy} onClick={onNo}>{add > 0 ? 'Don’t import' : 'Close'}</button>
       </div>
     </div>
@@ -153,10 +161,17 @@ function List({ active, onDone }: { active: number; onDone: () => void }) {
     if (!file) return
     setBusy('read'); setPicked(null)
     try {
-      const sheet = await openSheet(new Uint8Array(await file.arrayBuffer()))
+      const bytes = new Uint8Array(await file.arrayBuffer()), sheet = await openSheet(bytes)
       if (!sheet.rows.length) throw new Error('No email column in that file. The first row has to name the columns, and one has to be "email".')
-      setPicked({ ...sheet, name: file.name, ...await check(sheet.rows) })
+      setPicked({ ...sheet, name: file.name, bytes, said: {}, ...await check(sheet.rows) })
     } catch (err) { say(why(err), true) } finally { setBusy(''); e.target.value = '' }
+  }
+  async function tell(column: string, left: boolean) {
+    setBusy('read')
+    try {
+      const said = { ...picked!.said, [column]: left }, sheet = await openSheet(picked!.bytes, said), would = await check(sheet.rows)
+      setPicked(p => p && { ...p, ...sheet, said, ...would })
+    } catch (err) { say(why(err), true) } finally { setBusy('') }
   }
   async function bring() {
     setBusy('import')
@@ -181,7 +196,7 @@ function List({ active, onDone }: { active: number; onDone: () => void }) {
         <a className="btn" href="/api/subscribers/export" download="subscribers.csv">Download as a spreadsheet</a>
         <label className="btn" aria-disabled={busy !== '' || undefined}>{busy === 'read' ? 'Reading it' : 'Import a spreadsheet'}<input className="sr" type="file" accept=".csv,text/csv" disabled={busy !== ''} onChange={pick} /></label>
       </div>
-      {picked && <Check file={picked} busy={busy === 'import'} onYes={bring} onNo={() => setPicked(null)} />}
+      {picked && <Check file={picked} busy={busy === 'import'} reading={busy === 'read'} onSay={tell} onYes={bring} onNo={() => setPicked(null)} />}
       <p>An import never changes anyone already here and leaves out anyone you erased, so it can’t put back someone who left.</p>
       {active > 0 && (
         <details>

@@ -7,24 +7,25 @@ import { errorMessage, loadSettings, logRun, senderFrom } from '@/lib/cron'
 import { db } from '@/lib/db'
 import { draftFor, kept } from '@/lib/drafts'
 import { ensureSchema } from '@/lib/ensure-schema'
+import { isDay, rowId } from '@/lib/run'
 import { MissingSecretError } from '@/lib/secret'
 import { drafts, type SentEmail } from '@/lib/schema'
 import { deliverIssue, findIssue, hasRecord, reviseUnsent, sameIssue, type Edition } from '@/lib/send-issue'
 import { revalidateSite } from '@/lib/revalidate'
+import { corrected } from '@/lib/site-copy'
 
 /**
  * "Send to those who missed it." Body: { issueDate } or { id }.
  * Only ever reaches readers of that issue who are marked as missed and are
  * still on the list. People who joined later are not added. When nobody has it
  * yet, they get the text as it is saved now. Once somebody has it, the others
- * get that same text, and `older` says that the saved one is another.
+ * get that same text, and `older` says that the saved one is another, or the page was put right on the site.
  */
 export async function POST(req: Request) {
   const deadline = Date.now() + 52_000
   try {
     const body = await req.json().catch(() => null)
-    const id = Number.isInteger(body?.id) ? body.id as number : undefined
-    const issueDate = typeof body?.issueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.issueDate) ? body.issueDate as string : undefined
+    const id = rowId(body?.id) ?? undefined, issueDate = isDay(body?.issueDate) ? body.issueDate : undefined
     if (id === undefined && !issueDate) return NextResponse.json({ error: 'issueDate (YYYY-MM-DD) or id is required' }, { status: 400 })
 
     await ensureSchema()
@@ -40,11 +41,17 @@ export async function POST(req: Request) {
       message: `Sent "${revised ? saved!.en.subject : issue.subject}" to ${report.sentNow} who missed it${report.missed ? `; ${report.missed} still not reached` : ''}${report.unknown ? `; ${report.unknown} may have it, no answer came back` : ''}`, detail: report.errors.length ? report.errors : undefined,
     })
     if (report.sentNow) revalidateSite()
-    return NextResponse.json({ success: report.missed === 0, ...report, older: other && !revised && report.sentNow > 0 })
+    return NextResponse.json({ success: report.missed === 0, ...report, older: !revised && (other || fixedOnSite(issue)) && report.sentNow > 0 })
   } catch (err) {
     console.error('[send/retry] failed:', errorMessage(err))
     return NextResponse.json({ error: err instanceof MissingSecretError ? err.message : 'Retry failed' }, { status: 500 })
   }
+}
+
+/** Does the site show other words than the ones that were mailed? */
+function fixedOnSite(issue: SentEmail): boolean {
+  const c = corrected(issue)
+  return !sameIssue(issue, { ...c, bodyMarkdown: c.bodyMarkdown ?? '' }, c.bodyMarkdownZh ? { subject: c.subjectZh ?? '', previewText: c.previewTextZh, bodyMarkdown: c.bodyMarkdownZh, writtenBy: c.writtenByZh } : null)
 }
 
 /** What is saved for this issue now, in both editions. `seen`: the owner wrote or changed it, or had its preview. Null when no draft goes with it. */

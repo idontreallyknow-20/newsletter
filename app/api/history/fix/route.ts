@@ -3,6 +3,7 @@ import { writer } from '@/lib/byline'
 import { errorMessage } from '@/lib/cron'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { revalidateSite } from '@/lib/revalidate'
+import { isDay } from '@/lib/run'
 import { closeDead } from '@/lib/send-issue'
 import { oneLine } from '@/lib/settings'
 import { fixOnSite } from '@/lib/site-copy'
@@ -16,7 +17,7 @@ export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => null)
     const words = { subject: oneLine(body?.subject, 250), previewText: oneLine(body?.previewText, 200) || null, bodyMarkdown: typeof body?.bodyMarkdown === 'string' ? body.bodyMarkdown.trim() : '' }
-    if (typeof body?.issueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.issueDate)) return NextResponse.json({ error: 'issueDate (YYYY-MM-DD) is required' }, { status: 400 })
+    if (!isDay(body?.issueDate)) return NextResponse.json({ error: 'issueDate (YYYY-MM-DD) is required' }, { status: 400 })
     if (!words.subject || !words.bodyMarkdown) return NextResponse.json({ error: 'The page needs a subject and a text. Nothing was changed.' }, { status: 400 })
     await ensureSchema()
     await closeDead()

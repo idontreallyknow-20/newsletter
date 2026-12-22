@@ -6,13 +6,14 @@ import { db } from '@/lib/db'
 import { deliveries } from '@/lib/schema'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { isErased } from '@/lib/erase'
+import { isDay, rowId } from '@/lib/run'
 import { deliveryCounts, findIssue } from '@/lib/send-issue'
 
 /** Who got one issue and who did not. ?issueDate=YYYY-MM-DD or ?id=. Dashboard only (middleware). */
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams
-  const id = /^\d+$/.test(q.get('id') ?? '') ? Number(q.get('id')) : undefined
-  const issueDate = q.get('issueDate') ?? undefined
+  const id = rowId(q.get('id')) ?? undefined, issueDate = q.get('issueDate') ?? undefined
+  if ((q.has('id') && !id) || (issueDate && !isDay(issueDate))) return NextResponse.json({ error: 'There’s no such day or issue' }, { status: 400 })
   try {
     await ensureSchema()
     const issue = id !== undefined || issueDate ? await findIssue({ id, issueDate }) : null

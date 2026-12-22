@@ -365,6 +365,9 @@ export async function hasRecord(id: number): Promise<boolean> {
   return (await db.select({ id: deliveries.id }).from(deliveries).where(eq(deliveries.sentEmailId, id)).limit(1)).length > 0
 }
 
+/** What the button for the rest of an issue says, on Today and in Sent (components/admin/Missed.tsx). */
+export const restButton = (missed: number) => missed ? `"Hold to send to the ${missed} who missed it"` : '"Hold to ask again"'
+
 /** Count what the rows say and store it on the issue. */
 export async function summarise(id: number, run: { sentNow: number; errors: string[] }): Promise<Report> {
   const n = await deliveryCounts(id)
@@ -373,7 +376,7 @@ export async function summarise(id: number, run: { sentNow: number; errors: stri
   const status = missed + unknown === 0 ? 'sent' : n.sent > 0 ? 'partial' : 'failed'
   // Taken off the site stays off the site, also when someone who missed it gets it later.
   await db.update(sentEmails).set({ status: sql`CASE WHEN ${sentEmails.status} = 'archived' THEN 'archived' ELSE ${status} END`, recipientCount: n.sent }).where(eq(sentEmails.id, id))
-  return { id, status, sent: n.sent, sentNow: run.sentNow, missed, refused: n.refused, unknown, asking: n.asking + n.sending, news: true, skipped: n.skipped, errors: run.errors }
+  return { id, status, sent: n.sent, sentNow: run.sentNow, missed, refused: n.refused, unknown, asking: n.asking, news: true, skipped: n.skipped, errors: run.errors }
 }
 
 /** Who has this issue at this moment, and who may: a batch on its way, or one nobody answered for. */
@@ -383,16 +386,16 @@ export async function whoHas(issue: SentEmail): Promise<{ have: number; maybe: n
   return { have: Number(n.have) || issue.recipientCount || 0, maybe: Number(n.maybe), left: Number(n.left), refused: Number(n.refused), running: !!issue.lockUntil && issue.lockUntil > new Date() }
 }
 
-/** A failed row that still has its key is a request nobody answered, so that reader may have it. `refused` is part of failed, and `asking` part of unknown. */
+/** A failed row that still has its key is a request nobody answered, so that reader may have it. `refused` is part of failed. `asking` is part of unknown and sending: the requests whose key still works. */
 export async function deliveryCounts(id: number) {
   const { rows } = await db.execute(sql`
-    SELECT CASE WHEN status = 'failed' AND batch_key IS NOT NULL THEN 'unknown' ELSE status END AS status, count(*)::int AS n, count(*) FILTER (WHERE retryable)::int AS again
+    SELECT CASE WHEN status = 'failed' AND batch_key IS NOT NULL THEN 'unknown' ELSE status END AS status, count(*)::int AS n, count(*) FILTER (WHERE retryable AND (batch_key IS NULL OR batch_at >= ${new Date(Date.now() - KEY_LIFE_MS).toISOString()}::timestamp))::int AS again
     FROM deliveries WHERE sent_email_id = ${id} GROUP BY 1`)
   const n = { queued: 0, sending: 0, sent: 0, failed: 0, skipped: 0, unknown: 0, refused: 0, asking: 0 }
-  for (const r of rows as { status: 'failed' | 'unknown' | 'sent'; n: number; again: number }[]) {
+  for (const r of rows as { status: 'failed' | 'unknown' | 'sending' | 'sent'; n: number; again: number }[]) {
     n[r.status] = Number(r.n)
     if (r.status === 'failed') n.refused = Number(r.n) - Number(r.again)
-    if (r.status === 'unknown') n.asking = Number(r.again)
+    if (r.status === 'unknown' || r.status === 'sending') n.asking += Number(r.again)
   }
   return n
 }

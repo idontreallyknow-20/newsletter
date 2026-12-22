@@ -16,7 +16,7 @@ export interface Stop { at: number; clock: string; label: string; mark: Mark }
 /** Who doesn't have it: waiting for the next run, refused by the mail service, or in a request nobody answered. Of the last, `asking` can be asked about again. */
 export interface Without { left: number; refused: number; maybe: number; asking: number }
 export const without = (n: { queued: number; sending: number; failed: number; unknown: number; refused?: number; asking?: number }): Without =>
-  ({ left: n.queued + n.failed - (n.refused ?? 0), refused: n.refused ?? 0, maybe: n.unknown + n.sending, asking: (n.asking ?? 0) + n.sending })
+  ({ left: n.queued + n.failed - (n.refused ?? 0), refused: n.refused ?? 0, maybe: n.unknown + n.sending, asking: n.asking ?? 0 })
 /** The day's own issue. What else was sent since says nothing about it. */
 export interface Latest { issueDate: string | null; status: string; sentAt: string | Date | null; recipientCount?: number | null; /** Set while a run is on it. */ lockUntil?: string | Date | null; without?: Without }
 export interface Morning { date: string; tomorrow: boolean; state: State; title: string; line: string; stops: Stop[]; now: number | null; sunrise: number; missedToday: boolean; /** No run is left this morning, so only a press sends anything. */ byHand: boolean }
@@ -51,7 +51,7 @@ export function morning({ now, settings, items, latest }: { now: Date; settings:
   const { left = 1, refused = 0, maybe = 0, asking = 0 } = own?.without ?? {}, people = (n: number) => `${n.toLocaleString('en-CA')} ${n === 1 ? 'reader' : 'readers'}`
   const silent = `The mail service never answered, so ${people(maybe)} may have it already.`
   const unanswered = (next: boolean) => `${silent} ${!asking ? 'They aren’t sent it again.' : `${next ? 'The next run asks again' : 'You can ask again'}, and nobody gets it twice.`}`
-  const removed = `The mail service refused ${refused === 1 ? 'one address, so it isn’t' : `${refused} addresses, so they aren’t`} tried again on ${refused === 1 ? 'its' : 'their'} own. Fix or remove ${refused === 1 ? 'it' : 'them'} in Readers.`
+  const removed = `The mail service refused ${refused === 1 ? 'one address, so it isn’t' : `${refused} addresses, so they aren’t`} tried again on ${refused === 1 ? 'its' : 'their'} own. For a typo, unsubscribe the address in Readers and add the right one.`
 
   let state: State, title: string, line: string
   if (wentOut && !tomorrow) {

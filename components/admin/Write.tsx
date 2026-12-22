@@ -90,7 +90,7 @@ export default function Write({ language, draft, date: asked, own = false }: { l
         setOther(copies.others(localStorage, language, key)[0]?.copy ?? null)
       } catch { /* private window: nothing was kept */ }
       show(page); setInfo(o); setFailed(null)
-    } catch (err) { setFailed({ text: why(err), gone: err instanceof AskError && err.status === 404 }) }
+    } catch (err) { setFailed({ text: why(err), gone: err instanceof AskError && (err.status === 404 || err.status === 400) }) }
   }, [open, own, language, show, keyOf])
   useEffect(() => {
     load()
@@ -135,13 +135,15 @@ export default function Write({ language, draft, date: asked, own = false }: { l
       setSaving('idle')
       if (o.as && change({}) && keyOf(now.current) !== before) copies.drop(localStorage, before)
       const data = err instanceof AskError ? err.data as unknown as Clash : null
+      // Its issue went out while this page was open, so what can be done here has changed.
+      if (data?.code === 'day_sent' && !info?.sent && info?.date === sent.date) await ask<OpenedDraft>(`/api/drafts/day?language=${language}&date=${sent.date}`).then(o => { if (!o.site?.at) setInfo(o) }, () => {})
       if (data?.code === 'gone') { change({ id: null, base: null, date: now.current.date }); say('That draft was deleted somewhere else. Press Save again to keep this as a new one.', true) }
       else if (data?.code === 'no_text') say(`Not saved. ${why(err)}`, true)
       else if (data?.code) { setClash(data); clashBox.current?.showModal() }
       else say(`Not saved. ${why(err)}`, true)
       return null
     } finally { running.current = false }
-  }, [language, show, keyOf]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [language, show, keyOf, info]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); if (loaded && !copies.blank(now.current)) save() } }
@@ -213,6 +215,8 @@ export default function Write({ language, draft, date: asked, own = false }: { l
   }
 
   const today = info?.today ?? getIssueDate(), isToday = !!t.date && t.date === today, sent = t.date === info?.date ? info?.sent : null
+  /** Nobody is known to have the day's issue, and this many may. */
+  const maybe = sent?.status === 'failed' ? sent.maybe : 0
   /** This edition can be put right on the site, and what is on screen isn't there yet. */
   const site = sent ? info?.site : null, fixable = !!site && (!site.bodyMarkdown || !copies.sameWords(textIn(info!), t))
   /** A morning that is over and had no issue. `whole`: what goes out is a day's issue, both editions, to that day's readers. */
@@ -241,7 +245,7 @@ export default function Write({ language, draft, date: asked, own = false }: { l
       // It may have gone out with nobody here to hear it, so ask the server before anyone presses again.
       const id = now.current.id, o = id ? await ask<OpenedDraft>(`/api/drafts/day?language=${language}&draft=${id}`).catch(() => null) : null
       if (o) setInfo(o)
-      const out = o?.before ?? (o?.sent && { at: o.sent.sentAt, readers: o.sent.readers, running: o.sent.status === 'sending' })
+      const out = o?.before ?? (o?.sent && o.sent.status !== 'failed' && { at: o.sent.sentAt, readers: o.sent.readers, running: o.sent.status === 'sending' })
       if (err instanceof AskError && err.data.code === 'went_out' && o?.before) dialog.current?.showModal()
       else if (!unsure(err)) say(why(err), true)
       else if (out) say(out.running ? 'No answer came back, but it’s going out right now. Give it a minute, then reload this page.' : `No answer came back, but it ${sentTo(out)}. Don’t send it again.`, true)
@@ -260,7 +264,8 @@ export default function Write({ language, draft, date: asked, own = false }: { l
     }
     try {
       await ask('/api/history/fix', { issueDate: words.date, language, subject: words.subject, previewText: words.previewText, bodyMarkdown: words.body, writtenBy: words.writtenBy ?? undefined, base: info!.site!.at })
-      done(await look(), 'Fixed on the site. Nobody gets mail about it.')
+      const o = await look()
+      done(o, o.sent?.status === 'failed' ? 'Kept for the site. The page comes up once the mail service confirms that the issue is out. Nobody gets mail about it.' : 'Fixed on the site. Nobody gets mail about it.')
     } catch (err) {
       const o = unsure(err) ? await look().catch(() => null) : null
       if (o && textIn(o).body.trim() === words.body.trim() && textIn(o).subject === words.subject) done(o, LOST); else { setFixing('idle'); say(why(err), true) }
@@ -274,7 +279,9 @@ export default function Write({ language, draft, date: asked, own = false }: { l
   // "Write your own instead" opens empty. The draft it replaces is still the saved one.
   const fresh = own && !dirty && copies.blank(t) && !!row?.bodyMarkdown
   const at = !t.date ? '' : !isToday ? `around 7:00 AM on ${longDay(t.date)}, after your preview` : torontoHour() < 7 ? 'around 7:00 AM today' : 'with the next run this morning'
-  const note = !info ? '' : sent
+  const note = !info ? '' : maybe
+    ? `${readers(maybe)} may have this issue already, because the mail service never answered. Anyone who still gets it gets the same text, so a change here won’t reach their mail. “Fix it on the site” puts it on the page, which comes up once the mail service confirms that the issue is out.`
+    : sent
     ? `The issue for this day went out ${stamp(sent.sentAt)} to ${readers(sent.readers ?? 0)}. A change here won’t reach them.${!site ? '' : `${site.bodyMarkdown ? ` “Fix it on the site” changes the ${zh ? 'Chinese' : 'English'} page there, for whoever reads it from now on.` : ' It has no Chinese page. “Fix it on the site” puts this one there.'} Nobody gets mail.`}`
     : !t.date ? before ? before.running ? 'This one is going out right now.' : `This one ${sentTo(before)}. A change here won’t reach them, and sending it again mails them a second time.` : 'No date, so it only goes out when you press Send now.'
     : past && before ? before.running ? 'This story is going out right now.' : `This story ${sentTo(before)}, so sending it mails them a second time.`
@@ -343,12 +350,12 @@ export default function Write({ language, draft, date: asked, own = false }: { l
         <div className="write-read">{html ? <Mail html={html} title="What readers will get" /> : <p className="empty">The email appears here as you write.</p>}</div>
       </div>
       <div className="write-end">
-        <p>{n.toLocaleString('en-CA')} {zh ? 'characters' : n === 1 ? 'word' : 'words'}{n > 0 && `, ${Math.max(1, Math.round(n / (zh ? 350 : 220)))} min`}{dirty ? lost ? '. Not saved, and this browser can’t keep a copy' : '. Not saved, kept on this device' : site?.bodyMarkdown ? '. On the site' : t.id && row?.bodyMarkdown && !fresh ? '. Saved' : ''}</p>
+        <p>{n.toLocaleString('en-CA')} {zh ? 'characters' : n === 1 ? 'word' : 'words'}{n > 0 && `, ${Math.max(1, Math.round(n / (zh ? 350 : 220)))} min`}{dirty ? lost ? '. Not saved, and this browser can’t keep a copy' : '. Not saved, kept on this device' : site?.bodyMarkdown && !maybe ? '. On the site' : t.id && row?.bodyMarkdown && !fresh ? '. Saved' : ''}</p>
         <Progress type="button" state={saving} busy="Saving" done="Saved" disabled={!loaded || copies.blank(t)} onClick={() => save()}>Save</Progress>
         <Progress type="button" state={testing} busy="Sending" done="Sent" disabled={!ready} onClick={test}>Send a test</Progress>
         {/* A later day's draft goes out by itself. Today's can be sent by hand, and the morning job then sees it's done. So can one from a morning that was missed. */}
         {site && <Progress type="button" className="btn--sun" state={fixing} busy="Fixing it" done="Fixed" disabled={!ready || !fixable} onClick={fix}>Fix it on the site</Progress>}
-        {(!t.date || ((isToday || (past && savedDay)) && !zh)) && !sent && <button type="button" className="btn btn--sun" disabled={!loaded || !ready || saving === 'busy'} onClick={() => dialog.current?.showModal()}>Send now</button>}
+        {(!t.date || ((isToday || (past && savedDay)) && !zh)) && (!sent || maybe > 0) && <button type="button" className="btn btn--sun" disabled={!loaded || !ready || saving === 'busy'} onClick={() => dialog.current?.showModal()}>Send now</button>}
       </div>
       {note && <p className="when write-note">{note}{(sent || (savedDay && !dirty)) && next ? <> <Link href={`/compose/${language}?date=${next}`}>Write {longDay(next)}</Link></> : null}</p>}
       {!zh && info?.chinese === 'stale' && t.date && <p className="when write-note">This day’s Chinese edition is for another story, so Chinese readers get this one in English unless you <Link href={`/compose/zh?date=${t.date}`}>write it</Link>.</p>}
@@ -371,9 +378,9 @@ export default function Write({ language, draft, date: asked, own = false }: { l
       <dialog ref={clashBox} className="ask" aria-labelledby="clash-h" onClose={() => setClash(null)} onClick={e => { if (e.target === clashBox.current) clashBox.current.close() }}>
         {clash && (
           <div>
-            <h2 id="clash-h">{clash.code === 'day_sent' ? 'That day’s issue is out' : clash.code === 'day_past' ? 'That morning is over' : clash.code === 'went_out' ? 'This one is out already' : clash.code === 'changed' ? 'There’s a newer version' : 'That day already has one'}</h2>
+            <h2 id="clash-h">{clash.code === 'day_sent' ? maybe ? 'That day’s issue may be out' : 'That day’s issue is out' : clash.code === 'day_past' ? 'That morning is over' : clash.code === 'went_out' ? 'This one is out already' : clash.code === 'changed' ? 'There’s a newer version' : 'That day already has one'}</h2>
             {clash.there && <p className="last-subject">{clash.there.subject || 'No subject'}</p>}
-            <p>{clash.there ? `${clash.there.writtenBy === 'owner' ? 'Written by you' : clash.there.writtenBy === 'ai' ? 'Drafted with AI' : 'From before the site kept track'}, saved ${stamp(clash.there.updatedAt)}. Yours isn’t saved yet, and it’s safe on this screen.` : clash.before && t.date ? `It ${sentTo(clash.before)}. On ${longDay(t.date)} it goes out again, and anyone who has it gets it a second time if you changed the text. It isn’t saved yet.` : 'Yours isn’t saved yet. Pick where it goes.'}</p>
+            <p>{clash.there ? `${clash.there.writtenBy === 'owner' ? 'Written by you' : clash.there.writtenBy === 'ai' ? 'Drafted with AI' : 'From before the site kept track'}, saved ${stamp(clash.there.updatedAt)}. Yours isn’t saved yet, and it’s safe on this screen.` : clash.before && t.date ? `It ${sentTo(clash.before)}. On ${longDay(t.date)} it goes out again, and anyone who has it gets it a second time if you changed the text. It isn’t saved yet.` : `${maybe && clash.code === 'day_sent' ? `${readers(maybe)} may have it already, so a change can’t reach their mail. ` : ''}Yours isn’t saved yet. Pick where it goes.`}</p>
             <div className="ask-ways">
               {clash.there ? <><button type="button" className="btn btn--sun" onClick={openTheirs}>Look at the other one</button><Hold holding="Keep holding to replace it" onConfirm={() => save({ replace: true })}>Hold to save mine over it</Hold></>
                 : clash.before ? <Hold holding="Keep holding to save it" onConfirm={() => { told.current = clash.before!.at; save() }}>Hold to send it again that day</Hold>

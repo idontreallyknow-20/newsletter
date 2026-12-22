@@ -9,14 +9,17 @@ import { draftFor, openDays, sentBefore, sentOn } from '@/lib/drafts'
 import { ensureSchema } from '@/lib/ensure-schema'
 import { evaluateSend, getIssueDate, isSendDay, runsLeft, weeklyDay, type SendBlockReason } from '@/lib/schedule'
 import { drafts, type Draft } from '@/lib/schema'
+import { rowId, isDay } from '@/lib/run'
+import { whoHas } from '@/lib/send-issue'
 import { isPublished, onSite } from '@/lib/site-copy'
 
 export interface OpenedDraft {
   date: string | null; draft: Draft | null; days: string[]; today: string; runsLeft: boolean
   /** Will this day's issue go out without a press? */
   auto: boolean
-  sent: { subject: string; sentAt: string; readers: number | null; status: string; writtenBy: string | null } | null
-  /** This edition as the site shows it, when the day's issue is on the site. No text when it has none in this language. `at` is the last correction. */
+  /** The day's issue. 'failed' here means nobody is known to have it and `maybe` readers may. */
+  sent: { subject: string; sentAt: string; readers: number | null; maybe: number; status: string; writtenBy: string | null } | null
+  /** This edition as the site shows it, when the day's issue is on the site or may get there. No text when it has none in this language. `at` is the last correction. */
   site: { subject: string | null; previewText: string | null; bodyMarkdown: string | null; writtenBy: string | null; at: string | null } | null
   /** A draft with no day, or for a morning that was missed, that went out already or tells the same story as an issue of the last week: when, and to how many. */
   before: { at: string; readers: number | null; running: boolean } | null
@@ -38,13 +41,14 @@ export interface OpenedDraft {
  */
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams, language = q.get('language') === 'zh' ? 'zh' : 'en'
+  const id = rowId(q.get('draft')), asked = q.get('date')
+  if ((q.has('draft') && !id) || (asked && asked !== 'none' && !isDay(asked))) return NextResponse.json({ error: 'There’s no such day or draft.' }, { status: 400 })
   try {
     await ensureSchema()
     const s = await loadSettings(), days = await openDays(s)
-    const id = Number(q.get('draft')), asked = q.get('date') ?? 'next'
-    const opened = Number.isInteger(id) && id > 0 ? (await db.select().from(drafts).where(eq(drafts.id, id)).limit(1))[0] : null
+    const opened = id ? (await db.select().from(drafts).where(eq(drafts.id, id)).limit(1))[0] : null
     if (opened === undefined) return NextResponse.json({ error: 'That draft was deleted.' }, { status: 404 })
-    const date = opened ? opened.issueDate : /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : asked === 'none' ? null : days[0] ?? null
+    const date = opened ? opened.issueDate : asked === 'none' ? null : asked || (days[0] ?? null)
     const [draft, en, zh, sent] = await Promise.all([
       opened ?? (date ? draftFor(date, language) : null),
       date ? draftFor(date, 'en') : null, date ? draftFor(date, 'zh') : null, date ? sentOn(date) : null,
@@ -55,8 +59,8 @@ export async function GET(req: Request) {
       blocker: decision && !decision.ok ? decision.reason : null, ai: aiDrafts(s), englishBy: hasText(en?.bodyMarkdown) ? en!.writtenBy : null,
       mail: { newsletterName, mailingAddress, replies: !!replyTo, siteUrl: baseUrl },
       date, draft, days, today: getIssueDate(), runsLeft: runsLeft(), auto: s.autosend_enabled === 'true' && isSendDay(s.schedule_frequency, date ?? days[0] ?? getIssueDate(), weeklyDay(s)),
-      sent: sent && { subject: sent.subject, sentAt: sent.sentAt, readers: sent.recipientCount, status: sent.status, writtenBy: sent.writtenBy },
-      site: sent && isPublished(sent) ? onSite(sent, language) : null,
+      sent: sent && { subject: sent.subject, sentAt: sent.sentAt, readers: sent.recipientCount, maybe: (await whoHas(sent)).maybe, status: sent.status, writtenBy: sent.writtenBy },
+      site: sent && (isPublished(sent) || (sent.status === 'failed' && sent.slug)) ? onSite(sent, language) : null,
       before: draft && await sentBefore(date && date < getIssueDate() && !sent ? { ...draft, issueDate: null, sentId: null, usedAt: null } : draft),
       /** The other edition of the same day. */
       english: hasText(en?.bodyMarkdown),

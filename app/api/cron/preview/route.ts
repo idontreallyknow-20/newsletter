@@ -11,6 +11,7 @@ import { queuedFromGitHub } from '@/lib/queue'
 import { aiDrafts } from '@/lib/byline'
 import { draftFor, kept, placeAiDraft } from '@/lib/drafts'
 import { sendOwnerPreview } from '@/lib/preview'
+import { isDay } from '@/lib/run'
 import { getIssueDate } from '@/lib/schedule'
 
 /**
@@ -23,7 +24,7 @@ async function handle(req: Request) {
   if (!cronAuthorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const url = new URL(req.url)
   const issueDate = url.searchParams.get('date') || getIssueDate()
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(issueDate)) return NextResponse.json({ error: 'date must be YYYY-MM-DD' }, { status: 400 })
+  if (!isDay(issueDate)) return NextResponse.json({ error: 'date must be YYYY-MM-DD' }, { status: 400 })
 
   let s: Record<string, string> = {}
   try {

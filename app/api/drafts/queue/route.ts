@@ -7,6 +7,7 @@ import { ensureSchema } from '@/lib/ensure-schema'
 import { hasText } from '@/lib/byline'
 import { previewLate } from '@/lib/preview'
 import { withoutDashes } from '@/lib/queue'
+import { isDay } from '@/lib/run'
 import { cut } from '@/lib/settings'
 
 /**
@@ -22,6 +23,7 @@ export async function POST(req: Request) {
   let body: { subject?: string; previewText?: string; bodyMarkdown?: string; language?: string; issueDate?: string }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Body must be JSON' }, { status: 400 }) }
 
+  if (body.issueDate && !isDay(body.issueDate)) return NextResponse.json({ error: 'issueDate must be a real day, YYYY-MM-DD' }, { status: 400 })
   const subject = cut((body.subject || '').trim(), 200)
   const language = body.language === 'zh' ? 'zh' : 'en'
   const bodyMarkdown = (language === 'zh' ? body.bodyMarkdown || '' : withoutDashes(body.bodyMarkdown || '')).trim()
@@ -33,7 +35,7 @@ export async function POST(req: Request) {
   try {
     await ensureSchema()
     const s = await loadSettings()
-    const issueDate = /^\d{4}-\d{2}-\d{2}$/.test(body.issueDate ?? '') ? body.issueDate! : (await openDays(s, new Date(), 1))[0]
+    const issueDate = body.issueDate ? body.issueDate : (await openDays(s, new Date(), 1))[0]
     if (!issueDate) return NextResponse.json({ error: 'The schedule has no send days. Pass issueDate.' }, { status: 400 })
     if (await sentOn(issueDate)) return NextResponse.json({ error: 'already_sent', issueDate }, { status: 409 })
     const words = { subject, previewText, bodyMarkdown }, english = await draftFor(issueDate, 'en')

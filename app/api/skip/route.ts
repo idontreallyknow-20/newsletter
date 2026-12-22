@@ -6,6 +6,7 @@ import { ensureSchema } from '@/lib/ensure-schema'
 import { errorMessage, loadSettings, logRun } from '@/lib/cron'
 import { escapeHtml, formatIssueDate } from '@/lib/email-template'
 import { readFields } from '@/lib/form'
+import { isDay } from '@/lib/run'
 import { findIssue } from '@/lib/send-issue'
 import { progress, stopDay } from '@/lib/stop'
 
@@ -23,7 +24,7 @@ button{display:block;width:100%;min-height:60px;margin:22px 0 18px;border:0;back
 
 async function check(fields: { get(name: string): string | null }) {
   const date = fields.get('date') ?? '', token = fields.get('token') ?? ''
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !verifyAction(`skip:${date}`, token)) {
+  if (!isDay(date) || !verifyAction(`skip:${date}`, token)) {
     return { fail: page('That link did not work', '<p>The skip link is damaged or was made for a different day.</p><p><a href="/preview">Skip from the dashboard</a></p>', 400) }
   }
   await ensureSchema()

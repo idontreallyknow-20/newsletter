@@ -7,7 +7,7 @@ import { draftFor } from '@/lib/drafts'
 import { deliveries, sendLog } from '@/lib/schema'
 import { errorMessage, logRun, notifyOwner, senderFrom } from '@/lib/cron'
 import { dayBefore, evaluateSend, NEWSLETTER_TZ } from '@/lib/schedule'
-import { findIssue, hasRecord, whoHas } from '@/lib/send-issue'
+import { findIssue, hasRecord, restButton, whoHas } from '@/lib/send-issue'
 import { settingsWarnings, type SettingsWarning } from '@/lib/settings'
 
 /** Tells the owner once. Never sends the old issue: yesterday's news stays yesterday's. Never throws. */
@@ -24,7 +24,7 @@ export async function reportMissedDay(s: Record<string, string>, today: string) 
     if (issue) {
       // Stopped before it reached everyone is a choice too.
       if (issue.status === 'sent' || issue.status === 'archived' || draft?.skippedAt) return
-      const { have, maybe, left, refused } = await whoHas(issue), recorded = await hasRecord(issue.id), retry = 'open Sent in the dashboard and press "Send to those who missed it"'
+      const { have, maybe, left, refused } = await whoHas(issue), recorded = await hasRecord(issue.id), retry = `open Sent in the dashboard and press ${restButton(left)}`
       if (recorded && !have && !maybe) {
         const [why] = await db.select({ error: deliveries.error }).from(deliveries).where(and(eq(deliveries.sentEmailId, issue.id), eq(deliveries.status, 'failed'), isNotNull(deliveries.error))).limit(1)
         message = `Missed: nobody got "${issue.subject}" on ${day}.${why ? ` The mail service refused it every time: ${why.error}` : ''}\n\nIf it is still worth reading once that is fixed, ${retry}.`

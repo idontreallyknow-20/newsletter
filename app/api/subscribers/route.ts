@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server'
-import { and, count, desc, eq, ilike, or } from 'drizzle-orm'
-import { isReader, standing } from '@/lib/address'
+import { and, count, desc, eq, getTableColumns, ilike, or, sql } from 'drizzle-orm'
+import { whole } from '@/lib/run'
+import { isReader, refusedAt, standing } from '@/lib/address'
 import { db } from '@/lib/db'
-import { subscribers } from '@/lib/schema'
+import { deliveries, subscribers } from '@/lib/schema'
 import { isValidEmail, normalizeEmail } from '@/lib/validate-email'
 import { oneLine } from '@/lib/settings'
 
-const whole = (value: string | null, fallback: number, max: number) => /^\d{1,9}$/.test(value ?? '') ? Math.min(Number(value), max) : fallback
 
-/** ?q= looks in names and addresses, ?status= narrows the list. byStatus always counts everyone. */
+/** ?q= looks in names and addresses, ?status= narrows the list. byStatus always counts everyone. `refusedAt`: the mail service refused the address then, and it isn't tried since. */
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url)
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     )
 
     const [rows, [{ total }], statuses] = await Promise.all([
-      db.select().from(subscribers).where(which).orderBy(desc(subscribers.createdAt), desc(subscribers.id)).limit(limit).offset(offset),
+      db.select({ ...getTableColumns(subscribers), refusedAt: refusedAt(sql`subscribers.email`).mapWith(deliveries.batchAt) }).from(subscribers).where(which).orderBy(desc(subscribers.createdAt), desc(subscribers.id)).limit(limit).offset(offset),
       db.select({ total: count() }).from(subscribers).where(which),
       db.select({ status: subscribers.status, n: count() }).from(subscribers).groupBy(subscribers.status),
     ])
