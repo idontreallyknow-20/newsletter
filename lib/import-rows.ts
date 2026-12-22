@@ -21,9 +21,12 @@ const skip = (k: string) => EMAIL.test(k) || ELSE.test(k) || (PHONE.test(k) && !
 
 /** Anything in one of these, a date above all, means they left. */
 const GONE = /unsub|opt(ed)?out|disabled|deactivat|do(nt|not)(e?mail|contact|send|market|disturb)|^dn[ce]$|suppress|cancel|blocked|blacklist|blocklist|inactive|deleted|d[ée]s(abonn|inscri)|^(removed|left)(at|on|date|time)?$|退订|取消订阅|拒收|停用|黑名单/
-const BOUNCED = /^(e?mail|is|has|hard)*bounced?(at|on|date|time)?$|^退信/, SPAM = /complain|spam|投诉/
+/** Mailchimp calls a dead address "cleaned". */
+const BOUNCED = /^(e?mail|is|has|hard)*bounced?(at|on|date|time)?$|^clean(ed)?(at|on|date|time|campaign\w*)?$|^退信/, SPAM = /complain|spam|投诉/
 /** A "no" in one of these means they never said yes, or took it back. */
-const WANTS = /subscribed|subscri(ber|ption|bes?)$|opt(ed)?in|consent|permission|newsletter|marketing|mailinglist|mailable|(accept|allow|receive|want|send|get|can|may|ok|okto)s?(e?mail|contact)|mail(active|enabled|allowed|ok)$|^(is|account|member|user|contact|e?mail)?(active|enabled)$|^(e?mail)?frequency$|订阅|同意|接收/, NOT_WANTS = /source|channel|campaign|score|filter/
+const WANTS = /subscribed|subscri(ber|ption|bes?)$|opt(ed)?in|consent|permission|newsletter|marketing|mailinglist|mailable|(accept|allow|receive|want|send|get|can|may|ok|okto)s?(e?mail|contact)|mail(active|enabled|allowed|ok)$|^(is|account|member|user|contact|e?mail)?(active|enabled)$|^(e?mail)?frequency$|订阅|同意|接收/, NOT_WANTS = /source|channel|campaign|score|filter|^activesubscription$/ // Substack's active_subscription says who pays
+/** Columns beside the consent itself, where any word is fine. */
+const BESIDE = /^marketing$|frequency$|(text|method|form|page|ip)$/
 /** Columns about being on a list. Others called "status" or "state" can be about a customer or a province. */
 const ABOUT = /^((subscri\w*|e?mail|contact|member\w*|list|marketing|mailing|newsletter|account)*status|(subscri\w*|e?mail|contact|member\w*|list|marketing|newsletter)+state|(订阅|邮件|邮箱|用户)?状态)$/
 
@@ -47,15 +50,26 @@ function says(v: string): string | null {
   return WORDS.find(([is]) => is.test(text))?.[1] ?? SENTENCES.find(([is]) => is.test(text.replace(STAYED, ' ')))?.[1] ?? null
 }
 const NO = /^(false|f|n|0|off|none|null|nil|n\/a|-+|0000-00-00.*|(no|not|never)\b.*|(否|无|未|没).*)$/i
+/** A yes, a date, a number or how often: nothing in a consent column to worry about. */
+const YES = /^((yes|i agree|agreed?|accept(ed|s)?)\b.*|ok(ay)?|on|x|✓|✔|☑|granted|given|allowed|permitted|(single |double )?opt(ed)? in|express(ed)?( consent)?|implied( consent)?|explicit|daily|weekly|monthly|both|all|free|paid|已?(同意|接受|确认订阅)|有|每[天日周月])$/
+const DATE = /^[\d\s:.,/+年月日tz-]+( ?[ap]m)?$|^((mon|tue|wed|thu|fri|sat|sun)[a-z]*,? )?(\d{1,2} )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d/
 const REFUSED = /^(non\b|declin|den(y|ied)|refus|reject|withdr|revok|expired|disabled|inactive|拒|不)/i
 
-/** What one cell makes of someone, or null. A word nobody here knows in a status column keeps them off the list, not on it. */
+/** A word nobody here knows, in a column that says whether someone wants mail. */
+function strange(name: string, value: unknown): boolean {
+  const k = key(name), is = kind(k), v = (typeof value === 'string' ? value : '').toLowerCase().replace(/[\s_-]+/g, ' ').trim()
+  if (!v || (is !== 'about' && (is !== 'wants' || BESIDE.test(k)))) return false
+  return !says(v) && !FINE.test(v) && !NO.test(v) && !REFUSED.test(v) && (is === 'about' || !(YES.test(v) || DATE.test(v)))
+}
+
+/** What one cell makes of someone, or null. A word nobody here knows in a status or consent column keeps them off the list, not on it. */
 function verdict(name: string, value: unknown): string | null {
   const v = (Array.isArray(value) ? value.join(' ') : typeof value === 'string' ? value : '').trim(), is = kind(key(name))
   if (!v || !is) return null
   if (is === 'gone' || is === 'bounced' || is === 'spam') return NO.test(v) ? null : is === 'gone' ? says(v) ?? 'unsubscribed' : is === 'spam' ? 'complained' : 'bounced'
   if (is === 'wants' && (NO.test(v) || REFUSED.test(v))) return strictest([says(v) ?? 'unsubscribed', 'unsubscribed'])
   const said = says(v)
+  if (is === 'wants' && strange(name, value)) return 'archived'
   return said ?? (is === 'about' && !FINE.test(v.toLowerCase().replace(/[\s_-]+/g, ' ')) ? /^never\b/i.test(v) ? 'unsubscribed' : 'archived' : null)
 }
 
@@ -81,6 +95,16 @@ function unusedColumns(data: Raw[]): string[] {
     .map(n => n.trim() || 'one with no heading')
 }
 
+/** One line for each column that holds words nobody here knows. */
+function strangeWords(data: Raw[]): string[] {
+  const found = new Map<string, Set<string>>()
+  for (const row of data) for (const [name, v] of Object.entries(row)) if (strange(name, v)) found.set(name, (found.get(name) ?? new Set()).add(String(v).trim().slice(0, 40)))
+  return Array.from(found, ([name, words]) => {
+    const all = Array.from(words, w => `“${w}”`), more = all.length - 3
+    return `This page doesn’t know what ${all.slice(0, 3).join(', ')}${more > 0 ? ` and ${more} more` : ''} under “${name.trim()}” means, so those people get no mail. If it means yes, write “yes” there and pick the file again.`
+  })
+}
+
 /** Papa counts the rows with the heading as row 0 for a quotation mark, and without it for everything else. */
 function problem(e: { type: string; code: string; row?: number }): string | null {
   const row = e.row ?? 0
@@ -90,12 +114,22 @@ function problem(e: { type: string; code: string; row?: number }): string | null
     : e.code === 'TooManyFields' ? `Row ${row + 2} has more cells than there are headings.` : null
 }
 
+/**
+ * Older Excel saves in Windows' own alphabet, which is not valid UTF-8: the
+ * Chinese one or the Western one. The é of Renée and the e after it also make a
+ * Chinese character, so one stuck to a Latin letter on its own doesn't count.
+ */
+function decode(bytes: Uint8Array): string {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch { /* not UTF-8 */ }
+  const chinese = new TextDecoder('gb18030').decode(bytes), han = chinese.match(/\p{Script=Han}/gu)?.length ?? 0
+  const stuck = chinese.match(/(?<=[a-z])(?<!\p{Script=Han})\p{Script=Han}(?!\p{Script=Han})|(?<!\p{Script=Han})\p{Script=Han}(?=[a-z])/giu)?.length ?? 0
+  return !chinese.includes('\ufffd') && han > stuck * 2 ? chinese : new TextDecoder('windows-1252').decode(bytes)
+}
+
 /** A file from the owner's computer. Nothing it loses on the way is lost quietly. */
 export async function openSheet(bytes: Uint8Array): Promise<Sheet> {
-  let text = new TextDecoder().decode(bytes)
-  // Older Excel saves accents in Windows' own alphabet, which is not valid UTF-8.
-  if (text.includes('\ufffd')) text = new TextDecoder('windows-1252').decode(bytes)
+  const text = decode(bytes)
   const { data, errors } = (await import('papaparse')).default.parse<Raw>(text, { header: true, skipEmptyLines: true })
   const rows = importRows(data), blank = data.length - rows.length
-  return { rows, unused: unusedColumns(data), broken: errors.some(e => e.type === 'Quotes'), problems: [...new Set(errors.flatMap(e => problem(e) ?? [])), ...(blank ? [`${blank} ${blank === 1 ? 'row has' : 'rows have'} no email address.`] : [])] }
+  return { rows, unused: unusedColumns(data), broken: errors.some(e => e.type === 'Quotes'), problems: [...strangeWords(data), ...new Set(errors.flatMap(e => problem(e) ?? [])), ...(blank ? [`${blank} ${blank === 1 ? 'row has' : 'rows have'} no email address.`] : [])] }
 }
