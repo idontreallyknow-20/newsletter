@@ -618,6 +618,8 @@ mark { background: var(--lamp); color: #101a38; }
 @media print {
   :root, :root:not(:has(.sun)) { --paper: #fff; --sheet: #fff; --ink: #000; --text: #000; --muted: #444; --rule: #999; --hair: #ccc; --sun-text: #b3300d; color-scheme: light; }
   .jump, .head, .foot, .acts, .aloud, .find, .turn, .issue-join, .reading, .sun, .close { display: none !important; } body { background: #fff; color: #000; } .issue-top h1 { font-size: 40pt; } }
+/* What is pale on night blue is ink on paper, since most printers leave the blue out. */
+@media print { .p-watch, .days a, .days a time, .ed-zh, .ed-links span + span { background: #fff; color: #000; } .p-watch { border: 2px solid #000; } .p-watch h3, .ed-zh .when, .ed-links span + span a { color: #000; } }
 @media (forced-colors: active) { .ed-line, .ed-line i { background: CanvasText; forced-color-adjust: none; } .ed-line i::before { border-right-color: Canvas; } .ed-line i::after { border-left-color: Canvas; } .dot, .reading i { background: CanvasText; forced-color-adjust: none; } .clock-run > span { visibility: hidden; } .clock-run input { opacity: 1; } .btn, .k-switch-track, .k-glide { border-color: ButtonText; } }
 
 /* ---- about ---- */
