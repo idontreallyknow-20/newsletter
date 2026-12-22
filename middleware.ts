@@ -11,6 +11,8 @@ const PUBLIC_API_PREFIXES = [
   '/api/logout',
   '/api/setup', // performs its own session check
   '/api/preferences',
+  '/api/confirm', // signed, expiring token
+  '/api/webhooks/resend', // signed by Resend, checked in the route
   '/api/skip', // signed, date-scoped token
   '/api/drafts/queue', // bearer CRON_SECRET, checked in the route
   '/api/cron', // bearer CRON_SECRET, checked in the route

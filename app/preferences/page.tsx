@@ -1,151 +1,88 @@
 import type { Metadata } from 'next'
+import { eq } from 'drizzle-orm'
 import PublicNav from '@/components/PublicNav'
 import SiteFooter from '@/components/SiteFooter'
 import { db } from '@/lib/db'
 import { subscribers } from '@/lib/schema'
-import { eq } from 'drizzle-orm'
-import { verifyEmailToken } from '@/lib/token'
-import { normalizeEmail } from '@/lib/validate-email'
+import { readerFromLink } from '@/lib/links'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Email preferences', robots: { index: false, follow: true } }
 
-const LABELS: Record<string, string> = {
-  weekly: 'Weekly only',
-  daily: 'Daily',
-  both: 'Daily',
-  en: 'English',
-  zh: '中文',
-}
+type Params = { email?: string | string[]; token?: string | string[]; freq?: string; lang?: string; updated?: string; error?: string }
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null
 
-const headingStyle: React.CSSProperties = {
-  fontFamily: 'var(--font-playfair), Georgia, serif',
-  fontSize: '28px', fontWeight: 900, color: 'var(--ink)',
-  marginBottom: '12px', lineHeight: 1.15,
-}
-const bodyStyle: React.CSSProperties = {
-  fontFamily: 'var(--font-dm), sans-serif',
-  fontSize: '15px', color: 'var(--tan)', lineHeight: 1.7,
-}
-const backLink: React.CSSProperties = {
-  fontFamily: 'var(--font-dm), sans-serif', fontSize: '14px', fontWeight: 500,
-  color: 'var(--red)', textDecoration: 'none',
-  borderBottom: '1px solid var(--red)', paddingBottom: '2px',
-}
-
-function OptionLink({ href, label, sub, active }: { href: string; label: string; sub: string; active: boolean }) {
+function Choice({ name, value, label, sub, checked, lang }: { name: string; value: string; label: string; sub: string; checked: boolean; lang?: string }) {
   return (
-    <a
-      href={href}
-      style={{
-        display: 'block', padding: '16px 18px', textAlign: 'left', textDecoration: 'none',
-        background: active ? '#fff' : 'transparent',
-        border: `1px solid ${active ? 'rgba(200,64,42,0.35)' : 'var(--pub-border)'}`,
-        position: 'relative',
-      }}
-    >
-      {active && (
-        <span style={{ position: 'absolute', top: '12px', right: '14px', color: 'var(--red)', fontSize: '12px' }}>✓ Current</span>
-      )}
-      <span style={{ display: 'block', fontFamily: 'var(--font-dm), sans-serif', fontSize: '14px', fontWeight: 500, color: 'var(--ink)', marginBottom: '4px' }}>{label}</span>
-      <span style={{ display: 'block', fontFamily: 'var(--font-dm), sans-serif', fontSize: '12px', color: 'var(--tan)' }}>{sub}</span>
-    </a>
+    <label className="choice">
+      <input type="radio" name={name} value={value} defaultChecked={checked} />
+      <span className="choice-name" lang={lang}>{label}</span>
+      <span className="choice-sub">{sub}</span>
+    </label>
   )
 }
 
-export default async function PreferencesPage(props: { searchParams: Promise<{ updated?: string; freq?: string; lang?: string; error?: string; email?: string; token?: string }> }) {
-  const searchParams = await props.searchParams
-  const updated = searchParams.updated === '1'
-  const error = searchParams.error === '1'
-  const change = searchParams.freq ? LABELS[searchParams.freq] : searchParams.lang ? LABELS[searchParams.lang] : null
-
-  // Signed self-service mode: opened from the "Preferences" link in an email footer
-  const email = normalizeEmail(searchParams.email)
-  const token = searchParams.token ?? ''
-  const secret = process.env.EMAIL_TOKEN_SECRET || process.env.DASHBOARD_PASSWORD || ''
-  let subscriber: { frequency: string | null; language: string | null } | null = null
-  if (email && token && secret && verifyEmailToken(email, token, secret)) {
+/** Opened from the footer of any email. ?freq= and ?lang= only pick a choice in the form. Save is what changes it. */
+export default async function PreferencesPage(props: { searchParams: Promise<Params> }) {
+  const q = await props.searchParams
+  const reader = readerFromLink({ get: name => one(q[name as keyof Params]) })
+  let row: { frequency: string; language: string; status: string } | undefined, broken = false
+  if (reader) {
     try {
-      const [row] = await db
-        .select({ frequency: subscribers.frequency, language: subscribers.language })
-        .from(subscribers)
-        .where(eq(subscribers.email, email))
-        .limit(1)
-      subscriber = row ?? null
-    } catch {
-      subscriber = null
-    }
+      [row] = await db.select({ frequency: subscribers.frequency, language: subscribers.language, status: subscribers.status }).from(subscribers).where(eq(subscribers.email, reader.email)).limit(1)
+    } catch { broken = true }
   }
-  const apiBase = subscriber ? `/api/preferences?email=${encodeURIComponent(email)}&token=${encodeURIComponent(token)}` : ''
+  const zh = row ? row.language === 'zh' : q.lang === 'zh'
+  const onList = row?.status === 'active' || row?.status === 'pending'
+  const asked = !q.updated && (q.freq !== undefined || q.lang !== undefined)
+  const weekly = (!q.updated && q.freq ? q.freq : row?.frequency) === 'weekly'
+  const language = (!q.updated && (q.lang === 'en' || q.lang === 'zh') ? q.lang : row?.language) === 'zh' ? 'zh' : 'en'
 
   return (
     <>
       <PublicNav />
-      <main id="main-content" className="page-fog" style={{ minHeight: '70vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '100px 24px 80px' }}>
-        <div className="fade-up" style={{ maxWidth: '460px', width: '100%', textAlign: 'center' }}>
-          {updated && subscriber ? (
+      <main className="simple" id="main-content" lang={zh ? 'zh-CN' : undefined}>
+        <div className="panel">
+          <p className="panel-kicker">{zh ? '订阅设置' : 'Preferences'}</p>
+          {broken ? (
             <>
-              <p className="pub-label" style={{ textAlign: 'center' }}>Preferences</p>
-              <h1 style={headingStyle}>Updated.</h1>
-              <p style={{ ...bodyStyle, marginBottom: '32px' }}>
-                {change ? <>Switched to <strong style={{ color: 'var(--ink)' }}>{change}</strong>. </> : null}
-                Your current settings:
-              </p>
-              <div style={{ display: 'grid', gap: '8px', marginBottom: '28px' }}>
-                <OptionLink href={`${apiBase}&freq=daily`} label="Daily" sub="Every morning, including the weekly issue" active={subscriber.frequency === 'daily' || subscriber.frequency === 'both'} />
-                <OptionLink href={`${apiBase}&freq=weekly`} label="Weekly only" sub="One deeper issue, once a week" active={subscriber.frequency === 'weekly'} />
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '36px' }}>
-                <OptionLink href={`${apiBase}&lang=en`} label="English" sub="Original edition" active={(subscriber.language ?? 'en') === 'en'} />
-                <OptionLink href={`${apiBase}&lang=zh`} label="中文" sub="简体中文版" active={subscriber.language === 'zh'} />
-              </div>
-              <a href="/" style={backLink}>Back to the newsletter →</a>
+              <h1>{zh ? '现在打不开你的设置。' : 'Your settings won’t load right now.'}</h1>
+              <p className="copy">{zh ? '你的设置没有改动，请过几分钟再试。' : 'Nothing has changed. Try the link again in a few minutes.'}</p>
             </>
-          ) : updated ? (
+          ) : reader && onList ? (
             <>
-              <p className="pub-label" style={{ textAlign: 'center' }}>Preferences</p>
-              <h1 style={headingStyle}>Preferences updated.</h1>
-              {change && (
-                <p style={{ ...bodyStyle, marginBottom: '32px' }}>
-                  Switched to <strong style={{ color: 'var(--ink)' }}>{change}</strong>.
-                </p>
-              )}
-              <a href="/" style={backLink}>Back to the newsletter →</a>
-            </>
-          ) : error ? (
-            <>
-              <p className="pub-label" style={{ textAlign: 'center' }}>Preferences</p>
-              <h1 style={headingStyle}>Something went wrong.</h1>
-              <p style={{ ...bodyStyle, marginBottom: '32px' }}>
-                The link may have expired or been invalid. Try clicking the link from a recent email again.
+              <h1>{q.updated ? (zh ? '已保存。' : 'Saved.') : zh ? '你想怎么收？' : 'How do you want it?'}</h1>
+              <p className="copy">
+                {zh ? <><strong>{reader.email}</strong> 的设置。{q.updated ? '从下一期开始生效。' : '按“保存”后才会改。'}</>
+                  : <>Settings for <strong>{reader.email}</strong>. {q.updated ? 'They apply from the next issue.' : asked ? 'Press Save to make the change.' : 'Nothing changes until you press Save.'}</>}
               </p>
-              <a href="/" style={backLink}>Back to the newsletter →</a>
+              {q.error && <p className="field-error" role="alert">{q.error === 'choice' ? (zh ? '请先选一项。' : 'Pick something first.') : zh ? '刚才没有保存成功，请再试一次。' : 'That did not save. Try again.'}</p>}
+              <form method="post" action="/api/preferences">
+                <input type="hidden" name="email" value={reader.email} />
+                <input type="hidden" name="token" value={reader.token} />
+                <fieldset className="choices">
+                  <legend>{zh ? '多久收一次' : 'How often'}</legend>
+                  <Choice name="freq" value="daily" checked={!weekly} label={zh ? '每天' : 'Daily'} sub={zh ? '每一期都收' : 'Every issue'} />
+                  <Choice name="freq" value="weekly" checked={weekly} label={zh ? '每周' : 'Weekly'} sub={zh ? '每周一期' : 'One issue a week'} />
+                </fieldset>
+                <fieldset className="choices">
+                  <legend>{zh ? '语言' : 'Language'}</legend>
+                  <Choice name="lang" value="en" checked={language === 'en'} label="English" sub={zh ? '英文版' : 'English edition'} lang="en" />
+                  <Choice name="lang" value="zh" checked={language === 'zh'} label="中文" sub={zh ? '简体中文版' : 'Simplified Chinese edition'} lang="zh-CN" />
+                </fieldset>
+                <button className="btn btn--sun" type="submit">{zh ? '保存' : 'Save'}</button>
+              </form>
+              <p className="copy"><a href={`/unsubscribe?email=${encodeURIComponent(reader.email)}&token=${encodeURIComponent(reader.token)}`}>{zh ? '退订' : 'Unsubscribe'}</a></p>
             </>
-          ) : subscriber ? (
+          ) : reader ? (
             <>
-              <p className="pub-label" style={{ textAlign: 'center' }}>Preferences</p>
-              <h1 style={headingStyle}>How should we deliver?</h1>
-              <p style={{ ...bodyStyle, marginBottom: '32px' }}>
-                Settings for <strong style={{ color: 'var(--ink)', fontWeight: 500 }}>{email}</strong>. One click to change. It applies immediately.
-              </p>
-              <div style={{ display: 'grid', gap: '8px', marginBottom: '28px' }}>
-                <OptionLink href={`${apiBase}&freq=daily`} label="Daily" sub="Every morning, including the weekly issue" active={subscriber.frequency === 'daily' || subscriber.frequency === 'both'} />
-                <OptionLink href={`${apiBase}&freq=weekly`} label="Weekly only" sub="One deeper issue, once a week" active={subscriber.frequency === 'weekly'} />
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '36px' }}>
-                <OptionLink href={`${apiBase}&lang=en`} label="English" sub="Original edition" active={(subscriber.language ?? 'en') === 'en'} />
-                <OptionLink href={`${apiBase}&lang=zh`} label="中文" sub="简体中文版" active={subscriber.language === 'zh'} />
-              </div>
-              <a href="/" style={backLink}>Back to the newsletter →</a>
+              <h1>{zh ? '你目前没有订阅。' : 'You’re not on the list.'}</h1>
+              <p className="copy"><strong>{reader.email}</strong>{zh ? ' 现在收不到任何一期。' : ' gets no issues right now.'} <a href={zh ? '/subscribe?lang=zh' : '/subscribe'}>{zh ? '重新订阅' : 'Sign up again'}</a></p>
             </>
           ) : (
             <>
-              <p className="pub-label" style={{ textAlign: 'center' }}>Preferences</p>
-              <h1 style={headingStyle}>Manage your subscription.</h1>
-              <p style={bodyStyle}>
-                Open the <strong style={{ color: 'var(--ink)' }}>Preferences</strong> link in the footer of any issue
-                to change your delivery frequency or language. No password needed.
-              </p>
+              <h1>{q.error || q.token ? (zh ? '这个链接不完整。' : 'That link is not complete.') : zh ? '管理你的订阅' : 'Manage your subscription'}</h1>
+              <p className="copy">{zh ? '打开任意一期邮件，点最下面的“订阅设置”，就能改收信频率和语言，不需要密码。' : 'Open any issue and press Preferences at the bottom. You can change how often it comes and in which language. No password needed.'}</p>
             </>
           )}
         </div>

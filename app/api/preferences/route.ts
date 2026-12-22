@@ -1,46 +1,33 @@
-import { NextResponse } from 'next/server'
+import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { subscribers } from '@/lib/schema'
-import { eq } from 'drizzle-orm'
-import { verifyEmailToken } from '@/lib/token'
-import { rateLimit } from '@/lib/rate-limit'
-import { normalizeEmail } from '@/lib/validate-email'
+import { readerFromLink } from '@/lib/links'
+import { readFields, seeOther } from '@/lib/form'
+import { errorMessage } from '@/lib/cron'
 
+/** Old one-tap links. They open the page with that choice already picked. */
 export async function GET(req: Request) {
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
-  if (!rateLimit(`preferences:${ip}`, 10, 60_000)) {
-    return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
-  }
+  const q = new URL(req.url).searchParams
+  return seeOther(req, '/preferences', Object.fromEntries(['email', 'token', 'freq', 'lang'].map(k => [k, q.get(k) ?? undefined])))
+}
 
-  const { searchParams } = new URL(req.url)
-  const email = normalizeEmail(searchParams.get('email'))
-  const token = searchParams.get('token') ?? ''
-  const freq = searchParams.get('freq')
-  const lang = searchParams.get('lang')
-
-  if (!email) {
-    return NextResponse.redirect(new URL('/preferences?error=1', req.url))
-  }
-
-  const secret = process.env.EMAIL_TOKEN_SECRET || process.env.DASHBOARD_PASSWORD || ''
-  if (!token || !verifyEmailToken(email, token, secret)) {
-    return NextResponse.redirect(new URL('/preferences?error=1', req.url))
-  }
-
-  const updates: Record<string, string> = {}
-  if (freq === 'daily' || freq === 'weekly' || freq === 'both') updates.frequency = freq
-  if (lang === 'en' || lang === 'zh') updates.language = lang
-
-  if (Object.keys(updates).length === 0) {
-    return NextResponse.redirect(new URL('/preferences?error=1', req.url))
-  }
-
+/** The form on /preferences: email, token, freq (daily or weekly), lang (en or zh). */
+export async function POST(req: Request) {
+  const fields = await readFields(req)
+  const link = { email: fields.get('email') ?? undefined, token: fields.get('token') ?? undefined }
   try {
-    await db.update(subscribers).set(updates).where(eq(subscribers.email, email))
-    // Keep email+token so the page re-renders the options with the new state
-    const params = new URLSearchParams({ updated: '1', email, token, ...(freq ? { freq } : {}), ...(lang ? { lang } : {}) })
-    return NextResponse.redirect(new URL(`/preferences?${params}`, req.url))
-  } catch {
-    return NextResponse.redirect(new URL('/preferences?error=1', req.url))
+    const reader = readerFromLink(fields)
+    if (!reader) return seeOther(req, '/preferences', { error: 'link', lang: fields.get('lang') ?? undefined })
+    const freq = fields.get('freq'), lang = fields.get('lang')
+    const updates: { frequency?: string; language?: string } = {}
+    if (freq === 'daily' || freq === 'weekly' || freq === 'both') updates.frequency = freq
+    if (lang === 'en' || lang === 'zh') updates.language = lang
+    if (Object.keys(updates).length === 0) return seeOther(req, '/preferences', { ...link, error: 'choice' })
+    // Changing settings never puts someone back on the list. That takes a button that says so.
+    await db.update(subscribers).set(updates).where(and(eq(subscribers.email, reader.email), inArray(subscribers.status, ['active', 'pending'])))
+    return seeOther(req, '/preferences', { ...link, updated: '1' })
+  } catch (err) {
+    console.error('[preferences]', errorMessage(err))
+    return seeOther(req, '/preferences', { ...link, error: 'server' })
   }
 }
