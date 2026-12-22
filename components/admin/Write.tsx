@@ -47,7 +47,7 @@ export default function Write({ language, draft, date: asked, own = false }: { l
   /** 'back': unsaved words were put on screen. 'aside': they wait while you look at the saved ones. */
   const [bar, setBar] = useState<{ kind: 'back' | 'aside'; at: string } | null>(null)
   const [other, setOther] = useState<Copy | null>(null), [twin, setTwin] = useState(false), [clash, setClash] = useState<Clash | null>(null)
-  const [view, setView] = useState<'write' | 'read'>('write'), [saving, setSaving] = useState<'idle' | 'busy' | 'done'>('idle'), [testing, setTesting] = useState<'idle' | 'busy' | 'done'>('idle')
+  const [view, setView] = useState<'write' | 'read'>('write'), [about, setAbout] = useState(false), [saving, setSaving] = useState<'idle' | 'busy' | 'done'>('idle'), [testing, setTesting] = useState<'idle' | 'busy' | 'done'>('idle')
   const [list, setList] = useState<Pick<Draft, 'id' | 'subject' | 'language' | 'issueDate' | 'updatedAt' | 'usedAt'>[]>([])
   const [daily, setDaily] = useState(true), [weekly, setWeekly] = useState(false), [count, setCount] = useState<number | null>(null), [sending, setSending] = useState(false)
   const area = useRef<HTMLTextAreaElement>(null), tab = useRef(''), dialog = useRef<HTMLDialogElement>(null), clashBox = useRef<HTMLDialogElement>(null), running = useRef(false)
@@ -254,12 +254,16 @@ export default function Write({ language, draft, date: asked, own = false }: { l
     <>
       <div className="write-top">
         <h1 className="desk-h">{!info ? 'Write' : t.date ? longDay(t.date) : 'No date yet'}</h1>
-        <nav className="k-glide write-lang" aria-label="Edition">{(['en', 'zh'] as const).map(l => <Link key={l} href={`/compose/${l}${t.date ? `?date=${t.date}` : '?date=none'}`} aria-current={l === language ? 'page' : undefined} lang={l === 'zh' ? 'zh-CN' : undefined}>{l === 'zh' ? '中文' : 'English'}</Link>)}</nav>
-        {list.length > 0 && (
-          <Menu label="Open a draft">
-            {list.slice(0, 12).map(d => <a key={d.id} href={`/compose/${language}?draft=${d.id}`}>{d.subject || 'No subject'}<span className="when">{d.usedAt ? 'Sent' : d.issueDate ? longDay(d.issueDate) : 'No date'}</span></a>)}
-          </Menu>
-        )}
+        {/* On a phone the text needs the room, so the rest waits behind this button. */}
+        <button type="button" className="write-more" aria-expanded={about} aria-controls="w-edition w-when w-about" onClick={() => setAbout(!about)}>{t.writtenBy === null ? 'Who wrote it?' : 'More'}<span className="sr">: edition, day, preview line and author</span></button>
+        <div id="w-edition" className="write-about" data-open={about || undefined}>
+          <nav className="k-glide write-lang" aria-label="Edition">{(['en', 'zh'] as const).map(l => <Link key={l} href={`/compose/${l}${t.date ? `?date=${t.date}` : '?date=none'}`} aria-current={l === language ? 'page' : undefined} lang={l === 'zh' ? 'zh-CN' : undefined}>{l === 'zh' ? '中文' : 'English'}</Link>)}</nav>
+          {list.length > 0 && (
+            <Menu label="Open a draft">
+              {list.slice(0, 12).map(d => <a key={d.id} href={`/compose/${language}?draft=${d.id}`}>{d.subject || 'No subject'}<span className="when">{d.usedAt ? 'Sent' : d.issueDate ? longDay(d.issueDate) : 'No date'}</span></a>)}
+            </Menu>
+          )}
+        </div>
       </div>
       {bar && (
         <p className="write-bar" role="status">
@@ -273,7 +277,7 @@ export default function Write({ language, draft, date: asked, own = false }: { l
         <div className="write-view"><Glide label="View" value={view} onChange={setView} options={[{ value: 'write', label: 'Write' }, { value: 'read', label: 'Preview' }]} /></div>
         <div className="write-in" aria-busy={!loaded}>
           {!savedDay && (
-            <div className="write-day">
+            <div id="w-when" className="write-day write-about" data-open={about || undefined}>
               <label htmlFor="w-day">Goes out</label>
               <select id="w-day" value={t.date ?? ''} disabled={!loaded} onChange={e => pickDay(e.target.value)}>
                 {choices.map(d => <option key={d} value={d}>{dayName(d, today)}</option>)}
@@ -283,10 +287,12 @@ export default function Write({ language, draft, date: asked, own = false }: { l
           )}
           <label className="sr" htmlFor="w-subject">Subject</label>
           <input id="w-subject" className="write-subject" value={t.subject} disabled={!loaded} onChange={e => change({ subject: e.target.value })} placeholder={zh ? '标题' : 'Subject'} lang={zh ? 'zh-CN' : undefined} maxLength={250} />
-          <label className="sr" htmlFor="w-preview">Preview line</label>
-          <input id="w-preview" value={t.previewText} disabled={!loaded} onChange={e => change({ previewText: e.target.value })} placeholder={zh ? '收件箱里的一句话' : 'The line shown under the subject in an inbox'} lang={zh ? 'zh-CN' : undefined} maxLength={200} />
-          {t.writtenBy === null && <p className="write-ask">Who wrote this one? It’s from before the site kept track, and readers see “AI” until you say.</p>}
-          <Glide<'owner' | 'ai' | ''> key={t.writtenBy === null ? 'asking' : 'said'} label="Who wrote it" value={t.writtenBy ?? ''} onChange={v => { if (v) change({ writtenBy: v }) }} options={[{ value: 'owner', label: zh ? 'I wrote the Chinese' : 'I wrote this' }, { value: 'ai', label: zh ? 'AI translated it' : 'AI drafted this' }]} />
+          <div id="w-about" className="write-about" data-open={about || undefined}>
+            <label className="sr" htmlFor="w-preview">Preview line</label>
+            <input id="w-preview" value={t.previewText} disabled={!loaded} onChange={e => change({ previewText: e.target.value })} placeholder={zh ? '收件箱里的一句话' : 'The line shown under the subject in an inbox'} lang={zh ? 'zh-CN' : undefined} maxLength={200} />
+            {t.writtenBy === null && <p className="write-ask">Who wrote this one? It’s from before the site kept track, and readers see “AI” until you say.</p>}
+            <Glide<'owner' | 'ai' | ''> key={t.writtenBy === null ? 'asking' : 'said'} label="Who wrote it" value={t.writtenBy ?? ''} onChange={v => { if (v) change({ writtenBy: v }) }} options={[{ value: 'owner', label: zh ? 'I wrote the Chinese' : 'I wrote this' }, { value: 'ai', label: zh ? 'AI translated it' : 'AI drafted this' }]} />
+          </div>
           <div className="write-tools" role="toolbar" aria-label="Formatting">{TOOLS.map(x => <button key={x.label} type="button" title={x.name} disabled={!loaded} onPointerDown={e => e.preventDefault()} onClick={() => put(x)}>{x.label}</button>)}</div>
           <label className="sr" htmlFor="w-body">The issue, in Markdown</label>
           <textarea id="w-body" ref={area} value={t.body} disabled={!loaded} onChange={e => change({ body: e.target.value })} placeholder={zh ? '正文' : 'Start with the news, then what it means.'} lang={zh ? 'zh-CN' : undefined} />

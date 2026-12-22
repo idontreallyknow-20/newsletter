@@ -118,9 +118,13 @@ html.night {
 .write-end { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; padding: 12px 0; background: var(--paper); border-top: 1px solid var(--rule); } .write-end p { margin-right: auto; color: var(--muted); }
 /* Typing scrolls the caret into view, and this tells the browser that the bottom of the window is taken by the bar. */
 html:has(.write-end) { scroll-padding-bottom: 96px; }
-.write-note { margin-top: 4px; } .write-in > .k-glide { max-width: 100%; }
+.write-note { margin-top: 4px; } .write-in .k-glide { max-width: 100%; }
+.write-about:not(.write-day) { display: contents; } .write-more { display: none; }
 @media (max-width: 860px) {
   .write { grid-template-columns: minmax(0, 1fr); gap: 12px; } .write-view { display: block; } .write[data-view='write'] .write-read, .write[data-view='read'] .write-in { display: none; } .write-read { max-height: none; }
+  .desk-main:has(.write-top) { padding-top: 14px; } .write-top { gap: 10px 20px; margin-bottom: 10px; } .write-top .desk-h { font-size: 1.75rem; } #w-edition { display: flex; flex-wrap: wrap; gap: 10px 20px; width: 100%; }
+  .write-in .write-about:not([data-open]), #w-edition:not([data-open]) { display: none; }
+  .write-more { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 4px; border: 0; background: none; font: 600 1rem/1.2 var(--small); color: var(--ink); cursor: pointer; } .write-more::before { content: ''; width: 9px; height: 9px; border: solid var(--muted); border-width: 0 2px 2px 0; rotate: -45deg; } .write-more[aria-expanded='true']::before { rotate: 45deg; }
   .write-end { bottom: calc(61px + env(safe-area-inset-bottom)); } .write-end p { width: 100%; } .write-end .btn { flex: 1; padding-inline: 10px; }
   html:has(.write-end) { scroll-padding-bottom: calc(210px + env(safe-area-inset-bottom)); }
   .desk-main { padding-bottom: 96px; }
