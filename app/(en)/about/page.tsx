@@ -3,10 +3,13 @@ import Footer from '@/components/site/Footer'
 import Header from '@/components/site/Header'
 import SubscribeForm from '@/components/site/SubscribeForm'
 import { JsonLd, pair } from '@/components/site/Page'
+import { COPY } from '@/lib/copy'
 import { ARTICLES } from '@/lib/articles'
 import { SITE_URL, HUB_URL, PERSON_ID, CHESS_PROFILES, PROFILE_LINKS, breadcrumbJsonLd } from '@/lib/seo'
 
 const description = 'Who runs Daily Brief and how an issue gets made. Joseph Leung is the founder of Daily Brief and co-founder and CEO of NerfChess, in Ontario, Canada.'
+
+export const revalidate = 300 // the form names the weekly day
 
 export const metadata: Metadata = {
   title: 'About Joseph Leung and Daily Brief',
@@ -32,14 +35,14 @@ export default function AboutPage() {
           <div>
             <h1 className="page-h">Joseph Leung runs Daily Brief.</h1>
             <p className="page-p">I’m a Grade 11 student in Richmond Hill, Ontario. Daily Brief takes one story in economics or AI each morning and explains it in plain words, in English and Chinese.</p>
-            <p className="page-p">Before this I played chess at the national level. I won the national team championship three times, then retired from tournament play to spend the same hours on this. The habit carried over: sit with a position until you understand it, and don’t publish a claim that won’t survive a second look.</p>
+            <p className="page-p">Before this I played chess at the national level. I won the national team championship three times, then retired from tournament play to spend the same hours on this.</p>
           </div>
         </div>
 
         <section className="made" aria-labelledby="made-h">
           <h2 id="made-h">How an issue gets made</h2>
           <ol>
-            <li><b>Night</b><div><h3>It gets written</h3><p>When I write it, it carries my name. When I don’t, AI drafts it at 2:41 AM from what was reported in the last two days, to a set of rules I keep. Either way every fact names its source, and the line under the headline says who wrote it. Every daily issue up to December 17, 2026 was drafted with AI.</p></div></li>
+            <li><b>Night</b><div><h3>It gets written</h3><p>When I write it, it carries my name. When I don’t, AI drafts it at 2:41 AM from what was reported in the last two days, to a set of rules I keep. Either way the main sources are named, and the line under the headline says who wrote it. Every daily issue up to December 17, 2026 was drafted with AI.</p></div></li>
             <li><b>4:00</b><div><h3>The finished issue reaches me</h3><p>I get the whole issue by email (at 5:00 in summer) with a link to stop it. If I stop it, nothing goes out that day, and the calendar shows a gap.</p></div></li>
             <li><b>7:00</b><div><h3>It goes out</h3><p>English and Chinese together, to your inbox and to this site. The long reads are separate: {ARTICLES.length} pieces from May and June 2026, one question each.</p></div></li>
           </ol>
@@ -60,7 +63,7 @@ export default function AboutPage() {
             <figcaption>My team at the Boardroom competition. We finished in the top 12.</figcaption>
           </figure>
         </div>
-        <section className="issue-join" aria-labelledby="join-h"><div><h2 id="join-h">Tomorrow, 7:00</h2></div><SubscribeForm lang="en" id="join-about" /></section>
+        <section className="issue-join" aria-labelledby="join-h"><div><h2 id="join-h">{COPY.en.close.title}</h2></div><SubscribeForm lang="en" id="join-about" /></section>
       </main>
       <Footer lang="en" />
     </>

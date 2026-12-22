@@ -40,7 +40,7 @@ Every issue and every Chinese edition remembers who wrote it, in `written_by` (`
 |---|---|
 | You, both editions | By Joseph Leung |
 | You, Chinese translated by AI | By Joseph Leung, translated with AI |
-| AI | Drafted overnight with AI, previewed to Joseph Leung, sent at 7. |
+| AI | Drafted overnight with AI. Emailed to Joseph Leung before it went out. |
 
 Your own draft always wins. Nothing automatic writes over a draft you saved or edited, or one with no known author. That check is inside the database update, so a save that lands while an import is running still wins.
 

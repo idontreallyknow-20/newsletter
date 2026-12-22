@@ -12,7 +12,7 @@ export default function Footer({ lang }: { lang: Lang }) {
         <a href={at(lang, '/words')}>{t.words}</a>
         <a href="/about" hrefLang="en">{t.about}</a>
         <a href={at(lang, '/privacy')}>{t.privacy}</a>
-        <a href="/preferences">{t.prefs}</a>
+        <a href={lang === 'zh' ? '/preferences?lang=zh' : '/preferences'}>{t.prefs}</a>
         <a href="/feed.xml">{t.feed}</a>
       </nav>
       <p className="foot-made"><a href={HUB_URL} rel="me author">{t.made}</a></p>

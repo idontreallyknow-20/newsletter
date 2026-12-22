@@ -48,7 +48,7 @@ export async function WordsPage({ lang }: { lang: Lang }) {
       <main id="main" className="page">
         <h1 className="page-h">{t.title}</h1><p className="page-p">{t.body}</p>
         <dl className="gloss">
-          {words.map(w => <div key={w.term}><dt>{w.term}</dt><dd><p>{w.meaning}</p><a href={at(lang, `/issues/${w.slug}`)}>{w.title}, {dateText(w.date, lang, { month: 'short', day: 'numeric' })}</a></dd></div>)}
+          {words.map(w => <div key={w.term}><dt>{w.term}</dt><dd><p>{w.meaning}</p><a href={at(lang, `/issues/${w.slug}`)}>{w.title}{COPY[lang].issue.comma}{dateText(w.date, lang, { month: 'short', day: 'numeric' })}</a></dd></div>)}
         </dl>
         {!words.length && <p>{COPY[lang].archive.none}</p>}
       </main>
@@ -67,7 +67,7 @@ export function SubscribePage({ lang, state }: { lang: Lang; state?: 'done' | 'c
         <h1 className="page-h">{ok ? (state === 'confirm' ? t.form.confirmTitle : t.form.okTitle) : t.sub.title}</h1>
         <p className="page-p">{ok ? (state === 'confirm' ? t.form.confirmBody : t.form.okBody) : t.sub.body}</p>
         {state === 'bad' && <p className="field-error" role="alert">{t.form.bad}</p>}
-        {state === 'fail' && <p className="field-error" role="alert">{t.form.fail}</p>}
+        {state === 'fail' && <p className="field-error" role="alert">{t.form.failPage}</p>}
         {ok ? <p><a className="btn btn--sun" href={at(lang, '/issues')}>{t.nav.archive}</a></p> : <SubscribeForm lang={lang} id="join-page" />}
       </main>
       <Footer lang={lang} />

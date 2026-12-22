@@ -24,13 +24,17 @@ function travel() {
     el.style.viewTransitionName = 'headline'
     return true
   }
-  type Swap = Event & { viewTransition?: { finished: Promise<void> } | null; activation?: { entry?: { url: string | null }; from?: { url: string | null } } | null }
-  addEventListener('pageswap', e => { const s = e as Swap; if (s.viewTransition) name(s.activation?.entry?.url) })
+  type Moving = Record<'ready' | 'finished' | 'updateCallbackDone', Promise<void> | undefined>
+  // A quick second click, or a page that takes no part, skips the transition. That is fine, and not an error.
+  const quiet = (t: Moving) => [t.ready, t.finished, t.updateCallbackDone].forEach(p => p?.catch(() => {}))
+  type Swap = Event & { viewTransition?: Moving | null; activation?: { entry?: { url: string | null }; from?: { url: string | null } } | null }
+  addEventListener('pageswap', e => { const s = e as Swap; if (s.viewTransition) { quiet(s.viewTransition); name(s.activation?.entry?.url) } })
   addEventListener('pagereveal', e => {
     const s = e as Swap, nav = (window as { navigation?: { activation?: { from?: { url: string | null } } } }).navigation
     if (!s.viewTransition) { clear(); return }
     if (!document.querySelector('.issue-top')) name(nav?.activation?.from?.url); else clear()
-    s.viewTransition.finished.then(clear, clear)
+    quiet(s.viewTransition)
+    s.viewTransition.finished?.then(clear, clear)
   })
 }
 export const TRAVEL = `(${travel.toString()})()`

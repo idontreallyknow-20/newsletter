@@ -14,8 +14,8 @@ export const HUB_URL = 'https://joseph-leung.vercel.app'
 export const OLD_HUB_URL = 'https://josephleung-site.vercel.app'
 export const PERSON_ID = `${HUB_URL}/#joseph`
 export const AUTHOR_DESCRIPTION = 'Joseph Leung is the founder and writer of Daily Brief (dailybriefhq.com), a morning newsletter on economics and AI. He is a Grade 11 student in Richmond Hill, Ontario, and a retired national-level chess player who won the Canadian national team championship three times. His team placed in the top 12 at the Rotman Boardroom case competition, and he is co-founder and CEO of NerfChess.'
-export const SITE_DESCRIPTION = 'Daily Brief is a free morning newsletter that explains one story in economics or AI in plain words, with its sources named. In English and Chinese, around 7 AM Toronto time. Run by Joseph Leung.'
-export const SITE_DESCRIPTION_ZH = 'Daily Brief是一份免费的晨间通讯，每天早上用大白话讲清楚一条经济或AI新闻，并写明来源。中英双语，多伦多时间早上7点左右送到。由Joseph Leung创办。'
+export const SITE_DESCRIPTION = 'Daily Brief is a free morning newsletter that explains one story in economics or AI in plain words, with its main sources named. In English and Chinese, around 7 AM Toronto time. Run by Joseph Leung.'
+export const SITE_DESCRIPTION_ZH = 'Daily Brief是一份免费的晨间通讯，每天早上用大白话讲清楚一条经济或AI新闻，并写明主要来源。中英双语，多伦多时间早上7点左右送到。由Joseph Leung创办。'
 
 // Public chess records. Linked from the About page and the Person entity so a
 // search for the name resolves to one person.

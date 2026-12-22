@@ -4,7 +4,7 @@ const INK = 'var(--ink)', RED = 'var(--sun)', RULE = 'var(--rule)', MUTED = 'var
 
 function fmt(v: number, unit?: string) {
   if (unit === 'USD') return v < 1 ? `${Math.round(v * 100)}¢` : `$${v}`
-  if (unit === 'CAD k') return `$${v.toLocaleString('en-CA')}K`
+  if (unit === 'CAD k') return v >= 1000 ? `$${(v / 1000).toFixed(2)}M` : `$${v}K`
   const s = Math.abs(v) >= 1000 ? v.toLocaleString('en-CA') : Number.isInteger(v) ? String(v) : v.toFixed(1)
   return unit === '%' ? `${s}%` : unit ? `${s} ${unit}` : s
 }

@@ -5,7 +5,7 @@ import Header from './Header'
 // Every line here describes code in this repo. If you change what is stored
 // (lib/schema.ts), who it is sent to (lib/email.ts) or what a page keeps in the
 // browser (lib/kept.ts), change this page in the same commit.
-export const UPDATED = '2026-12-21'
+export const UPDATED = '2026-12-22'
 
 function English() {
   return (
@@ -13,7 +13,7 @@ function English() {
       <h1 className="page-h">Privacy</h1>
       <p className="page-p">The short version: we keep your email address so we can send you the issue. We don’t sell it, show it to anyone else, or track what you read.</p>
       <div className="legal">
-        <p className="when">Last changed December 21, 2026. Daily Brief is run by Joseph Leung in Ontario, Canada, who is responsible for this information.</p>
+        <p className="when">Last changed December 22, 2026. Daily Brief is run by Joseph Leung in Ontario, Canada, who is responsible for this information.</p>
         <section>
           <h2>If you only read the site</h2>
           <div>
@@ -30,7 +30,7 @@ function English() {
                 <tr><th scope="row">Your email address</th><td>To send you the issue</td></tr>
                 <tr><th scope="row">Your name, only if you gave one</th><td>To greet you by it. The form here doesn’t ask</td></tr>
                 <tr><th scope="row">Language, and daily or weekly</th><td>To send the edition you picked</td></tr>
-                <tr><th scope="row">When and where you signed up, and when you confirmed</th><td>To show that you asked for these emails, which Canadian law requires</td></tr>
+                <tr><th scope="row">When and where you signed up, and when you confirmed, if we asked you to</th><td>To show that you asked for these emails, which Canadian law requires</td></tr>
                 <tr><th scope="row">A record of each issue sent to you, and whether it arrived, bounced or was marked as spam</th><td>So nobody gets an issue twice, and so we stop writing to addresses that don’t want it</td></tr>
               </tbody>
             </table>
@@ -47,7 +47,7 @@ function English() {
               <li><strong>Neon</strong> hosts the database.</li>
               <li><strong>Vercel</strong> hosts the site.</li>
             </ul>
-            <p>They may keep it on servers outside Canada, where other laws apply. AI drafts the issues, but it’s never given the subscriber list.</p>
+            <p>They may keep it on servers outside Canada, where other laws apply. AI drafts many of the issues, but it’s never given the subscriber list.</p>
           </div>
         </section>
         <section>
@@ -76,7 +76,7 @@ function Chinese() {
       <h1 className="page-h">隐私说明</h1>
       <p className="page-p">简单说：我们保存你的邮箱，只为了把每一期发给你。不出售，不给别人看，也不追踪你读了什么。</p>
       <div className="legal">
-        <p className="when">最近修改：2026年12月21日。Daily Brief由加拿大安大略省的Joseph Leung运营，他对这些信息负责。</p>
+        <p className="when">最近修改：2026年12月22日。Daily Brief由加拿大安大略省的Joseph Leung运营，他对这些信息负责。</p>
         <section>
           <h2>如果你只是浏览网站</h2>
           <div>
@@ -93,7 +93,7 @@ function Chinese() {
                 <tr><th scope="row">你的邮箱地址</th><td>把每一期发给你</td></tr>
                 <tr><th scope="row">你的名字（只有你填过才有）</th><td>用来称呼你。这里的表单不会问</td></tr>
                 <tr><th scope="row">语言，以及每天还是每周</th><td>发送你选的版本</td></tr>
-                <tr><th scope="row">你在什么时候、从哪里订阅，以及什么时候确认</th><td>证明是你自己要求收信，这是加拿大法律的要求</td></tr>
+                <tr><th scope="row">你在什么时候、从哪里订阅，以及什么时候确认（如果需要确认）</th><td>证明是你自己要求收信，这是加拿大法律的要求</td></tr>
                 <tr><th scope="row">每一期的发送记录，以及是否送达、被退回或被标为垃圾邮件</th><td>避免同一期发两次，也避免继续给不想收的人写信</td></tr>
               </tbody>
             </table>
@@ -110,7 +110,7 @@ function Chinese() {
               <li><strong>Neon</strong>：存放数据库。</li>
               <li><strong>Vercel</strong>：托管网站。</li>
             </ul>
-            <p>它们的服务器可能在加拿大以外，适用当地法律。每期初稿由AI撰写，但订阅名单从来不会交给AI。</p>
+            <p>它们的服务器可能在加拿大以外，适用当地法律。很多期由AI起草，但订阅名单从来不会交给AI。</p>
           </div>
         </section>
         <section>
@@ -123,7 +123,7 @@ function Chinese() {
         <section>
           <h2>联系我们</h2>
           <div>
-            <p>回复任意一期邮件，或者使用<a href="/about">关于页面</a>上的链接。如果你对答复不满意，可以向<a href="https://www.priv.gc.ca/en/report-a-concern/">加拿大隐私专员办公室</a>投诉。</p>
+            <p>回复任意一期邮件，或者使用<a href="/about">“关于”页面（英文）</a>上的链接。如果你对答复不满意，可以向<a href="https://www.priv.gc.ca/en/report-a-concern/">加拿大隐私专员办公室</a>投诉。</p>
             <p>如果你未满13岁，订阅前请先问过家长。</p>
             <p>这一页一有改动，最上面的日期就会跟着更新。</p>
           </div>

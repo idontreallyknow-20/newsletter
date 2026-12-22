@@ -45,7 +45,7 @@
 .k-menu-list > * { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--ink); font: 600 1rem/1.2 var(--small); text-align: left; text-decoration: none; cursor: pointer; }
 .k-menu-list > *:is(:hover, :focus-visible) { background: var(--ink); color: var(--paper); outline: none; }
 
-.k-search { position: relative; display: inline-flex; align-items: center; height: 48px; width: 118px; max-width: 100%; border: 2px solid var(--ink); color: var(--ink); cursor: text; overflow: hidden; font: 600 1rem/1 var(--small); transition: width calc(var(--slow) * .32s) cubic-bezier(.3, 1.15, .4, 1); }
+.k-search { position: relative; display: inline-flex; align-items: center; height: 48px; width: calc(60px + 3.625rem); max-width: 100%; border: 2px solid var(--ink); color: var(--ink); cursor: text; overflow: hidden; font: 600 1rem/1 var(--small); transition: width calc(var(--slow) * .32s) cubic-bezier(.3, 1.15, .4, 1); }
 .k-search svg { position: absolute; left: 13px; }
 .k-search-hint { position: absolute; left: 41px; transition: opacity calc(var(--slow) * .12s), translate calc(var(--slow) * .2s); pointer-events: none; white-space: nowrap; }
 .k-search input { width: 100%; height: 100%; padding: 0 12px 0 41px; border: 0; background: transparent; font-size: 1.0625rem; font-weight: 500; appearance: none; outline: none; }
@@ -77,3 +77,12 @@
 
 [data-motion='reduced'] :is([class^='k-'], [class*=' k-'], [class^='k-'] *) { transition: none !important; animation: none !important; scale: none !important; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: .01ms !important; transition-delay: 0s !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+/* Last, so it wins over the rules above: the chosen option and the switch use the reader's own colours. */
+@media (forced-colors: active) {
+  .k-switch-track, .k-glide { border-color: ButtonText; }
+  .k-switch-knob { background: ButtonText; forced-color-adjust: none; }
+  .k-switch input:checked + .k-switch-track { background: Highlight; forced-color-adjust: none; }
+  .k-switch input:checked + .k-switch-track .k-switch-knob { background: HighlightText; }
+  .k-glide-pill { display: none; }
+  .k-glide:not(:has(.k-glide-pill[style])) label[data-on], .k-glide label[data-on], .k-glide label:has(input:checked) { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+}
