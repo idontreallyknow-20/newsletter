@@ -6,8 +6,12 @@ function random(seed: number) {
   return () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
 }
 
+export interface House { x: number; w: number; h: number; door: number; smoke: number; roof: number }
+/** Where things stand, for whoever lives and passes there. */
+export interface Plan { u: number; floor: number; houses: House[]; desk: [number, number, number, number] }
+
 /** `room` is how much height the houses may use, so they never stand in front of the words above them. */
-export function drawStreet(w: number, h: number, room: number, ground: number): HTMLCanvasElement {
+export function drawStreet(w: number, h: number, room: number, ground: number, plan?: Plan): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = w; c.height = h
   const g = c.getContext('2d')!
@@ -33,7 +37,6 @@ export function drawStreet(w: number, h: number, room: number, ground: number): 
   g.fillRect(0, floor - 1, w, h - floor + 1)
 
   // The houses. Tall and narrow with a gable at the front, the way this city built them.
-  type House = { x: number; w: number; h: number }
   const houses: House[] = []
   let n = 0
   const count = Math.ceil(w / (u * 17)) + 1
@@ -57,25 +60,32 @@ export function drawStreet(w: number, h: number, room: number, ground: number): 
     // Red stays under each pane, so the sashes are part of the house.
     const wake = n === early ? 0 : 0.12 + r() * 0.88
     const spots: [number, number, number, number][] = []
+    const writing = n === early
     for (let k = 0; k < 2; k++) {
       const wy = top + u * (2.2 + k * 6.6)
-      spots.push([bx + bay * 0.16, wy, bay * 0.3, u * 3.6], [bx + bay * 0.54, wy, bay * 0.3, u * 3.6])
+      // The one who is up writes at a wide window.
+      if (writing && k === 0) spots.push([bx + bay * 0.13, wy - u * 0.3, bay * 0.74, u * 5])
+      else spots.push([bx + bay * 0.16, wy, bay * 0.3, u * 3.6], [bx + bay * 0.54, wy, bay * 0.3, u * 3.6])
       const sx = flip ? bx + bay + (hw - bay) * 0.28 : x + (hw - bay) * 0.24
       if (k === 0) spots.push([sx, wy, (hw - bay) * 0.46, u * 3.2])
     }
     spots.push([bx + bay / 2 - u * 0.8, peak + u * 3.3, u * 1.6, u * 1.9])
     spots.map(q => q.map(Math.round)).forEach(([a, b, ww, wh], i) => {
-      const isDesk = n === early && i === 0
+      const isDesk = writing && i === 0
+      if (isDesk && plan) plan.desk = [a, b, ww, wh]
       const order = isDesk ? 0 : Math.min(0.94, wake * 0.86 + 0.14 + (i % 3) * 0.05 + r() * 0.16)
       g.globalCompositeOperation = 'source-over'
       const bar = Math.max(1, Math.round(u * 0.16)), cw = Math.round((ww - bar) / 2), ch = Math.round((wh - bar) / 2)
       g.fillStyle = `rgb(255,${Math.round(30 + order * 215)},0)`
-      for (const [ii, jj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) g.fillRect(a + ii * (cw + bar), b + jj * (ch + bar), cw, ch)
+      if (isDesk) g.fillRect(a, b, ww, wh)
+      else for (const [ii, jj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) g.fillRect(a + ii * (cw + bar), b + jj * (ch + bar), cw, ch)
       g.globalCompositeOperation = 'lighter'
     })
-    houses.push({ x, w: hw, h: hh })
+    houses.push({ x, w: hw, h: hh, door: flip ? bx + bay + (hw - bay) * 0.5 : x + (hw - bay) * 0.5, smoke: cx + u * 0.75, roof: floor - top + u * 5.8 })
     x += hw + u * (r() < 0.32 ? 7 + r() * 6 : 1.6)
   }
+
+  if (plan) Object.assign(plan, { u, floor, houses })
 
   g.globalCompositeOperation = 'lighter'
   g.strokeStyle = near; g.fillStyle = near; g.lineCap = 'round'
