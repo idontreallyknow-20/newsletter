@@ -37,7 +37,7 @@ Every issue and every Chinese edition remembers who wrote it, in `written_by` (`
 |---|---|
 | You, both editions | By Joseph Leung |
 | You, Chinese translated by AI | By Joseph Leung, translated with AI |
-| AI | Drafted overnight with AI, previewed to Joseph Leung, sent at 7. |
+| AI | Drafted overnight with AI. Emailed to Joseph Leung before it went out. |
 
 Your own draft always wins. If you replace an AI draft with your own, its old Chinese edition is set aside until you save a new one, so the two never disagree. If you write after the morning preview has gone out, saving sends you a fresh preview, and **Send now** on the Write page sends today's issue to daily readers of both editions, once.
 

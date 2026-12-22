@@ -27,7 +27,7 @@ function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, ch
       <main id="main" className="issue">
         <article>
           <header className="issue-top">
-            <p className="folio"><span><time dateTime={date}>{dateText(date, lang)}</time></span><span>{kind}, {i.minutes(mins)}</span></p>
+            <p className="folio"><span><time dateTime={date}>{dateText(date, lang)}</time></span><span>{kind}{i.comma}{i.minutes(mins)}</span></p>
             <h1 className={title.length > (lang === 'zh' ? 22 : 62) ? 'is-long' : undefined}>{title}</h1>
             <div className="issue-meta">
               <p>{by}{twin && <> <a href={twin} lang={lang === 'zh' ? 'en' : 'zh-CN'} hrefLang={lang === 'zh' ? 'en-CA' : 'zh-CN'}>{lang === 'zh' ? 'Read it in English' : '读中文版'}</a></>}</p>
@@ -38,8 +38,8 @@ function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, ch
           <div className="prose">{children}<p className="fin"><span className="dot" />{i.end}</p></div>
         </article>
         <nav className="turn" aria-label={t.nav.archive}>
-          {older ? <a href={older.href} rel="prev"><span className="when">{i.older}, {dateText(older.date, lang, { month: 'short', day: 'numeric' })}</span><strong>{older.title}</strong></a> : <span />}
-          {newer ? <a href={newer.href} rel="next"><span className="when">{i.newer}, {dateText(newer.date, lang, { month: 'short', day: 'numeric' })}</span><strong>{newer.title}</strong></a> : <span />}
+          {older ? <a href={older.href} rel="prev"><span className="when">{i.older}{i.comma}{dateText(older.date, lang, { month: 'short', day: 'numeric' })}</span><strong>{older.title}</strong></a> : <span />}
+          {newer ? <a href={newer.href} rel="next"><span className="when">{i.newer}{i.comma}{dateText(newer.date, lang, { month: 'short', day: 'numeric' })}</span><strong>{newer.title}</strong></a> : <span />}
         </nav>
         <section className="issue-join" aria-labelledby="join-h">
           <div><h2 id="join-h">{t.close.title}</h2><p>{t.sub.body}</p></div>

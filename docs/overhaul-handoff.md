@@ -3,8 +3,8 @@
 For anyone linking to or describing the site. Everything here is public. Checked December 22, 2026.
 
 - **Live address:** https://www.dailybriefhq.com (the bare domain redirects there)
-- **What it is:** A free morning newsletter on the economy and AI. One story a morning, in plain words, with every source named, in English and Simplified Chinese.
-- **Who wrote an issue:** each issue says so itself. Daily issues up to December 17, 2026 were drafted with AI, previewed to Joseph Leung and sent at 7:00 AM Toronto. Don't describe them as written by hand.
+- **What it is:** A free morning newsletter on the economy and AI. One story a morning, in plain words, with its main sources named, in English and Simplified Chinese.
+- **Who wrote an issue:** each issue says so itself. Daily issues up to December 17, 2026 were drafted with AI, emailed to Joseph Leung before they went out, and sent at about 7:00 AM Toronto. Don't describe them as written by hand.
 - **Don't publish:** the number of subscribers, or open rates.
 
 ## Look

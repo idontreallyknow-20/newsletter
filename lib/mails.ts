@@ -63,18 +63,18 @@ export function welcomeEmail(s: Settings, reader: MailReader): OutgoingEmail {
   const card = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 26px;"><tr><td class="rule-ink" style="border-top:3px solid #15181E;border-bottom:1px solid #15181E;padding:16px 0 18px;"><a class="t-ink" href="${escapeHtml(baseUrl + pick.path)}" style="font-family:Georgia,${zh ? "'Songti SC','Noto Serif CJK SC',SimSun," : ''}'Times New Roman',serif;font-size:${zh ? 22 : 25}px;line-height:${zh ? 1.45 : 1.2};font-weight:bold;color:#15181E;text-decoration:underline;">${escapeHtml(pick.title)}</a><br><span class="t-muted" style="display:inline-block;padding-top:8px;font-size:17px;line-height:${zh ? 1.8 : 1.5};color:#555B64;">${escapeHtml(pick.line)}</span></td></tr></table>`
 
   if (zh) {
-    const when = weekly ? `你会每周收到一期，${day}早上 7 点左右（多伦多时间）。` : '有新一期的那天，早上 7 点左右（多伦多时间）送到。'
-    const what = `${name} 是 Joseph Leung 的经济与 AI 晨报：每期讲清楚一两条消息，难懂的词当场解释。`
-    const ask = '有个问题想问你：钱或者 AI 方面，有什么事你一直想弄明白？直接回复就行，Joseph 会收到。'
+    const when = weekly ? `你会每周收到一期，${day}早上7点左右（多伦多时间）。` : '有新一期的那天，早上7点左右（多伦多时间）送到。'
+    const what = `${name}是Joseph Leung的经济与AI晨报：每期讲清楚一条消息，难懂的词当场解释。`
+    const ask = '有个问题想问你：钱或者AI方面，有什么事你一直想弄明白？直接回复就行，Joseph会收到。'
     const set = `你现在的设置：${weekly ? '每周一期' : '每天'}，中文版。`
     return assemble(s, reader, {
-      subject: `欢迎订阅 ${name}`, preview: '订阅成功。先从这一期读起。', headline: '欢迎，你已经在名单上了。',
+      subject: `欢迎订阅${name}`, preview: '订阅成功。先从这一期读起。', headline: '欢迎，你已经在名单上了。',
       html: `<p>${escapeHtml(what)}</p><p>${when}</p><p>等第一期的时候，可以先读这篇：</p>${card}${replyTo ? `<p>${ask}</p>` : ''}<p>${set}${a(links.preferences, '改设置')}。</p>`,
       text: [what, when, `等第一期的时候，可以先读这篇：\n${pick.title}\n${baseUrl}${pick.path}`, replyTo ? ask : '', `${set}改设置：${links.preferences}`].filter(Boolean).join('\n\n'),
     }, { replies: true })
   }
   const when = weekly ? `You get one issue a week, on ${day}, at about 7:00 AM Toronto time.` : 'Issues land at about 7:00 AM Toronto time.'
-  const what = `is Joseph Leung’s morning brief on economics and AI: a story or two, with the hard words explained where they come up.`
+  const what = `is Joseph Leung’s morning brief on economics and AI: one story, with the hard words explained where they come up.`
   const ask = 'One question for you: what about money or AI have you been meaning to understand? Hit reply. It goes to Joseph.'
   const set = `You get ${weekly ? 'the weekly issue' : 'every issue'}, in English.`
   return assemble(s, reader, {
@@ -89,12 +89,12 @@ export function confirmEmail(s: Settings, reader: MailReader): OutgoingEmail {
   const { newsletterName: name, baseUrl } = senderFrom(s)
   const url = grantLink(baseUrl, { ...reader, purpose: 'confirm' })
   if (reader.language === 'zh') {
-    const line = `有人用这个邮箱订阅了 ${name}。如果是你，请点一下按钮。确认之前，我们不会给你发任何一期。`
-    const no = '不是你？不用理会这封邮件，什么都不会发生。链接 7 天后失效。'
+    const line = `有人用这个邮箱订阅了${name}。如果是你，请点一下按钮。确认之前，我们不会给你发任何一期。`
+    const no = '不是你？不用理会这封邮件，什么都不会发生。链接7天后失效。'
     return assemble(s, reader, {
-      subject: `请确认订阅 ${name}`, preview: '点一下就好。', headline: '请确认你的邮箱',
+      subject: `请确认订阅${name}`, preview: '点一下就好。', headline: '请确认你的邮箱',
       html: `<p>${escapeHtml(line)}</p>${button(url, '确认订阅')}<p>${no}</p>`,
-      text: `${line}\n\n确认订阅：${url}\n\n${no}`, reason: `有人在 ${baseUrl.replace(/^https?:\/\//, '')} 填写了这个地址。`,
+      text: `${line}\n\n确认订阅：${url}\n\n${no}`, reason: `有人在${baseUrl.replace(/^https?:\/\//, '')}填写了这个地址。`,
     })
   }
   const line = `Someone signed this address up for ${name}. If it was you, press the button. No issues are sent until you do.`
@@ -111,12 +111,12 @@ export function returnEmail(s: Settings, reader: MailReader): OutgoingEmail {
   const { newsletterName: name, baseUrl } = senderFrom(s)
   const url = grantLink(baseUrl, { ...reader, purpose: 'return' })
   if (reader.language === 'zh') {
-    const line = `你以前退订了 ${name}，刚才有人又用这个邮箱订阅。如果是你想回来，请点一下按钮。`
-    const no = '不是你？不用理会，你仍然是退订状态。链接 7 天后失效。'
+    const line = `你以前退订了${name}，刚才有人又用这个邮箱订阅。如果是你想回来，请点一下按钮。`
+    const no = '不是你？不用理会，你仍然是退订状态。链接7天后失效。'
     return assemble(s, reader, {
-      subject: `想重新订阅 ${name} 吗？`, preview: '你目前仍是退订状态。', headline: '想回来吗？',
+      subject: `想重新订阅${name}吗？`, preview: '你目前仍是退订状态。', headline: '想回来吗？',
       html: `<p>${escapeHtml(line)}</p>${button(url, '重新订阅')}<p>${no}</p>`,
-      text: `${line}\n\n重新订阅：${url}\n\n${no}`, reason: `有人在 ${baseUrl.replace(/^https?:\/\//, '')} 填写了这个地址。`,
+      text: `${line}\n\n重新订阅：${url}\n\n${no}`, reason: `有人在${baseUrl.replace(/^https?:\/\//, '')}填写了这个地址。`,
     })
   }
   const line = `You left ${name}, and this address was just signed up again. If you want back in, press the button.`
