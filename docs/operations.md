@@ -148,6 +148,7 @@ npm test
 | Front page | `/`, `/zh` | The sunrise. Scrolling moves the clock from 2:41 AM to sunrise. Readers with reduced motion, no JavaScript or no graphics card get a still picture. `?sky=on` forces the live version for testing. |
 | Issue | `/issues/[slug]`, `/zh/issues/[slug]` | Listen reads it aloud with the reader's own device voice. Nothing is sent anywhere. |
 | Archive | `/issues`, `/zh/issues` | A wall of small front pages, or `?view=list`. Each sheet shows the real sky over Toronto at 7:00 that morning (`lib/sun.ts`, `lib/moon.ts`). Mornings with no issue stay visible as gaps. |
+| Missing | any other address | `middleware.ts` answers with `/lost` or `/zh/lost` and a 404. A new public page needs a line in `lib/public-paths.ts`; a test fails without it. |
 | Words | `/words` | Every term an issue explained |
 | Search | `/search.json` | The index behind the search box on every page (`/` or Ctrl K) |
 | Subscribe | `/subscribe` | |

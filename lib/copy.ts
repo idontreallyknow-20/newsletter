@@ -50,7 +50,7 @@ const en = {
   foot: { made: 'Made by Joseph Leung', feed: 'RSS feed', privacy: 'Privacy', prefs: 'Email preferences', archive: 'Archive', about: 'About', words: 'Words', line: 'Written in the dark, read over breakfast.' },
   issue: {
     daily: 'Daily issue', long: 'Long read', by: 'Drafted overnight with AI. Emailed to Joseph Leung before it went out.', byLong: 'By Joseph Leung', byTranslated: 'By Joseph Leung, translated with AI', minutes: (n: number) => `${n} min read`, keep: 'Keep', kept: 'Kept', keepHint: 'Kept on this device only',
-    share: 'Share', copy: 'Copy link', copied: 'Copied', email: 'Email it', native: 'More ways', older: 'Previous issue', newer: 'Next issue', other: '读中文版', otherLong: 'Read it in Chinese', inThis: 'In this issue', figure: 'The figure', wrong: 'Spotted a mistake?', wrongBody: 'Reply to any issue and it gets fixed here.',
+    share: 'Share', copy: 'Copy link', copied: 'Copied', email: 'Email it', native: 'More ways', older: 'Previous issue', newer: 'Following issue', other: '读中文版', otherLong: 'Read it in Chinese', inThis: 'In this issue', figure: 'The figure', wrong: 'Spotted a mistake?', wrongBody: 'Reply to any issue and it gets fixed here.',
     comma: ', ', end: 'That’s the issue.', voice: 'When this issue says “I”, that’s the AI that drafted it, not Joseph.',
   },
   archive: { title: 'The archive', body: 'Everything that has gone out, newest first. Each sheet shows the sky over Toronto at 7:00 that morning.', view: 'View', wall: 'Wall', list: 'List', search: 'Search', searchLabel: 'Search the archive', clear: 'Clear', all: 'All', daily: 'Daily', long: 'Long reads', kept: 'Kept', none: 'Nothing here matches', noneBody: 'Try a shorter word, or a company or a country.', noneKept: 'You haven’t kept anything yet. Press Keep on an issue and it shows up here.', partly: 'The full text didn’t load, so this only searched headlines and summaries.', again: 'Try again', count: (n: number) => `${n} ${n === 1 ? 'issue' : 'issues'}` },
@@ -102,7 +102,7 @@ const zh: typeof en = {
   foot: { made: 'Joseph Leung制作', feed: 'RSS', privacy: '隐私说明', prefs: '订阅设置', archive: '往期', about: '关于（英文）', words: '词汇', line: '天没亮时写，早饭时读。' },
   issue: {
     daily: '日报', long: '长文（英文）', by: 'AI连夜起草，发出前已先发给Joseph Leung。', byLong: '作者 Joseph Leung', byTranslated: '作者 Joseph Leung，中文版由AI翻译', minutes: (n: number) => `约${n}分钟`, keep: '收藏', kept: '已收藏', keepHint: '只保存在这台设备上',
-    share: '分享', copy: '复制链接', copied: '已复制', email: '用邮件发送', native: '更多方式', older: '上一期', newer: '下一期', other: 'English', otherLong: '阅读英文版', inThis: '本期内容', figure: '图表', wrong: '发现错误？', wrongBody: '回复任意一期邮件，这里就会改正。',
+    share: '分享', copy: '复制链接', copied: '已复制', email: '用邮件发送', native: '更多方式', older: '前一期', newer: '后一期', other: 'English', otherLong: '阅读英文版', inThis: '本期内容', figure: '图表', wrong: '发现错误？', wrongBody: '回复任意一期邮件，这里就会改正。',
     comma: '，', end: '这一期到这里。', voice: '文中的“我”是起草这一期的AI，不是Joseph。',
   },
   archive: { title: '往期', body: '发出过的每一期，从新到旧。每一张画的都是那天早上7点，多伦多的天空。', view: '显示方式', wall: '大图', list: '列表', search: '搜索', searchLabel: '搜索往期', clear: '清除', all: '全部', daily: '日报', long: '长文', kept: '收藏', none: '没有找到', noneBody: '换个短一点的词，或者试试公司名、国家名。', noneKept: '你还没有收藏。在任意一期按“收藏”，就会出现在这里。', partly: '全文没有加载出来，这次只搜了标题和摘要。', again: '再试一次', count: (n: number) => `${n}期` },

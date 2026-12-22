@@ -482,7 +482,7 @@ mark { background: var(--lamp); color: #101a38; }
 .prose strong { font-weight: 680; color: var(--ink); }
 .prose .block:first-child > p:first-child { font-size: 1.22em; line-height: 1.46; color: var(--ink); }
 .prose ul, .prose ol { padding-left: 1.2em; list-style: disc; } .prose ol { list-style: decimal; } .prose li + li { margin-top: .4em; }
-.prose :is(table, pre) { display: block; width: max-content; max-width: 100%; overflow-x: auto; margin-top: 1.15em; font: 500 1.0625rem/1.45 var(--small); } .prose :is(th, td) { padding: 8px 18px 8px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; } .prose th { border-bottom: 3px solid var(--ink); }
+.prose :is(table, pre) { display: block; border-collapse: collapse; width: max-content; max-width: 100%; overflow-x: auto; margin-top: 1.15em; font: 500 1.0625rem/1.45 var(--small); } .prose :is(th, td) { padding: 8px 18px 8px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; } .prose th { border-bottom: 3px solid var(--ink); }
 .prose pre { padding: 12px 14px; background: var(--sheet); font-family: ui-monospace, Menlo, Consolas, monospace; } .prose code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .92em; overflow-wrap: anywhere; } .prose pre code { overflow-wrap: normal; }
 .prose blockquote { padding-left: 1.2em; border-left: 4px solid var(--sun); }
 .prose img { height: auto; }
