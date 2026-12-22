@@ -4,7 +4,7 @@ import { HUB_URL } from '@/lib/seo'
 export default function Footer({ lang }: { lang: Lang }) {
   const t = COPY[lang].foot
   return (
-    <footer className="foot">
+    <footer className="foot" lang={lang === 'zh' ? 'zh-CN' : 'en-CA'}>
       <a className="foot-mark" href={home(lang)}>Daily<span className="dot" />Brief</a>
       <p className="foot-line">{t.line}</p>
       <nav aria-label="Footer">
