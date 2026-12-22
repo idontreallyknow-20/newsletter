@@ -252,7 +252,7 @@ button, input { font: inherit; color: inherit; }
 .day-strip, .nojs { display: none; } @media (scripting: none) { .js { display: none; } .nojs { display: inline; } }
 @media (max-width: 760px) {
   .run-head, .long-head { grid-template-columns: minmax(0, 1fr); }
-  .week, .days :is([data-kind='before'], [data-kind='ahead']), .days [data-kind='missed']:not([data-strip]), [data-strip] .day-empty { display: none; }
+  .week, .days :is([data-kind='before'], [data-kind='ahead'], [data-kind='rest']), .days [data-kind='missed']:not([data-strip]), [data-strip] .day-empty { display: none; }
   .days { display: flex; flex-direction: column-reverse; border-top: 6px solid var(--ink); }
   .days li { min-height: 0; }
   .days a { display: grid; grid-template-columns: 36cqi minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 2px 14px; padding: 9px var(--pad) 11px; }
