@@ -53,7 +53,7 @@ function Frame({ lang, twin, slug, date, kind, by, title, mins, older, newer, ch
           </div>
         </article>
         <section className="issue-join" aria-labelledby="join-h">
-          <div><h2 id="join-h">{t.close.title}</h2><p>{t.sub.body}</p><SubscribeForm lang={lang} id="join-issue" latest={newer ?? older ?? undefined} /></div>
+          <div><h2 id="join-h">{t.sub.title}</h2><p>{t.sub.body}</p><SubscribeForm lang={lang} id="join-issue" latest={newer ?? older ?? undefined} /></div>
           <nav className="turn" aria-label={t.nav.archive}>
             {newer && <a href={newer.href} rel="next"><span className="when">{i.newer}{i.comma}{dateText(newer.date, lang, { month: 'short', day: 'numeric' })}</span><strong>{newer.title}</strong></a>}
             {older && <a href={older.href} rel="prev"><span className="when">{i.older}{i.comma}{dateText(older.date, lang, { month: 'short', day: 'numeric' })}</span><strong>{older.title}</strong></a>}

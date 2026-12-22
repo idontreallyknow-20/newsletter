@@ -266,7 +266,7 @@ const WRITTEN: Article[] = [
     figure: {
       kind: 'bars',
       title: 'Cost of GPT-4-level capability, per million tokens',
-      caption: "Andreessen Horowitz's LLMflation analysis tracks the cheapest model reaching a fixed GPT-4-level benchmark score. The fall from about $20 to about $0.40 is a decline of roughly 98% in three years, close to ten times cheaper each year.",
+      caption: "Andreessen Horowitz's LLMflation analysis tracks the cheapest model reaching a fixed GPT-4-level benchmark score. The fall from about $20 to about $0.40 is a decline of roughly 98% in three years, or about fifty times cheaper.",
       unit: 'USD',
       data: [
         { label: 'Late 2022', value: 20 },

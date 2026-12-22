@@ -2,12 +2,12 @@
 type Said = [figure: string, label: string]
 
 const DAILY: Record<string, { en: Said; zh: Said }> = {
-  'nvidia-stops-selling-china-chips-it-s-allowed-to-sell': { en: ['34%', 'Nvidia’s share of China’s data centre AI chips'], zh: ['34%', '英伟达在中国AI芯片市场的份额'] },
+  'nvidia-stops-selling-china-chips-it-s-allowed-to-sell': { en: ['34%', 'Nvidia’s share of China’s data centre AI chips'], zh: ['34%', '英伟达在中国数据中心AI芯片市场的份额'] },
   'macklem-flags-ai-debt-and-tells-you-to-keep-some-cash': { en: ['$600 billion', 'what the US spends a year building AI'], zh: ['6000亿美元', '美国每年的AI建设支出'] },
   'inflation-fell-to-2-4-and-the-core-fell-with-it': { en: ['2.4%', 'Canada’s inflation rate in November'], zh: ['2.4%', '加拿大11月的通胀率'] },
   'inflation-should-drop-today-watch-the-core-number': { en: ['10 to 15%', 'how far gasoline and furnace oil fell in a month'], zh: ['10%到15%', '汽油和取暖油一个月的跌幅'] },
   'canada-and-the-us-both-hiked-only-one-wants-more': { en: ['2.5% to 2.75%', 'the Bank of Canada’s second hike in a row'], zh: ['2.5%到2.75%', '加拿大央行连续第二次加息'] },
-  'productivity-jumped-4-9-and-workers-got-less-of-it': { en: ['4.9%', 'growth in what US workers make per hour'], zh: ['4.9%', '美国每小时产出的增幅'] },
+  'productivity-jumped-4-9-and-workers-got-less-of-it': { en: ['4.9%', 'growth in what US workers produce per hour'], zh: ['4.9%', '美国每小时产出的增幅'] },
   'the-fed-is-set-to-hike-after-a-month-of-job-losses': { en: ['6,000', 'jobs the US lost in November'], zh: ['6000', '美国11月减少的工作岗位'] },
   'nvidia-s-late-filing-and-openai-s-stalled-sales': { en: ['7.8%', 'Nvidia’s fall in one day'], zh: ['7.8%', '英伟达一天的跌幅'] },
   'canada-s-job-gain-sets-up-a-rate-hike-wednesday': { en: ['24,000', 'jobs Canada added in November'], zh: ['2.4万', '加拿大11月新增的就业岗位'] },
