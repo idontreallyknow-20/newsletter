@@ -98,7 +98,8 @@ export function printSky(canvas: HTMLCanvasElement, anyway = false) {
   const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power', preserveDrawingBuffer: false, failIfMajorPerformanceCaveat: !anyway })
   if (!gl) return null
   const chip = gl.getExtension('WEBGL_debug_renderer_info')
-  if (!anyway && chip && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(chip.UNMASKED_RENDERER_WEBGL)))) return null
+  const soft = !!chip && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(chip.UNMASKED_RENDERER_WEBGL)))
+  if (!anyway && soft) return null
   const shader = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s }
   const p = gl.createProgram()!
   gl.attachShader(p, shader(gl.VERTEX_SHADER, VERT)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(p)
@@ -118,7 +119,8 @@ export function printSky(canvas: HTMLCanvasElement, anyway = false) {
   return {
     /** The street as drawn, in canvas pixels; `scale()` of them to a CSS pixel. */
     plan, scale: () => dpr,
-    gl,
+    /** Drawn on the processor: good for one print, too slow for a moving one. */
+    soft, gl,
     size(w: number, h: number, room = h * 0.32, ground = h * 0.12, quiet: Box[] = []) {
       // Two device pixels to a CSS pixel is as fine as a dot screen can show.
       dpr = Math.min(window.devicePixelRatio || 1, w * h > 1_600_000 ? 1.5 : 2, limit)

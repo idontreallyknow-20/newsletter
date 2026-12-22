@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { isAdminPath } from '@/lib/admin-paths'
-import { lostPage } from '@/lib/public-paths'
+import { cleanIssue, lostPage } from '@/lib/public-paths'
 import { checkSession, COOKIE } from '@/lib/session'
 
 // API routes that need no dashboard session. Matched with a path-segment boundary
@@ -33,6 +33,8 @@ export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl
 
   if (isPublicPath(pathname)) {
+    const clean = cleanIssue(pathname)
+    if (clean) return NextResponse.redirect(new URL(clean + search, req.url), 308)
     const lost = pathname.startsWith('/api') ? null : lostPage(pathname)
     return lost ? NextResponse.rewrite(new URL(lost, req.url), { status: 404 }) : NextResponse.next()
   }

@@ -17,7 +17,7 @@ export default function SkyClock({ lang }: { lang: Lang }) {
   const label = lang === 'zh' ? `早上${said(at)}` : `${said(at)} AM`
   return (
     <div className="clock">
-      <output className="clock-at" htmlFor="clock">{said(at)}<small>{lang === 'zh' ? '' : ' AM'}</small></output>
+      <span className="clock-at" aria-hidden="true">{said(at)}<small>{lang === 'zh' ? '' : ' AM'}</small></span>
       <div className="clock-run" style={{ ['--p' as string]: (at - 240) / 300 }}>
         <span aria-hidden="true"><i /></span>
         <input id="clock" type="range" min={240} max={540} step={5} value={at} aria-label={t.time} aria-valuetext={label} aria-describedby="clock-help"

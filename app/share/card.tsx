@@ -5,6 +5,8 @@ import { SCENES, type Cover } from '@/lib/covers'
 import { PRINT } from '@/components/site/art/print'
 
 const size = { width: 1200, height: 630 }
+/** Its address stays when the picture changes, so nobody keeps a copy for good. */
+const headers = { 'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800' }
 
 const file = (name: string) => readFile(path.join(process.cwd(), 'app/share', name))
 
@@ -63,7 +65,7 @@ async function covered({ title, foot, zh, cover }: { title: string; foot: string
         </div>
       </div>
     ),
-    { ...size, fonts: [{ name: 'Head', data: head, weight: 800 as const, style: 'normal' as const }, ...(han ? [{ name: 'Han', data: han, weight: 900 as const, style: 'normal' as const }] : [])] },
+    { ...size, headers, fonts: [{ name: 'Head', data: head, weight: 800 as const, style: 'normal' as const }, ...(han ? [{ name: 'Han', data: han, weight: 900 as const, style: 'normal' as const }] : [])] },
   )
 }
 
@@ -88,6 +90,6 @@ export async function card({ title, foot, zh = false, cover }: { title: string; 
         </div>
       </div>
     ),
-    { ...size, fonts: [{ name: 'Head', data: head, weight: 800 as const, style: 'normal' as const }, ...(han ? [{ name: 'Han', data: han, weight: 900 as const, style: 'normal' as const }] : [])] },
+    { ...size, headers, fonts: [{ name: 'Head', data: head, weight: 800 as const, style: 'normal' as const }, ...(han ? [{ name: 'Han', data: han, weight: 900 as const, style: 'normal' as const }] : [])] },
   )
 }

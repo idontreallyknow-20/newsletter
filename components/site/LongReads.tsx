@@ -25,7 +25,7 @@ export default function LongReads({ lang }: { lang: Lang }) {
       <div className="long-head"><h2 id="long-h">{t.title}</h2><p>{t.body}</p></div>
       <div className="long-two">
         <a className="long-top" href={`/issues/${a.slug}`}>
-          <span className="long-n" aria-hidden="true">{h.value}</span>
+          <span className="long-n">{h.value}</span>
           <span className="long-l">{h.label}</span>
           <strong>{a.title}</strong>
           <span className="long-t">{a.summary}</span>

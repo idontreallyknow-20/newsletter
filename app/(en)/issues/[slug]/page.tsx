@@ -17,11 +17,11 @@ type Props = { params: Promise<{ slug: string }> }
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const { slug } = await props.params
   const a = getArticle(slug)
-  if (a) return { title: a.title, description: a.summary, alternates: pair('en', `/issues/${slug}`, null), openGraph: { title: a.title, description: a.summary, type: 'article', publishedTime: isoDate(a.date), section: a.tag, siteName: 'Daily Brief', locale: 'en_CA', images: [shareImage('en', slug, a.title)] } }
+  if (a) return { title: a.title, description: a.summary, alternates: pair('en', `/issues/${slug}`, null), openGraph: { title: a.title, description: a.summary, type: 'article', url: `/issues/${slug}`, publishedTime: isoDate(a.date), section: a.tag, siteName: 'Daily Brief', locale: 'en_CA', images: [shareImage('en', slug, a.title)] } }
   const issue = await dailyIssue(slug)
   if (!issue) return {}
   const description = describe(issue, 'en')
-  return { title: issue.subject, description, alternates: pair('en', `/issues/${slug}`, issue.hasZh ? `/zh/issues/${slug}` : null), openGraph: { title: issue.subject, description, type: 'article', publishedTime: issue.sentAt.toISOString(), siteName: 'Daily Brief', locale: 'en_CA', images: [shareImage('en', slug, issue.subject)] } }
+  return { title: issue.subject, description, alternates: pair('en', `/issues/${slug}`, issue.hasZh ? `/zh/issues/${slug}` : null), openGraph: { title: issue.subject, description, type: 'article', url: `/issues/${slug}`, publishedTime: issue.sentAt.toISOString(), siteName: 'Daily Brief', locale: 'en_CA', images: [shareImage('en', slug, issue.subject)] } }
 }
 
 export default async function IssuePage(props: Props) {

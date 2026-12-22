@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { readdirSync } from 'node:fs'
+import { ARTICLES } from '@/lib/articles'
+import { COPY } from '@/lib/copy'
 import { lostPage } from '@/lib/public-paths'
 import { isAdminPath } from '@/lib/admin-paths'
 import * as w from '../email/harness'
 
 vi.mock('@/lib/db', async () => ({ db: (await import('../email/harness')).db }))
+vi.mock('next/font/local', () => ({ default: () => ({ variable: '' }) }))
 w.useEmailWorld()
 
 const put = (o: { date?: string | null; slug?: string; status?: string; zh?: boolean; subject?: string }) => w.sql(
@@ -38,6 +41,16 @@ describe('what the public site may show', () => {
     expect(xml.match(/<item>/g)).toHaveLength(9)
     expect(xml).not.toMatch(/reader\d+@/)
   })
+  it('an issue in the feed opens with who wrote it, and whose “I” it is', async () => {
+    await put({ slug: 'says-i', subject: 'Says I' }); await w.sql(`UPDATE sent_emails SET body_markdown = 'Yesterday I told you to wait.'`)
+    const { GET } = await import('@/app/feed.xml/route'), said = async () => /<title>Says I<\/title>[\s\S]*?<content:encoded><!\[CDATA\[([\s\S]*?)\]\]>/.exec(await (await GET()).text())![1]
+    expect((await said()).startsWith(`<p><em>${COPY.en.issue.by} ${COPY.en.issue.voice}</em></p><p>Yesterday I`)).toBe(true)
+    await w.sql(`UPDATE sent_emails SET body_markdown = 'The Bank held.'`); expect(await said()).toContain(`<p><em>${COPY.en.issue.by}</em></p>`)
+  })
+  it('a share picture may change, so nobody keeps one for a year', async () => {
+    const { card } = await import('@/app/share/card')
+    for (const cover of [undefined, 'gate'] as const) { const c = (await card({ title: 'Rates', foot: 'December 17', cover })).headers.get('cache-control')!; expect(c).toBe('public, max-age=86400, stale-while-revalidate=604800') }
+  })
   it('the sitemap pairs an issue with its Chinese edition only when there is one', async () => {
     await put({ slug: 'both', zh: true }); await put({ slug: 'english', date: '2026-12-16' })
     const { default: sitemap } = await import('@/app/sitemap')
@@ -56,6 +69,22 @@ describe('an address nobody has', () => {
       const r = await middleware(new NextRequest(w.BASE + path))
       expect([path, r.status, new URL(r.headers.get('x-middleware-rewrite')!).pathname]).toEqual([path, 404, page])
     }
+  })
+  it('an address shaped like a file of another site gets the missing page too', async () => {
+    const { middleware } = await import('@/middleware'), { NextRequest } = await import('next/server')
+    for (const [path, page] of [['/index.html', '/lost'], ['/index.htm', '/lost'], ['/wp-login.php', '/lost'], ['/a/b.aspx', '/lost'], ['/zh/index.html', '/zh/lost']]) {
+      const r = await middleware(new NextRequest(w.BASE + path))
+      expect([path, r.status, r.headers.get('x-middleware-rewrite') && new URL(r.headers.get('x-middleware-rewrite')!).pathname]).toEqual([path, 404, page])
+    }
+  })
+  it('an issue’s address with a stray ending goes to the issue, and a long read in Chinese to the English one', async () => {
+    const { middleware } = await import('@/middleware'), { NextRequest } = await import('next/server')
+    const go = async (path: string) => { const r = await middleware(new NextRequest(w.BASE + path)); return [path, r.status, r.headers.get('location')?.replace(w.BASE, '') ?? null] }
+    for (const end of ['.', '%20', ')', ',', ').', '%E3%80%82', '%', ';']) expect(await go(`/issues/rates-hold${end}`)).toEqual([`/issues/rates-hold${end}`, 308, '/issues/rates-hold'])
+    expect(await go('/zh/issues/rates-hold.?utm_source=x')).toEqual(['/zh/issues/rates-hold.?utm_source=x', 308, '/zh/issues/rates-hold?utm_source=x'])
+    for (const fine of ['/issues/rates-hold', '/issues', '/issues/rates-hold/opengraph-image-1x1']) expect((await go(fine))[1]).toBe(200)
+    const { default: Page } = await import('@/app/(zh)/zh/issues/[slug]/page')
+    await expect(Page({ params: Promise.resolve({ slug: ARTICLES[0].slug }) })).rejects.toMatchObject({ digest: expect.stringContaining(`;/issues/${ARTICLES[0].slug};`) })
   })
   it('never hides a page, a file or a picture the site has', () => {
     const files = (['(en)', '(zh)', '(admin)', 'feed.xml', 'search.json'] as const).flatMap(d => readdirSync(`app/${d}`, { recursive: true, encoding: 'utf8' }).map(f => `/${d}/${f}`)).filter(f => /\/(?:page|route|opengraph-image)\.tsx?$/.test(f) && !/\blost\b/.test(f))

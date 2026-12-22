@@ -13,19 +13,27 @@ const MONTHS = ['jan(?:uary)?', 'feb(?:ruary)?', 'mar(?:ch)?', 'apr(?:il)?', 'ma
 const NTH = '(\\d{1,2})(?:st|nd|rd|th)?(?!\\d|[a-z%]|[.,]\\d|\\s?[%万亿])'
 const DAYS = new RegExp(`(?<![a-z\\d])(?:(${MONTHS.join('|')})\\.?\\s+${NTH}|(?<![\\d.,$]\\s?)${NTH}\\s+(?:of\\s+)?(${MONTHS.join('|')})(?![a-z]))|(?:(\\d{4})年)?(?<!\\d)(\\d{1,2})月(\\d{1,2})[日号]`, 'g')
 const DAY = /^(\d{1,2})月(\d{1,2})日$/
+/** Names an issue prints one way and readers type another, in either language. A hyphen stands for the space. */
+const NAMES = [
+  ['nvidia', '英伟达', '辉达'], ['inflation', '通胀', '通货膨胀'], ['macklem', '麦克勒姆'], ['ai', 'artificial-intelligence', '人工智能'], ['cpi', '消费者物价指数', '消费者价格指数'],
+  ['boc', 'bank-of-canada', '加拿大央行', '加拿大银行', '加央行'], ['fed', 'federal-reserve', '美联储', '联储'], ['statcan', 'statistics-canada', '加拿大统计局'], ['huawei', '华为'], ['trump', '特朗普', '川普'],
+]
+const names = (w: string) => NAMES.find(n => n.includes(w)) ?? [w]
+const LONG = new RegExp(`(?<![a-z])(?:${NAMES.flat().filter(n => n.includes('-')).join('|').replace(/-/g, '\\s+')})(?![a-z])`, 'g')
+const SAID = new RegExp(`(${NAMES.flat().filter(n => HAN.test(n)).sort((a, b) => b.length - a.length).join('|')})`)
 /** A month beside a day is one date, whichever language and order it is typed in: december 9, 9 Dec and 12月9号 are all 12月9日. */
 const dated = (s: string) => s.replace(DAYS, (all, m1, d1, d2, m2, y, m3, d3) => {
   const m = m3 ? Number(m3) : MONTHS.findIndex(x => new RegExp(`^${x}$`).test(m1 ?? m2)) + 1, d = Number(d1 ?? d2 ?? d3)
   return m >= 1 && m <= 12 && d >= 1 && d <= 31 ? ` ${y ?? ''} ${m}月${d}日 ` : all
 })
 /** The words someone typed. Quotes and full stops around a word are dropped, "A.I." is "ai", and the comma in 6,000 stays. */
-export const asked = (q: string) => dated(fold(q)).split(/(?:[\s，。、]|(?<!\d),|,(?!\d{1,3}(?!\d)))+/).filter(Boolean).map(w => /^(?:[a-z]\.)+[a-z]?$/.test(w) ? w.replace(/\./g, '') : w.replace(/^["“”(]+(?=.)|(?<=[^"“”()?!:;.])["“”)?!:;.]+$/g, ''))
+export const asked = (q: string) => dated(fold(q)).replace(LONG, n => n.replace(/\s+/g, '-')).split(/(?:[\s，。、]|(?<!\d),|,(?!\d{1,3}(?!\d)))+/).filter(Boolean).map(w => /^(?:[a-z]\.)+[a-z]?$/.test(w) ? w.replace(/\./g, '') : w.replace(/^["“”(]+(?=.)|(?<=[^"“”()?!:;.])["“”)?!:;.]+$/g, ''))
 
 /** The same words with every run of Chinese cut into its own words: 央行加息 is 央行 and 加息. */
 function cut(words: string[], join: boolean): string[] {
   const zh = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh', { granularity: 'word' }) : null
   return words.flatMap(w => {
-    if (!HAN.test(w) || w.length < 3 || DAY.test(w)) return [w]
+    if (!HAN.test(w) || w.length < 3 || DAY.test(w) || names(w).length > 1) return [w]
     const parts = zh ? [...zh.segment(w)].filter(p => p.isWordLike).map(p => p.segment) : w.match(/[\u3400-\u9fff]{1,2}|[^\u3400-\u9fff]+/g) ?? [w]
     // The cutter does not know 加息 and gives 加 and 息, so single characters side by side are tried as one word first, and then two by two. One character alone is in nearly every issue.
     const out: string[] = []
@@ -45,7 +53,7 @@ export function choose(q: string, any: (hit: (folded: string) => boolean) => boo
   // Three letters nothing holds as a word are the start of one still being typed: "inf" is on its way to inflation.
   const typed = asked(q).map(w => (/^[a-z]{1,3}$/.test(w) && !any(matcher([w])) ? `${w}*` : w))
   if (!typed.some(w => HAN.test(w)) || any(matcher(typed))) return typed
-  return [cut(typed, true), cut(typed, false)].find(words => words.length && any(matcher(words))) ?? typed
+  return [cut(typed, true), cut(typed, false), cut(typed.flatMap(w => w.split(SAID)).filter(Boolean), true)].find(words => words.length && any(matcher(words))) ?? typed
 }
 
 const safe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -75,14 +83,18 @@ function number(w: string): string {
  * Three letters or fewer are a whole word, so "AI" is not "Air", and a number
  * does not start inside another, so "25%" is not in "2.25%".
  */
-function pattern(w: string): string {
+function pattern(w: string, tail = ''): string {
+  const forms = names(w).map(n => one(n) + (/^[a-z]/.test(n) ? tail : ''))
+  return forms.length > 1 ? `(?:${forms.join('|')})` : forms[0]
+}
+function one(w: string): string {
   const day = DAY.exec(w)
   if (day) return `(?:-${day[1].padStart(2, '0')}-${day[2].padStart(2, '0')}(?!\\d)|(?<![a-z])${MONTHS[Number(day[1]) - 1]}\\.?\\s${Number(day[2])}(?!\\d)|(?<!\\d)${Number(day[1])}月${Number(day[2])}日)`
   if (!/^[a-z0-9]/.test(w)) return safe(w)
   if (/^[a-z]{1,3}\*$/.test(w)) return `(?<![a-z0-9])${w.slice(0, -1)}`
   const parts = w.split(/[-\u2010-\u2014]/).filter(Boolean)
   if (parts.length === 1 && /^[a-z]{1,3}$/.test(parts[0])) return `(?<![a-z0-9])${parts[0].split('').join('\\.?')}${/^..[sxz]$/.test(parts[0]) ? '(?:e?s)?' : 's?'}(?![a-z0-9])`
-  return `(?<![a-z0-9]|\\d[.,](?=\\d))${parts.map(p => (/^\d/.test(p) ? number(p) : stem(p))).join('[-\\s\u2010-\u2014]?')}`
+  return `(?<![a-z0-9]|\\d[.,](?=\\d))${parts.map((p, i) => (/^\d/.test(p) ? number(p) : i < parts.length - 1 ? `${stem(p)}s?` : stem(p))).join('[-\\s\u2010-\u2014]?')}`
 }
 export function matcher(words: string[]): (folded: string) => boolean {
   const all = words.map(w => new RegExp(pattern(w)))
@@ -96,16 +108,18 @@ export function excerpt(text: string, words: string[], lang: Lang): string | nul
   if (!line) return null
   const max = lang === 'zh' && /[\u4e00-\u9fff]/.test(line) ? 64 : 150
   if (line.length <= max) return line
-  const at = Math.max(0, line.search(new RegExp(words.map(pattern).join('|'), 'i')))
+  const at = Math.max(0, line.search(new RegExp(words.map(w => pattern(w)).join('|'), 'i')))
   let from = Math.max(0, Math.min(at - Math.floor(max / 3), line.length - max)), to = Math.min(line.length, from + max)
-  if (from && /\s/.test(line)) from = line.indexOf(' ', from) + 1 || from
-  if (to < line.length && /\s/.test(line)) to = Math.max(line.lastIndexOf(' ', to), at + 1)
+  // To the nearest space, unless this is Chinese and there is none near.
+  const after = line.indexOf(' ', from), before = line.lastIndexOf(' ', to)
+  if (from && after >= 0 && after < from + 20) from = after + 1
+  if (to < line.length && before > to - 20) to = Math.max(before, at + 1)
   return `${from ? '…' : ''}${line.slice(from, to)}${to < line.length ? '…' : ''}`
 }
 
 /** Cut into plain and matching pieces. Odd positions are the matches. */
 export function pieces(text: string, words: string[]): string[] {
-  return words.length ? text.split(new RegExp(`(${words.map(w => pattern(w) + (/^[a-z]/.test(w) ? '[a-z]*' : '')).join('|')})`, 'gi')) : [text]
+  return words.length ? text.split(new RegExp(`(${words.map(w => pattern(w, '[a-z]*')).join('|')})`, 'gi')) : [text]
 }
 
 const folded = new WeakMap<Index, { title: string; heads: string; text: string }[]>()

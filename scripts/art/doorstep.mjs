@@ -55,8 +55,9 @@ sash(X + 34, 664, 50, 70, N); sash(X + 100, 664, 50, 70, N); sash(X + 241, 652, 
 rect(X + 24, 776, 136, 92, L); line(`M${X + 92} 776v92M${X + 24} 806h136`, 5); line(`M${X + 16} 871h152`, 5, P)
 poly([[X + 38, 868], [X + 42, 850], [X + 64, 850], [X + 68, 868]]); line(`M${X + 53} 852q-2-18-15-22M${X + 53} 852q0-22 5-32M${X + 53} 852q4-14 17-15`, 4)
 for (let y = 886; y < FLOOR; y += 9) line(`M${X + 14 + ((y - 886) / 9 % 2) * 40} ${y}h38m46 0h30`, 1.6, D)
-// Somebody is up, so there is a fire.
-for (const [x, y, k] of [[0, 0, 7], [9, -11, 9], [4, -26, 8], [17, -36, 11], [30, -50, 8], [27, -64, 5], [42, -70, 6]]) out.push(`<circle cx="${X + 284 + x}" cy="${498 + y}" r="${k}" fill="${P}" stroke="${N}" stroke-width="3"/>`)
+// Somebody is up, so there is a fire. Each puff drifts to the place and size of the next one, so the smoke never starts over.
+const puffs = [[-2, 9, 0.1], [0, 0, 7], [9, -11, 9], [4, -26, 8], [17, -36, 11], [30, -50, 8], [27, -64, 5], [42, -70, 6], [58, -84, 0]]
+puffs.slice(0, -1).forEach(([x, y, k], i) => { const [a, b, c] = puffs[i + 1]; out.push(`<g transform="translate(${X + 284 + x} ${498 + y})"><circle class="puff" style="--x:${a - x}px;--y:${b - y}px;--k:${(c / k).toFixed(2)}" r="${k}" fill="${P}" stroke="${N}" stroke-width="${Math.min(3, k)}"/></g>`) })
 // The porch: a small roof on two posts, the door, three steps.
 poly([[X + 176, 754], [X + 200, 716], [X + 328, 716], [X + 352, 754]]); line(`M${X + 172} 756h184M${X + 200} 716h128`, 3, P)
 rect(X + 186, 757, 7, 120, P); rect(X + 336, 757, 7, 120, P)
@@ -74,10 +75,10 @@ out.push(`<g stroke="${L}" stroke-linecap="round" stroke-dasharray="0 9">${spill
 // Where the paper goes, and who has been sitting beside the place.
 out.push(`<g transform="translate(${X + 304} 893) rotate(7)"><path fill="${N}" stroke="${P}" stroke-width="2.6" stroke-dasharray="7 5" d="M-23-1v-66h46v66z"/><circle cy="-51" r="8" fill="none" stroke="${O}" stroke-width="2.4" stroke-dasharray="4 3"/><path fill="none" stroke="${D}" stroke-width="2.4" stroke-dasharray="6 4" d="M-14-34h28M-14-26h28M-14-18h28M-14-10h16"/></g>`)
 const tail = 'M-4-1C-9 2-8 8-4 11', body = 'M-6 0C-8-8-3-13 1-13.5C5-12 5.6-5 5.6 0z', head = 'M-1-15.5l-.2-6.1l3 2.4h3l3-2.4l-.2 6.1l-2 3.1h-4.6z'
-out.push(`<g transform="translate(${X + 236} 893) scale(3.3)" fill="none" stroke-linecap="round"><g id="wag" class="tail"><path stroke="${N}" stroke-width="4" d="${tail}"/><path stroke="${P}" stroke-width="2.4" d="${tail}"/></g><path fill="${P}" stroke="${N}" stroke-width="1.6" paint-order="stroke" d="${body}"/><path stroke="${N}" stroke-width=".9" d="M-5.6-9l3.8.7M-6.2-6.4l3.8.7M-6.6-3.8l3.8.7M2.6 0L2.2-5M0-.2v-1.4"/><path fill="${P}" stroke="${N}" stroke-width="1.6" paint-order="stroke" stroke-linejoin="round" d="${head}"/><path stroke="${N}" stroke-width=".9" d="M2-19l.2 1.6M4.1-19l-.1 1.6"/><g fill="${N}"><circle cx="2.1" cy="-15.8" r=".85"/><circle cx="6" cy="-15.8" r=".85"/></g><circle cx="4.1" cy="-14.2" r=".6" fill="${O}"/></g>`)
+out.push(`<g transform="translate(${X + 236} 893) scale(3.3)" fill="none" stroke-linecap="round"><g class="tail"><path stroke="${N}" stroke-width="4" d="${tail}"/><path stroke="${P}" stroke-width="2.4" d="${tail}"/></g><path fill="${P}" stroke="${N}" stroke-width="1.6" paint-order="stroke" d="${body}"/><path stroke="${N}" stroke-width=".9" d="M-5.6-9l3.8.7M-6.2-6.4l3.8.7M-6.6-3.8l3.8.7M2.6 0L2.2-5M0-.2v-1.4"/><path fill="${P}" stroke="${N}" stroke-width="1.6" paint-order="stroke" stroke-linejoin="round" d="${head}"/><path stroke="${N}" stroke-width=".9" d="M2-19l.2 1.6M4.1-19l-.1 1.6"/><g fill="${N}"><circle cx="2.1" cy="-15.8" r=".85"/><circle cx="6" cy="-15.8" r=".85"/></g><circle cx="4.1" cy="-14.2" r=".6" fill="${O}"/></g>`)
 
-// Browsers do not tell a picture about reduced motion, so the page asks for the moving one by name: doorstep.svg#wag.
-const style = '<style>.tail{transform-origin:-4px -1px}.tail:target{animation:wag 1.85s ease-in-out infinite alternate}@keyframes wag{from{transform:rotate(16deg)}to{transform:rotate(-20deg)}}</style>'
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${style}<rect width="${W}" height="${H}" fill="${N}"/>${out.join('')}</svg>`
+// Browsers do not tell a picture about reduced motion, so the page asks for the moving one by name: doorstep.svg#live.
+const style = '<style>.tail{transform-origin:-4px -1px}#live:target .tail{animation:wag 1.85s ease-in-out infinite alternate}#live:target .puff{animation:puff 2.4s linear infinite}@keyframes puff{to{transform:translate(var(--x),var(--y)) scale(var(--k))}}@keyframes wag{from{transform:rotate(16deg)}to{transform:rotate(-20deg)}}</style>'
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" id="live" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${style}<rect width="${W}" height="${H}" fill="${N}"/>${out.join('')}</svg>`
 writeFileSync(new URL('../../public/sky/doorstep.svg', import.meta.url), svg)
 console.log(`doorstep, ${Math.round(svg.length / 1024)} KB`)

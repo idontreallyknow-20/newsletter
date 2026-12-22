@@ -39,7 +39,7 @@ export default async function ConfirmPage(props: { searchParams: Promise<{ t?: s
 
   return (
     <>
-      <Header lang={lang} twin={twin('/confirm', q, zh)} />
+      <Header lang={lang} twin={twin('/confirm', q, zh)} atOnce />
       <main className="first" id="main" lang={zh ? 'zh-CN' : undefined}>
         <div className="first-say">
           {on ? (
