@@ -9,7 +9,8 @@ import { readerFromLink } from '@/lib/links'
 export type LinkParams = { email?: string | string[]; token?: string | string[]; lang?: string; page?: string }
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null
 
-const find = cache(async (email: string) => {
+/** The reader's own row, for a page whose signed link has already said who they are. */
+export const find = cache(async (email: string) => {
   try {
     const rows = await db.select({ frequency: subscribers.frequency, language: subscribers.language, status: subscribers.status }).from(subscribers).where(isReader(email)).orderBy(desc(subscribers.id))
     return { row: rows.length ? { ...rows[0], status: standing(rows.map(r => r.status)) } : undefined, broken: false }

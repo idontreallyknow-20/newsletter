@@ -174,7 +174,7 @@ describe('the pages a signed link opens', () => {
     process.env.EMAIL_TOKEN_SECRET = w.SECRET
     const { signReader, signReaderGrant } = await import('@/lib/secret')
     await w.addReader('li+news@example.com', { language: 'zh' })
-    const link = { email: 'li+news@example.com', token: signReader('li+news@example.com') }, t = signReaderGrant({ email: 'li+news@example.com', language: 'zh', frequency: 'daily', purpose: 'confirm', exp: Date.now() + 1e6 })
+    const link = { email: 'li+news@example.com', token: signReader('li+news@example.com') }, t = signReaderGrant({ email: 'new+news@example.com', language: 'zh', frequency: 'daily', purpose: 'confirm', exp: Date.now() + 1e6 })
     for (const [path, q, zh, en] of [['preferences', { ...link, freq: 'weekly' }, '订阅设置', 'Email preferences'], ['unsubscribe', link, '要退订吗？', 'Leave the list?'], ['confirm', { t }, '请确认你的邮箱', 'Confirm your address'], ['unsubscribed', { t, lang: 'zh' }, '你已退订。', 'You’re off the list.']] as const) {
       const a = await show(path, q), b = await show(path, Object.fromEntries(a.twin.searchParams)), c = await show(path, Object.fromEntries(b.twin.searchParams))
       expect([path, a.h1, b.h1, c.h1]).toEqual([path, zh, en, zh])

@@ -639,6 +639,55 @@ mark { background: var(--lamp); color: #101a38; }
 .choice:has(:focus-visible) { outline: 3px solid var(--sun); outline-offset: 3px; }
 .choice-name { font-weight: 700; } .choice-sub { grid-column: 2; font-size: 1rem; }
 
+/* ---- after the confirm button: the next front page, printed as far as anybody can know it ---- */
+/* --w is the width of the paper, and everything on the desk is measured in it. */
+.first { --w: clamp(300px, min(33vw, 68svh), 660px); position: relative; isolation: isolate; overflow: clip; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: clamp(24px, 4vw, 72px); min-height: calc(100svh - 64px); padding: 0 var(--pad); }
+.first-say { container-type: inline-size; padding: clamp(28px, 4.6vw, 80px) 0 clamp(32px, 4vw, 64px); }
+.first-say h1 { font-size: clamp(3.25rem, 25cqi, 11rem); line-height: .88; letter-spacing: -.02em; margin-left: -.02em; }
+.first:lang(zh) h1 { font-size: clamp(2.75rem, 17cqi, 7.5rem); line-height: 1.15; letter-spacing: 0; }
+.first-say > * + * { margin-top: 18px; } .first-say p { max-width: 32em; overflow-wrap: anywhere; text-wrap: pretty; font: 500 1.0625rem/1.5 var(--small); }
+.first-say .first-due { margin-top: clamp(18px, 2vw, 32px); font: 500 clamp(1.1875rem, 1.5vw, 1.4375rem)/1.42 var(--small); color: var(--ink); } /* in the face that is already here, so nothing under it moves when a font arrives */
+.first-say .field-error { font-weight: 600; }
+.first-desk { position: relative; display: flow-root; min-height: calc(var(--w) * 1.52); }
+/* The dot in the name, coming up behind the paper. The footer is its horizon. */
+.first-desk::before { content: ''; position: absolute; z-index: -1; left: calc(var(--w) * .34); bottom: calc(var(--w) * -.62); width: calc(var(--w) * 1.75); aspect-ratio: 1; border-radius: 50%; background: var(--sun); }
+/* A printed page keeps its own paper and ink, so it is the same by day and by night. */
+.paper { container-type: inline-size; position: absolute; left: 0; top: clamp(20px, 3.4vw, 56px); width: var(--w); height: calc(var(--w) * 1.62); display: flex; flex-direction: column; padding: calc(var(--w) * .045) calc(var(--w) * .055) 0; rotate: -2deg; background: #f4f5f2; color: #101a38; box-shadow: 2px 3px 0 #b9beb9, 4px 6px 0 #f4f5f2, 6px 9px 0 #b9beb9, 8px 12px 0 #f4f5f2, 9px 13px 0 #101a38; }
+.paper-flag { font: 800 14cqi/.9 var(--f-headline), 'Headline Fallback', 'Headline Serif', serif; font-stretch: 50%; letter-spacing: -.02em; text-align: center; }
+.paper-date { margin-top: 3cqi; padding: 6px 0; border-block: 1px solid; border-top-width: 4px; font: 600 max(.875rem, 3.5cqi)/1.3 var(--small); text-align: center; }
+.paper-h { margin: 3.4cqi 0 3.6cqi -.02em; font: 800 20cqi/.86 var(--head); font-stretch: 50%; letter-spacing: -.026em; text-wrap: balance; } .first:lang(zh) .paper-h { font-size: 17cqi; line-height: 1.12; letter-spacing: 0; font-weight: 900; }
+.paper-sky { flex: none; height: 40cqi; } .paper-sky .sky-street { height: 19cqi; } .paper-sky .sky-moon { right: 24cqi; bottom: calc(16cqi + clamp(0, var(--alt), 60) * .17cqi); width: 13cqi; } .paper-sky > i { left: 44%; }
+.paper-say span { display: block; } .paper-say { margin-top: 2.6cqi; padding-right: 9cqi; font: 500 max(.9375rem, 3.7cqi)/1.35 var(--small); }
+.paper-cols { flex: 1; margin-top: 3.4cqi; border-top: 1px solid #101a38; background: linear-gradient(#b9beb9, #b9beb9) 33.3% 0 / 1px 100% no-repeat, linear-gradient(#b9beb9, #b9beb9) 66.7% 0 / 1px 100% no-repeat; }
+/* Where it will land, for somebody who has not said yes yet. */
+.paper--place { height: calc(var(--w) * 1.3); border: 3px dashed var(--ink); background: none; color: var(--ink); box-shadow: none; } .paper--place .paper-h { font-size: 15.5cqi; line-height: .92; } .paper-say span, .paper-date { text-wrap: balance; } .first:lang(zh) .paper--place .paper-h { font-size: 13cqi; line-height: 1.2; }
+/* In the flow, so a long headline makes the page longer and is never cut. */
+.first-last { position: relative; margin: calc(var(--w) * .5) 0 40px calc(var(--w) * .9); width: calc(var(--w) * .58); rotate: 2.5deg; --tall: 1.36; }
+.first-last > p { padding: 10px 7% 0; margin-bottom: -1px; background: #101a38; color: #e6e8e4; font: 600 1rem/1.3 var(--small); }
+.first-desk:not(:has(.paper)) .first-last { margin: clamp(28px, 5vw, 84px) 0 60px 8%; width: calc(var(--w) * .8); }
+.first-desk:not(:has(.first-last))::before { content: none; }
+@media (max-width: 900px) {
+  .first { --w: min(84vw, 460px); display: block; min-height: 0; }
+  .first-say h1 { font-size: clamp(3.25rem, 18cqi, 7.5rem); } .first-say { padding-bottom: 8px; }
+  .first-desk { min-height: calc(var(--w) * 1.62); }
+}
+@media (max-width: 700px) {
+  .first-desk { min-height: calc(var(--w) * 1.5); }
+  .first-desk::before { left: auto; right: calc(var(--w) * -.7); bottom: calc(var(--w) * -.5); }
+  .first-desk:has(.paper) .first-last { margin: calc(var(--w) * 1.36) 2px 40px auto; width: calc(var(--w) * .76); } .first-last > p { font-size: .9375rem; padding-inline: 6%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The press put it there: it comes in like the one that is thrown at 7:00, and the sheet under it feels it land. */
+  [data-lands]::after { content: ''; position: absolute; z-index: -1; left: 8px; top: calc(clamp(20px, 3.4vw, 56px) + 8px); width: calc(var(--w) - 16px); height: calc(var(--w) * 1.3); border: 3px dashed var(--ink); rotate: -2deg; } /* the outline from the page before */
+  [data-lands] .paper { animation: paper-lands .64s cubic-bezier(.22, .8, .3, 1) backwards; }
+  [data-lands] .first-last { animation: paper-knock .42s .4s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+}
+@keyframes paper-lands { from { transform: translate(34vw, -90svh) rotate(38deg); } 70% { transform: translate(0, 0) rotate(-2.4deg); } }
+@keyframes paper-knock { 0% { transform: none; } 35% { transform: translate(9px, 5px) rotate(1.8deg); } 100% { transform: none; } }
+/* The ring would be orange on the orange. */
+.first-last .sheet-card:focus-visible { outline: 3px solid #e6e8e4; outline-offset: 0; box-shadow: 0 0 0 7px #101a38; }
+@media print { .first { display: block; min-height: 0; } .first-desk { display: none; } }
+
 .legal { margin-top: 32px; font-size: 1.1875rem; line-height: 1.6; }
 .legal section { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 8px 40px; margin-top: 40px; padding-top: 18px; border-top: 3px solid var(--ink); } .legal section > div { max-width: 44rem; }
 .legal h2 { font-size: clamp(1.875rem, 3vw, 2.75rem); }

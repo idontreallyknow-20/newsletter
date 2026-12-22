@@ -56,6 +56,12 @@ const en = {
   archive: { title: 'The archive', body: 'Everything that has gone out, newest first. Each sheet shows the sky over Toronto at 7:00 that morning.', view: 'View', wall: 'Wall', list: 'List', search: 'Search', searchLabel: 'Search the archive', clear: 'Clear', all: 'All', daily: 'Daily', long: 'Long reads', kept: 'Kept', none: 'Nothing here matches', noneBody: 'Try a shorter word, or a company or a country.', noneKept: 'You haven’t kept anything yet. Press Keep on an issue and it shows up here.', partly: 'The full text didn’t load, so this only searched headlines and summaries.', again: 'Try again', count: (n: number) => `${n} ${n === 1 ? 'issue' : 'issues'}` },
   words: { title: 'Words worth knowing', body: 'Every term an issue has explained, in the words it used that morning.', from: 'From' },
   lost: { title: 'Nothing printed here', body: 'That page isn’t in the archive. The link may have been cut off.', home: 'Go to the front page', archive: 'Search the archive' },
+  first: {
+    due: (date: string, first: boolean) => `${first ? 'Your first issue' : 'The next issue'} is due ${date}, between 7:00 and 8:00 AM Toronto time.`, someday: 'Issues go out between 7:00 and 8:00 AM Toronto time.',
+    welcome: 'A welcome email is on its way.', gets: (weekly: boolean, zh: boolean) => `You get ${weekly ? 'one issue a week' : 'every issue'}, in ${zh ? 'Chinese' : 'English'}.`, change: 'Change that',
+    headline: 'Headline to come.', sky: (sunrise: string) => [`We know the sun comes up at ${sunrise}.`, 'We don’t know the news yet.'], place: 'Your first issue goes here.', placeBack: 'Your next issue goes here.',
+    until: 'Until then, read the last one.', anyway: 'You can still read the last one.', unsure: 'Not sure? Read the last one.', long: 'A long read, open to everyone.',
+  },
   sub: { title: 'Get the next issue', body: 'It goes out between 7:00 and 8:00 AM Toronto time. One story, about three minutes, with its main sources named.' },
 }
 
@@ -108,6 +114,12 @@ const zh: typeof en = {
   archive: { title: '往期', body: '发出过的每一期，从新到旧。每一张画的都是那天早上7点，多伦多的天空。', view: '显示方式', wall: '大图', list: '列表', search: '搜索', searchLabel: '搜索往期', clear: '清除', all: '全部', daily: '日报', long: '长文', kept: '收藏', none: '没有找到', noneBody: '换个短一点的词，或者试试公司名、国家名。', noneKept: '你还没有收藏。在任意一期按“收藏”，就会出现在这里。', partly: '全文没有加载出来，这次只搜了标题和摘要。', again: '再试一次', count: (n: number) => `${n}期` },
   words: { title: '名词解释', body: '每个词的解释，都是当天那一期的原话。', from: '出自' },
   lost: { title: '找不到这一页', body: '往期里没有这一页，链接可能不完整。', home: '回到首页', archive: '搜索往期' },
+  first: {
+    due: (date, first) => `${first ? '第一期' : '下一期'}预计${date}发出，多伦多时间早上7点到8点之间。`, someday: '每一期都在多伦多时间早上7点到8点之间发出。',
+    welcome: '欢迎邮件已经在路上了。', gets: (weekly, zh) => `你订的是${weekly ? '每周一期' : '每一期'}，${zh ? '中文版' : '英文版'}。`, change: '改设置',
+    headline: '标题待定。', sky: sunrise => [`那天${sunrise}日出，现在就能算出来。`, '新闻算不出来。'], place: '你的第一期会放在这里。', placeBack: '你的下一期会放在这里。',
+    until: '等的时候，先读最近这期。', anyway: '最近这期还是可以看。', unsure: '还没想好？先读最近这期。', long: '这篇长文谁都可以读。',
+  },
   sub: { title: '订阅下一期', body: '多伦多时间早上7点到8点之间发出。一个话题，大约三分钟，主要来源都会写明。' },
 }
 
