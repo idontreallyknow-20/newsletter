@@ -2,7 +2,9 @@
 
 A free morning newsletter on economics and AI, sent at 7:00 AM Toronto time in English and Simplified Chinese. This repo is the whole thing: the public site at [dailybriefhq.com](https://www.dailybriefhq.com), the subscriber list, the desk where issues are written and checked, and the cron jobs that send each issue.
 
-![The front page before sunrise](docs/screens/front.jpg)
+![The front page at sunrise](docs/screens/front.jpg)
+
+![The drawings that run through the issues](docs/screens/drawings.jpg)
 
 ## Stack
 
