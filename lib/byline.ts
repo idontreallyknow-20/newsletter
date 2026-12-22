@@ -11,8 +11,15 @@ export const aiDrafts = (s: { ai_drafts?: string }): boolean => s.ai_drafts !== 
 
 /** Spaces and empty lines are not a draft. A blank body counts as empty everywhere. */
 export const hasText = (body: string | null | undefined): body is string => !!body?.trim()
+
 /** AI drafts up to December 21, 2026 were written as "I". They say at the end whose "I" it is. Words inside quotation marks are somebody else's. */
 export const speaksAsI = (date: string, body: string): boolean => date <= '2026-12-21' && /\bI\b(?!\.)|我(?!们|国|省)/.test(body.replace(/“[^”]*”|"[^"]*"/g, ''))
+
+/** Which byline an edition carries, as a key of the site's copy. The two editions can have different writers. */
+export function byline(issue: { writtenBy: Writer; writtenByZh: Writer }, lang: 'en' | 'zh'): 'by' | 'byLong' | 'byTranslated' | 'byChinese' {
+  if (lang === 'en' || issue.writtenBy === issue.writtenByZh) return issue.writtenBy === 'ai' ? 'by' : 'byLong'
+  return issue.writtenBy === 'ai' ? 'byChinese' : 'byTranslated'
+}
 
 const lines = (s: string) => new Set(s.split(/[.!?。！？\n]+/).map(x => x.replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase()).filter(x => x.length > 5))
 

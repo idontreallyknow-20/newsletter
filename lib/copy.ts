@@ -49,7 +49,7 @@ const en = {
   close: { title: 'Next issue, 7:00', body: 'The next issue is written while you sleep.' },
   foot: { made: 'Made by Joseph Leung', feed: 'RSS feed', privacy: 'Privacy', prefs: 'Email preferences', archive: 'Archive', about: 'About', words: 'Words', line: 'Written in the dark, read over breakfast.' },
   issue: {
-    daily: 'Daily issue', long: 'Long read', by: 'Drafted overnight with AI. Emailed to Joseph Leung before it went out.', byLong: 'By Joseph Leung', byTranslated: 'By Joseph Leung, translated with AI', minutes: (n: number) => `${n} min read`, keep: 'Keep', kept: 'Kept', keepHint: 'Kept on this device only',
+    daily: 'Daily issue', long: 'Long read', by: 'Drafted overnight with AI. Emailed to Joseph Leung before it went out.', byLong: 'By Joseph Leung', byTranslated: 'By Joseph Leung, translated with AI', byChinese: 'Chinese edition by Joseph Leung. The English was drafted with AI.', minutes: (n: number) => `${n} min read`, keep: 'Keep', kept: 'Kept', keepHint: 'Kept on this device only',
     share: 'Share', copy: 'Copy link', copied: 'Copied', email: 'Email it', native: 'More ways', older: 'Previous issue', newer: 'Following issue', other: '读中文版', otherLong: 'Read it in Chinese', inThis: 'In this issue', figure: 'The figure', wrong: 'Spotted a mistake?', wrongBody: 'Reply to any issue and it gets fixed here.',
     comma: ', ', end: 'That’s the issue.', voice: 'When this issue says “I”, that’s the AI that drafted it, not Joseph.',
   },
@@ -101,7 +101,7 @@ const zh: typeof en = {
   close: { title: '下一期，早上7点', body: '下一期会在你睡着的时候写好。' },
   foot: { made: 'Joseph Leung制作', feed: 'RSS', privacy: '隐私说明', prefs: '订阅设置', archive: '往期', about: '关于（英文）', words: '词汇', line: '天没亮时写，早饭时读。' },
   issue: {
-    daily: '日报', long: '长文（英文）', by: 'AI连夜起草，发出前已先发给Joseph Leung。', byLong: '作者 Joseph Leung', byTranslated: '作者 Joseph Leung，中文版由AI翻译', minutes: (n: number) => `约${n}分钟`, keep: '收藏', kept: '已收藏', keepHint: '只保存在这台设备上',
+    daily: '日报', long: '长文（英文）', by: 'AI连夜起草，发出前已先发给Joseph Leung。', byLong: '作者 Joseph Leung', byTranslated: '作者 Joseph Leung，中文版由AI翻译', byChinese: '英文稿由AI连夜起草，中文版由Joseph Leung撰写。', minutes: (n: number) => `约${n}分钟`, keep: '收藏', kept: '已收藏', keepHint: '只保存在这台设备上',
     share: '分享', copy: '复制链接', copied: '已复制', email: '用邮件发送', native: '更多方式', older: '前一期', newer: '后一期', other: 'English', otherLong: '阅读英文版', inThis: '本期内容', figure: '图表', wrong: '发现错误？', wrongBody: '回复任意一期邮件，这里就会改正。',
     comma: '，', end: '这一期到这里。', voice: '文中的“我”是起草这一期的AI，不是Joseph。',
   },

@@ -18,7 +18,7 @@ import { importRows } from '@/lib/import-rows'
 import { morning } from '@/lib/morning'
 import { printed } from '@/lib/printed'
 import { blocks, minutes } from '@/lib/reading'
-import { speaksAsI } from '@/lib/byline'
+import { byline, speaksAsI } from '@/lib/byline'
 import { addDays, calendar, due } from '@/lib/run'
 import { clockText, localMinutes, sunriseMinutes } from '@/lib/sun'
 import type { PreviewItem } from '@/app/api/preview/route'
@@ -107,6 +107,12 @@ describe('reading page', () => {
 })
 
 describe('an old AI draft that says “I”', () => {
+  it('names both writers when the two editions have different ones', () => {
+    const by = (writtenBy: 'owner' | 'ai', writtenByZh: 'owner' | 'ai') => [byline({ writtenBy, writtenByZh }, 'en'), byline({ writtenBy, writtenByZh }, 'zh')]
+    expect(by('ai', 'ai')).toEqual(['by', 'by']); expect(by('owner', 'owner')).toEqual(['byLong', 'byLong'])
+    expect(by('ai', 'owner')).toEqual(['by', 'byChinese']); expect(by('owner', 'ai')).toEqual(['byLong', 'byTranslated'])
+  })
+
   it('says whose “I” it is, and no other issue does', () => {
     expect(speaksAsI('2026-12-15', 'I was half right.')).toBe(true); expect(speaksAsI('2026-12-15', '我只说对了一半。')).toBe(true)
     for (const [d, b] of [['2026-12-22', 'I was half right.'], ['2026-12-15', 'He said “I was wrong” about AI.'], ['2026-12-15', '我们看到，我国出口在涨。']]) expect(speaksAsI(d, b)).toBe(false)

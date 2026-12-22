@@ -4,7 +4,7 @@ import { SITE_URL, articleJsonLd, breadcrumbJsonLd, shareImage } from '@/lib/seo
 import { issueNumber, sourcesIn } from '@/lib/frontpage'
 import { blocks, minutes } from '@/lib/reading'
 import { describe } from '@/lib/describe'
-import { speaksAsI } from '@/lib/byline'
+import { byline, speaksAsI } from '@/lib/byline'
 import { markdownToHtml } from '@/lib/markdown'
 import type { Article } from '@/lib/articles'
 import type { DailyIssue } from '@/lib/archive'
@@ -72,11 +72,11 @@ export function Daily({ lang, issue, cover, older, newer, sentAt, bodyHtml }: { 
   const parts = body ? blocks(body) : [], n = issueNumber({ ...issue, body })
   const path = at(lang, `/issues/${issue.slug}`)
   const ld = [
-    articleJsonLd({ path, title, description: describe(issue, lang), datePublished: sentAt.toISOString(), section: 'Economics and AI', wordCount: body.split(/\s+/).length, lang, image: shareImage(lang, issue.slug, title).url, ai: issue.writtenBy === 'ai' }),
+    articleJsonLd({ path, title, description: describe(issue, lang), datePublished: sentAt.toISOString(), section: 'Economics and AI', wordCount: body.split(/\s+/).length, lang, image: shareImage(lang, issue.slug, title).url, ai: byline(issue, lang) === 'by' }),
     breadcrumbJsonLd([{ name: 'Daily Brief', url: `${SITE_URL}${zh ? '/zh' : ''}` }, { name: COPY[lang].archive.title, url: `${SITE_URL}${at(lang, '/issues')}` }, { name: title, url: `${SITE_URL}${path}` }]),
   ]
   return (
-    <Frame lang={lang} twin={zh ? `/issues/${issue.slug}` : issue.hasZh ? `/zh/issues/${issue.slug}` : undefined} slug={issue.slug} date={issue.date} kind={i.daily} by={issue.writtenBy === 'ai' ? i.by : zh && issue.writtenByZh === 'ai' ? i.byTranslated : i.byLong} title={title} mins={minutes(body)} older={older} newer={newer} ld={ld} voice={issue.writtenBy === 'ai' && speaksAsI(issue.date, body)} cover={cover} figure={n && { value: n.figure, label: n.text, short: n.label }} contents={parts.flatMap((b, k) => (b.heading ? [{ id: `part-${k}`, text: b.heading }] : []))} sources={sourcesIn(body)}>
+    <Frame lang={lang} twin={zh ? `/issues/${issue.slug}` : issue.hasZh ? `/zh/issues/${issue.slug}` : undefined} slug={issue.slug} date={issue.date} kind={i.daily} by={i[byline(issue, lang)]} title={title} mins={minutes(body)} older={older} newer={newer} ld={ld} voice={(zh ? issue.writtenByZh : issue.writtenBy) === 'ai' && speaksAsI(issue.date, body)} cover={cover} figure={n && { value: n.figure, label: n.text, short: n.label }} contents={parts.flatMap((b, k) => (b.heading ? [{ id: `part-${k}`, text: b.heading }] : []))} sources={sourcesIn(body)}>
       {parts.length ? parts.map((b, n) => <div className="block" key={n} id={b.heading ? `part-${n}` : undefined} dangerouslySetInnerHTML={{ __html: b.html }} />) : <div dangerouslySetInnerHTML={{ __html: bodyHtml ?? '' }} />}
     </Frame>
   )
