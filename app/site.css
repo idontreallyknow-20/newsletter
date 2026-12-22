@@ -506,13 +506,13 @@ mark { background: var(--lamp); color: #101a38; }
 .issue { overflow-x: clip; }
 /* The top of an issue is its sheet from the wall, at full size. */
 .issue-top { --ink: #e6e8e4; --paper: #101a38; --sheet: #101a38; --rule: #47557f; --muted: #a9b2cc; --sun-text: #ff7a57; container-type: inline-size; display: grid; grid-template-columns: minmax(0, 8.6fr) minmax(0, 3.4fr); column-gap: clamp(28px, 4vw, 72px); padding: 0 var(--pad); background: #101a38; color: #e6e8e4; }
-.scene-sky { --sh: clamp(250px, min(48svh, 100svh - 20vw - 104px), 560px); --st: clamp(84px, 10.5cqi, 190px); --tall: .92; grid-column: 1 / -1; margin: 0 calc(-1 * var(--pad)); height: var(--sh); } .scene-sky:has(.big-n span + span) { --tall: 1.52; } .scene-sky:not(:has(.big-n), .sky--art) { --sh: clamp(190px, 30svh, 340px); }
+.scene-sky { --sh: clamp(250px, min(48svh, 100svh - 20vw - 104px), 560px); --st: clamp(84px, 10.5cqi, 190px); --tall: .9; --cap: clamp(1rem, 1.4cqi, 1.375rem); --over: clamp(14px, 2.2cqi, 30px); --fit: calc((var(--sh) - var(--st) - var(--over) - var(--cap) * 2.1 - 12px) / var(--tall)); grid-column: 1 / -1; margin: 0 calc(-1 * var(--pad)); height: var(--sh); } .scene-sky:has(.big-n span + span) { --tall: 1.46; } .scene-sky:has(.big-n span + span:not([data-unit])) { --tall: 1.8; } .scene-sky:not(:has(.big-n), .sky--art) { --sh: clamp(190px, 30svh, 340px); }
 .scene-sky.sky--art { --st: clamp(56px, 6.6cqi, 116px); } .scene-sky .art { width: auto; height: min(100%, 66.7cqi); } .scene-sky.sky--art:not(:has(.big-n)) .sky-moon { right: auto; left: 16cqi; }
 .sky--wide > i { left: 66%; width: clamp(120px, 15cqi, 220px); height: clamp(120px, 15cqi, 220px); bottom: calc(var(--up) * 190px - 30px); }
 .sky--wide .sky-moon { width: clamp(56px, 6cqi, 88px); right: 12cqi; bottom: calc(90px + var(--alt) * 3.2px); }
 .sky--wide .sky-street { height: var(--st); }
 .sky--wide .sky-glow { background-size: 8px 8px; -webkit-mask-image: radial-gradient(60% 100% at 72% 100%, #000 10%, transparent); mask-image: radial-gradient(60% 100% at 72% 100%, #000 10%, transparent); }
-.scene-n { position: absolute; left: calc(var(--pad) - .03em); top: clamp(14px, 2.2cqi, 30px); } .scene-n.big-n, .scene-n .big-n { font-size: min(calc(100cqi / var(--n)), 24cqi, calc((var(--sh) - var(--st) * .9 - 2.2cqi - 2.6rem) / var(--tall))); } .scene-n small { max-width: 24rem; margin-left: .2em; font-size: clamp(1rem, 1.4cqi, 1.375rem); }
+.scene-n { position: absolute; left: calc(var(--pad) - .03em); top: var(--over); z-index: 1; } .scene-n.big-n, .scene-n .big-n { font-size: min(calc(100cqi / var(--n)), 24cqi, var(--fit)); } .scene-n small { max-width: calc(100cqi - 2 * var(--pad) - var(--sh) * 1.2); margin: .8em 0 0 .2em; font-size: var(--cap); }
 .issue-top .folio { flex-wrap: wrap; gap: 2px 16px; border: 0; padding: 4px 0 0; color: #ffcf70; }
 .issue-top h1 { grid-column: 1; margin: clamp(12px, 1.5vw, 22px) 0 clamp(16px, 2vw, 30px) -.02em; font-size: clamp(2.75rem, 7.6vw, 8.25rem); line-height: .88; letter-spacing: -.024em; }
 .issue-top h1.is-long { font-size: clamp(2.375rem, 6vw, 6.5rem); line-height: .9; }
@@ -522,9 +522,11 @@ mark { background: var(--lamp); color: #101a38; }
 .issue-top .issue-meta { grid-column: 1 / -1; border-bottom: 0; }
 @media (max-width: 860px) {
   .issue-top { grid-template-columns: minmax(0, 1fr); }
-  .scene-sky { --sh: clamp(250px, 40svh, 420px); }
-  .scene-n { top: 12px; } .scene-n.big-n, .scene-n .big-n { font-size: min(calc(120cqi / var(--n)), 25cqi, 9rem); } .scene-n[data-lines='2'] .big-n { font-size: min(calc(100cqi / var(--n)), 20cqi, 7rem); } .scene-n small { max-width: 52cqi; }
+  .scene-sky { --sh: clamp(250px, 40svh, 420px); --over: 12px; } .scene-sky:has(.big-n) .art { height: min(80%, 56cqi); }
+  .scene-n.big-n, .scene-n .big-n { font-size: min(calc(120cqi / var(--n)), 25cqi, 9rem, var(--fit)); } .scene-n[data-lines='2'] .big-n { font-size: min(calc(100cqi / var(--n)), 20cqi, 7rem, var(--fit)); } .scene-n small { max-width: 52cqi; }
   .sky--wide > i { width: 104px; height: 104px; bottom: calc(var(--up) * 130px - 26px); }
+  /* With a picture on the right, the sun is on the left, under the words. */
+  .scene-sky.sky--art:has(.big-n) > i { left: 6%; width: 84px; height: 84px; bottom: calc(var(--up) * 70px - 26px); } .scene-sky.sky--art:has(.big-n) .sky-glow { -webkit-mask-image: radial-gradient(60% 100% at 16% 100%, #000 10%, transparent); mask-image: radial-gradient(60% 100% at 16% 100%, #000 10%, transparent); }
   .sky--wide .sky-moon { bottom: calc(70px + var(--alt) * 1.6px); }
   .scene-label { margin: 0 0 14px; font-size: 1rem; }
 }
