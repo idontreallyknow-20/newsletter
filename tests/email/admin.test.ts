@@ -42,6 +42,13 @@ describe('subscriber list', () => {
     expect(await w.reader('new@example.com')).toMatchObject({ language: 'zh', frequency: 'daily', consent_source: 'import', status: 'active' })
     expect((await w.reader('gone@example.com')).status).toBe('unsubscribed'); expect((await w.reader('left@example.com')).status).toBe('unsubscribed')
   })
+  it('one address on two rows: the stricter one counts, in either order', async () => {
+    const { importRows } = await import('@/lib/import-rows'), pair = ['active', 'unsubscribed']
+    for (const [i, statuses] of [pair, [...pair].reverse()].entries()) {
+      await imp({ rows: importRows(statuses.map((status, n) => ({ email: n ? `R${i}@example.com` : `r${i}@example.com`, status }))) })
+      expect((await w.reader(`r${i}@example.com`)).status).toBe('unsubscribed')
+    }
+  })
   it('import refuses nonsense', async () => { for (const b of [{}, { rows: 'x' }, { rows: [] }, '{']) expect((await imp(b)).status).toBe(400) })
   it('export has language, frequency and consent, and defuses formulas', async () => {
     await w.sql(`INSERT INTO subscribers (name, email, language, frequency) VALUES ('=HYPERLINK("x")', 'a@example.com', 'zh', 'daily')`)
@@ -52,7 +59,7 @@ describe('subscriber list', () => {
   it('adding by hand and paging survive bad input', async () => {
     const { GET, POST } = await import('@/app/api/subscribers/route')
     expect((await json(await POST(w.post('/x', { email: 'a@example.com', language: 'zh' })))).status).toBe(201)
-    expect((await json(await POST(w.post('/x', { email: 'a@example.com' })))).status).toBe(409)
+    expect(await json(await POST(w.post('/x', { email: 'a@example.com' })))).toEqual({ status: 409, body: { error: 'They already get it' } })
     expect((await json(await POST(w.post('/x', '{')))).status).toBe(400)
     expect((await json(await GET(w.get('/x?limit=-5&offset=abc')))).body).toMatchObject({ total: 1, byStatus: { active: 1 } })
   })

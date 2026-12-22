@@ -30,6 +30,13 @@ export async function GET(req: Request) {
   }
 }
 
+/** Why an address can't be added, in the words the list uses for it. */
+const HERE: Record<string, string> = {
+  active: 'They already get it', pending: 'They signed up and haven’t pressed the link in their confirmation email yet',
+  unsubscribed: 'They left the list. Only they can come back, by signing up on the site', archived: 'They’re archived. They can come back by signing up on the site',
+  bounced: 'Their address bounced, so it’s off the list', complained: 'They marked an issue as spam, so they can’t be added',
+}
+
 /** Add a reader by hand. Body: { email, name?, language?, frequency? }. */
 export async function POST(req: Request) {
   try {
@@ -43,7 +50,7 @@ export async function POST(req: Request) {
     }).onConflictDoNothing().returning()
     if (row) return NextResponse.json(row, { status: 201 })
     const [existing] = await db.select({ status: subscribers.status }).from(subscribers).where(eq(subscribers.email, email)).limit(1)
-    return NextResponse.json({ error: `Email already exists (${existing?.status ?? 'unknown'})` }, { status: 409 })
+    return NextResponse.json({ error: HERE[existing?.status ?? ''] ?? 'That address is already here' }, { status: 409 })
   } catch {
     return NextResponse.json({ error: 'Failed to add subscriber' }, { status: 500 })
   }

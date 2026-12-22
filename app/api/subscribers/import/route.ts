@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { subscribers } from '@/lib/schema'
+import { strictest } from '@/lib/import-rows'
 import { isValidEmail, normalizeEmail } from '@/lib/validate-email'
 import { oneLine } from '@/lib/settings'
 
@@ -22,8 +23,10 @@ export async function POST(req: Request) {
     for (const raw of rows) {
       const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
       const email = normalizeEmail(r.email)
-      if (!isValidEmail(email) || byEmail.has(email)) continue
-      const status = ['unsubscribed', 'bounced', 'complained', 'archived', 'pending'].find(x => x === r.status) ?? 'active'
+      if (!isValidEmail(email)) continue
+      const status = strictest([String(r.status)]), first = byEmail.get(email)
+      // The same address again: the first row keeps its name and choices, and the stricter status counts.
+      if (first) { first.status = strictest([first.status!, status]); continue }
       byEmail.set(email, {
         email, status, name: oneLine(r.name, 100) || null,
         language: r.language === 'zh' ? 'zh' : 'en', frequency: r.frequency === 'daily' || r.frequency === 'both' ? r.frequency : 'weekly',
