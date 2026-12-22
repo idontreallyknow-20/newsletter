@@ -25,7 +25,7 @@ export async function ArchivePage({ lang }: { lang: Lang }) {
   return (
     <>
       <Header lang={lang} here="archive" twin={other(lang, '/issues')} />
-      <main id="main" className="page page--arch"><div className="arch-top"><div><h1 className="page-h">{t.title}</h1><p className="page-p">{t.body}</p></div><SkyClock lang={lang} /></div><Archive lang={lang} entries={entries} /></main>
+      <main id="main" className="page page--arch"><div className="arch-top"><h1 className="page-h">{t.title}</h1><p className="page-p">{t.body}</p></div><Archive lang={lang} entries={entries} clock={<SkyClock lang={lang} />} /></main>
       <Footer lang={lang} />
     </>
   )

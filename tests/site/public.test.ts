@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { COPY } from '@/lib/copy'
-import { asked, excerpt, fold, instead, matcher, pieces, search, type Index } from '@/lib/find'
+import { asked, choose, excerpt, fold, instead, matcher, pieces, search, type Index } from '@/lib/find'
 import { printed } from '@/lib/printed'
 import * as w from '../email/harness'
 
 vi.mock('@/lib/db', async () => ({ db: (await import('../email/harness')).db }))
+vi.mock('next/font/local', () => ({ default: () => ({ variable: '' }) }))
 w.useEmailWorld()
 
 const date = (d: string) => d
@@ -33,6 +34,21 @@ describe('search reads the whole issue', () => {
   it('a short word does not match inside a longer one', () => { expect(matcher(asked('AI'))(fold('He said so'))).toBe(false); expect(matcher(asked('AI'))(fold('经济和AI'))).toBe(true) })
   it('takes anything typed without breaking', () => { for (const q of ['(', '[a-', '\\', '.*', '$600', '   ', 'a'.repeat(5000), '\u0000', '🙂']) expect(() => { search(index, q, 'en', date); pieces('text (', asked(q)) }).not.toThrow(); expect(titles('.*')).toEqual([]) })
   it('a search with no result offers words that have one', () => { for (const t of instead(index)) expect(search(index, t, 'en', date).issues.length).toBeGreaterThan(0); expect(instead(index)).toEqual(['core inflation']) })
+  it('finds a word in any of its forms', () => {
+    const has = (q: string, text: string) => matcher(asked(q))(fold(text))
+    expect(has('taxes', 'a tax on homes')).toBe(true); expect(has('companies', 'one company')).toBe(true); expect(has('prices', 'the price')).toBe(true); expect(has('losses', 'a loss')).toBe(true)
+    expect(has('interest-rate', 'the interest rate')).toBe(true); expect(has('interest rates', 'an interest-rate cut')).toBe(true); expect(has('e-mail', 'an email')).toBe(true)
+    expect(has('A.I.', 'an AI model')).toBe(true); expect(has('US', 'the U.S. economy')).toBe(true); expect(has('U.S.', 'US jobs')).toBe(true)
+    expect(has('“mortgage”?', 'a mortgage')).toBe(true); expect(has('$600', 'about $600 billion')).toBe(true)
+    expect(has('series', 'a serious service')).toBe(false); expect(has('series', 'a series of cuts')).toBe(true); expect(has('news', 'a new rule')).toBe(false)
+    expect(pieces('An interest rate and taxes', asked('interest-rate tax')).filter((_, i) => i % 2)).toEqual(['interest rate', 'taxes'])
+  })
+  it('Chinese typed as one phrase is looked up word by word when the phrase is nowhere', () => {
+    expect(titles('房贷利率')).toEqual(['央行加息']); expect(titles('央行的月供')).toEqual(['央行加息']); expect(titles('央行加息')).toEqual(['央行加息'])
+    expect(search(index, '房贷利率', 'zh', date).issues[0].line).toContain('浮动利率房贷'); expect(titles('火星移民')).toEqual([])
+    expect(choose('央行加息', hit => hit('央行加息了'))).toEqual(['央行加息']); expect(choose('央行加息', hit => hit('加息的是央行'))).toEqual(['央行', '加息'])
+  })
+  it('the archive says so when the full text is missing', () => { expect(readFileSync('components/site/Archive.tsx', 'utf8')).toMatch(/catch\(\(\) => setShort\(true\)\)/) })
   it('each language gets its own file, with the full text in it', async () => {
     await w.sql('INSERT INTO sent_emails (subject, body_markdown, slug, issue_date, status, subject_zh, body_markdown_zh) VALUES ($1,$2,$3,$4,$5,$6,$7)', ['Rates', 'Intro.\n\n## Part\n\nThe **Lutnick** line.', 'rates', '2026-12-17', 'sent', '利率', '开头。\n\n## 部分\n\n房贷要涨。'])
     const en = await (await (await import('@/app/search.json/route')).GET()).json() as Index, zh = await (await (await import('@/app/(zh)/zh/search.json/route')).GET()).json() as Index
@@ -54,6 +70,18 @@ describe('what the public pages claim', () => {
   const said = (lang: 'en' | 'zh') => JSON.stringify(COPY[lang], (_k, v) => typeof v === 'function' ? String(v) : v)
   it('no page promises that every source is named, or that Joseph read a draft', () => {
     for (const s of [said('en'), said('zh'), readFileSync('app/(en)/about/page.tsx', 'utf8'), readFileSync('lib/seo.ts', 'utf8')]) expect(s).not.toMatch(/every source|every fact|One click to leave|previewed to|approved|每个来源|每个事实|过目|一键退订/)
+  })
+  it('one time promise, in the site, the emails and the metadata', async () => {
+    process.env.EMAIL_TOKEN_SECRET = w.SECRET
+    const { welcomeEmail } = await import('@/lib/mails'), { siteMetadata } = await import('@/components/site/Page')
+    const mails = (['en', 'zh'] as const).flatMap(language => (['daily', 'weekly'] as const).map(frequency => welcomeEmail({}, { email: 'a@example.com', language, frequency }).text))
+    for (const s of [said('en'), said('zh'), ...mails, JSON.stringify([siteMetadata('en'), siteMetadata('zh')]), readFileSync('lib/email-template.ts', 'utf8')]) expect(s).not.toMatch(/(?:around|about) 7(?::00)? ?AM|by 7(?::00)? AM|7点(?:左右|前[，讲])/)
+    expect([mails[0], mails[1]].every(m => m.includes('at 7:00 AM Toronto time'))).toBe(true); expect([mails[2], mails[3]].every(m => /多伦多时间.*早上7点发出/.test(m))).toBe(true)
+  })
+  it('counts read as English and Chinese', () => {
+    const en = COPY.en.run.body, zh = COPY.zh.run.body
+    expect([en(10, 6, 'December 6'), en(1, 1, 'December 6'), en(2, 0, 'December 6')]).toEqual(['10 daily issues since December 6. 6 mornings with none.', '1 daily issue since December 6. 1 morning with none.', '2 daily issues since December 6. No morning missed.'])
+    expect([zh(10, 6, '12月6日'), zh(2, 0, '12月6日')]).toEqual(['12月6日以来出了10期日报，有6天没有出刊。', '12月6日以来出了2期日报，一天没落。'])
   })
   it('the answer to a sign-up is true for every address', () => { expect(COPY.en.form.okTitle + COPY.en.form.okBody).not.toMatch(/You’re on the list\./); expect(COPY.zh.form.okTitle + COPY.zh.form.okBody).not.toMatch(/订阅成功/) })
   it('Chinese has one spacing rule and one Nvidia', () => {

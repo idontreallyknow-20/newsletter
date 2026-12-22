@@ -60,14 +60,22 @@ export function mainFigure(sentence: string): string | null {
   return all[0] ?? null
 }
 
+/** Chinese counts in ten thousands: 24,000 is printed as 2.4万, in the figure and in the line it comes from. */
+function counted(n: NumberCut): NumberCut {
+  const v = Number(n.figure.replace(/,/g, ''))
+  if (!/[\u4e00-\u9fff]/.test(n.text) || !/^\d{1,3}(?:,\d{3})+$/.test(n.figure) || v < 10000 || v % 100) return n
+  const figure = v >= 1e8 ? `${v / 1e8}亿` : `${v / 1e4}万`
+  return figure.length > 8 ? n : { ...n, figure, text: n.text.replace(n.figure, figure) }
+}
+
 /** The figure to print big for an issue, with the sentence it comes from: one that stands alone, or else the first that names one. */
 export function issueNumber(issue: DailyIssue): NumberCut | null {
   const own = numbersIn(issue)[0]
-  if (own) return own
+  if (own) return counted(own)
   const { intro, sections } = parseIssue(issue.body)
   for (const text of [...intro, ...sections.flatMap(s => s.paragraphs)].flatMap(p => sentences(plain(p)))) {
     const figure = mainFigure(text)
-    if (figure) return { figure, text, slug: issue.slug, date: issue.date }
+    if (figure) return counted({ figure, text, slug: issue.slug, date: issue.date })
   }
   return null
 }

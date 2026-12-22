@@ -1,9 +1,9 @@
 'use client'
 
-import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { COPY, SKY, dateText, type Lang } from '@/lib/copy'
-import { asked, excerpt, fold, instead, loadIndex, matcher, pieces, type Index } from '@/lib/find'
+import { choose, excerpt, fold, instead, loadIndex, matcher, pieces, type Index } from '@/lib/find'
 import { addDays } from '@/lib/run'
 import { kept } from '@/lib/kept'
 import Glide from '../kit/Glide'
@@ -25,10 +25,11 @@ function shuffle(change: () => void) {
   t.finished.catch(() => {}).finally(() => { delete document.documentElement.dataset.shuffle })
 }
 
-export default function Archive({ lang, entries }: { lang: Lang; entries: Entry[] }) {
+/** `clock` moves the skies, so it is there only while there are skies. It sits under the search, and beside the title where there is room. */
+export default function Archive({ lang, entries, clock }: { lang: Lang; entries: Entry[]; clock?: ReactNode }) {
   const t = COPY[lang].archive
   const [q, setQ] = useState(''), [show, setShow] = useState<Show>('all'), [view, setView] = useState<View>('wall'), [mine, setMine] = useState<string[]>([])
-  const [full, setFull] = useState<Index | null>(null), [read, setRead] = useState(false)
+  const [full, setFull] = useState<Index | null>(null), [short, setShort] = useState(false), [read, setRead] = useState(false)
   const late = useDeferredValue(q)
   useEffect(() => {
     setMine(kept())
@@ -51,12 +52,13 @@ export default function Archive({ lang, entries }: { lang: Lang; entries: Entry[
   }, [read, q, show, view])
   // The full text arrives with the first letter typed. Until then titles, headings and summaries answer.
   const typing = q.trim() !== ''
-  useEffect(() => { if (typing) loadIndex(lang).then(setFull).catch(() => {}) }, [typing, lang])
+  function load() { setShort(false); loadIndex(lang).then(setFull).catch(() => setShort(true)) }
+  useEffect(() => { if (typing) load() }, [typing, lang]) // eslint-disable-line react-hooks/exhaustive-deps
   const index = useMemo(() => {
     const text = new Map(full?.issues.map(i => [i.href, i.text]))
     return entries.map(e => ({ e, body: text.get(e.href) ?? e.text, hay: fold(`${e.title} ${e.text} ${e.terms} ${e.figure ?? ''} ${dateText(e.date, lang)} ${e.date} ${text.get(e.href) ?? ''}`) }))
   }, [entries, lang, full])
-  const words = useMemo(() => asked(late), [late])
+  const words = useMemo(() => choose(late, hit => index.some(i => hit(i.hay))), [late, index])
   const found = useMemo(() => {
     const hit = matcher(words)
     return index.filter(({ e, hay }) => (show === 'all' || (show === 'kept' ? mine.includes(e.slug) : e.kind === show)) && hit(hay)).map(({ e, body }) => ({ ...e, line: words.length ? excerpt(body, words, lang) : null }))
@@ -72,6 +74,8 @@ export default function Archive({ lang, entries }: { lang: Lang; entries: Entry[
         <Glide<View> label={t.view} value={view} onChange={change} options={[{ value: 'wall', label: t.wall }, { value: 'list', label: t.list }]} />
         <p role="status">{t.count(found.length)}</p>
       </div>
+      {short && typing && <p className="arch-short" role="status">{t.partly} <button type="button" className="link" onClick={load}>{t.again}</button></p>}
+      <div className="arch-clock" hidden={view === 'list' || !found.length}>{clock}</div>
       {found.length === 0 ? (
         <div className="arch-none"><p className="arch-none-h">{show === 'kept' && !words.length ? t.kept : words.length ? COPY[lang].find.none(late.trim()) : t.none}</p><p>{show === 'kept' && !words.length ? t.noneKept : t.noneBody}</p>{words.length > 0 && show === 'all' && full && <p className="find-other">{COPY[lang].find.instead} {instead(full).map(o => <button key={o} type="button" className="btn btn--line" onClick={() => setQ(o)}>{o}</button>)}</p>}</div>
       ) : view === 'wall' ? (

@@ -8,12 +8,53 @@ export interface Index { issues: Found[]; words: FoundWord[] }
 
 export const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f’']/g, '')
 
-/** The words someone typed, without plural endings, so "mortgages" also finds "mortgage". */
-export const asked = (q: string) => fold(q).split(/[\s,，。、]+/).filter(Boolean).map(w => /^[a-z]{4,}s$/.test(w) && !/(?:ss|us|is)$/.test(w) ? w.replace(/ies$|s$/, '') : w)
+const HAN = /[\u3400-\u9fff]/
+/** The words someone typed. Quotes and full stops around a word are dropped, and "A.I." is "ai". */
+export const asked = (q: string) => fold(q).split(/[\s,，。、]+/).filter(Boolean).map(w => /^(?:[a-z]\.)+[a-z]?$/.test(w) ? w.replace(/\./g, '') : w.replace(/^["“”(]+(?=.)|(?<=[^"“”()?!:;.])["“”)?!:;.]+$/g, ''))
+
+/** The same words with every run of Chinese cut into its own words: 央行加息 is 央行 and 加息. */
+function cut(words: string[], join: boolean): string[] {
+  const zh = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh', { granularity: 'word' }) : null
+  return words.flatMap(w => {
+    if (!HAN.test(w)) return [w]
+    const parts = zh ? [...zh.segment(w)].filter(p => p.isWordLike).map(p => p.segment) : w.match(/[\u3400-\u9fff]{1,2}|[^\u3400-\u9fff]+/g) ?? [w]
+    // The cutter does not know 加息 and gives 加 and 息, so single characters side by side are tried as one word first.
+    const out: string[] = []
+    let run = false
+    for (const p of parts) {
+      const one = HAN.test(p) && p.length === 1
+      if (one && /[的了和与在是吗呢]/.test(p)) { run = false; continue }
+      if (one && run && join) out[out.length - 1] += p; else out.push(p)
+      run = one
+    }
+    return out
+  })
+}
+
+/** The words as typed or, when nothing holds those, the words inside them. */
+export function choose(q: string, any: (hit: (folded: string) => boolean) => boolean): string[] {
+  const typed = asked(q)
+  if (!typed.some(w => HAN.test(w)) || any(matcher(typed))) return typed
+  return [cut(typed, true), cut(typed, false)].find(words => words.length && any(matcher(words))) ?? typed
+}
 
 const safe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** A Latin word has to start where a word starts, so "AI" does not find "said". Chinese has no such edge. */
-const pattern = (w: string) => (/^[a-z0-9]/.test(w) ? `(?<![a-z0-9])${safe(w)}` : safe(w))
+/** One word and its plural, whichever of the two was typed: taxes and tax, companies and company, but series stays series. */
+function stem(w: string): string {
+  if (!/^[a-z]{4,}s$/.test(w) || /(?:ss|us|is)$/.test(w) || w === 'news') return safe(w)
+  if (/ies$/.test(w)) return `${w.slice(0, -3)}(?:y|ie)`
+  return w.replace(/(x|ch|sh|ss)es$|s$/, '$1')
+}
+/**
+ * A Latin word has to start where a word starts, so "AI" does not find "said".
+ * Chinese has no such edge. A hyphen may be a space, and short letters may have
+ * full stops, so "interest-rate" finds "interest rate" and "us" finds "U.S."
+ */
+function pattern(w: string): string {
+  if (!/^[a-z0-9]/.test(w)) return safe(w)
+  const body = /^[a-z]{2,3}$/.test(w) ? w.split('').join('\\.?') : w.split(/[-\u2010-\u2014]/).filter(Boolean).map(stem).join('[-\\s\u2010-\u2014]?')
+  return `(?<![a-z0-9])${body}`
+}
 export function matcher(words: string[]): (folded: string) => boolean {
   const all = words.map(w => new RegExp(pattern(w)))
   return s => all.every(r => r.test(s))
@@ -47,8 +88,7 @@ function hay(index: Index) {
 
 /** Every issue that holds all the words, the ones with them in the headline first. */
 export function search(index: Index, q: string, lang: Lang, date: (iso: string) => string) {
-  const words = asked(q), all = matcher(words)
-  const h = hay(index)
+  const h = hay(index), words = choose(q, hit => index.issues.some((i, n) => hit(`${h[n].heads} ${fold(date(i.date))} ${h[n].text}`)) || index.words.some(w => hit(fold(`${w.term} ${w.meaning}`)))), all = matcher(words)
   const issues = index.issues.map((i, n) => { const heads = `${h[n].heads} ${fold(date(i.date))}`; return { i, rank: all(h[n].title) ? 0 : all(heads) ? 1 : all(`${heads} ${h[n].text}`) ? 2 : 3 } })
     .filter(x => x.rank < 3).sort((a, b) => a.rank - b.rank).map(x => ({ ...x.i, line: x.rank ? excerpt(x.i.text, words, lang) : null }))
   const terms = index.words.filter(w => all(fold(`${w.term} ${w.meaning}`))).sort((a, b) => Number(all(fold(b.term))) - Number(all(fold(a.term))))

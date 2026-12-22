@@ -1,7 +1,7 @@
 import type { DailyIssue } from '@/lib/archive'
 import { COPY, SKY, at, dateText, torontoDate, type Lang } from '@/lib/copy'
 import { issueNumber } from '@/lib/frontpage'
-import { addDays, calendar } from '@/lib/run'
+import { calendar, due } from '@/lib/run'
 import { localMinutes } from '@/lib/sun'
 import Tilt from '../kit/Tilt'
 import Countdown from './Countdown'
@@ -12,9 +12,8 @@ import { Big } from './Sky'
 export default function Run({ lang, issues, lead }: { lang: Lang; issues: DailyIssue[]; lead?: string }) {
   const t = COPY[lang].run, s = SKY[lang]
   const today = torontoDate(), hour = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', hour: 'numeric', hourCycle: 'h23' }).format(new Date()))
-  // Nothing sends on its own after noon, so from then on the next one is tomorrow's.
-  const next = hour >= 12 || issues[0]?.date === today ? addDays(today, 1) : today
-  const { days, missed } = calendar(issues.map(i => i.date), today, next)
+  const dates = issues.map(i => i.date), { next, over } = due(dates, today, hour)
+  const { days, missed } = calendar(dates, today, next, over), first = dates.at(-1) ?? today
   if (!days.length) return null
   const by = new Map(issues.map(i => [i.date, i]))
   const short = (d: string) => dateText(d, lang, { month: 'short', day: 'numeric' })
@@ -22,7 +21,7 @@ export default function Run({ lang, issues, lead }: { lang: Lang; issues: DailyI
     <section className="run" aria-labelledby="run-h">
       <div className="run-head">
         <h2 id="run-h">{t.title}</h2>
-        <p>{t.body(issues.length, missed)}</p>
+        <p>{t.body(issues.length, missed, dateText(first, lang, { month: 'long', day: 'numeric', ...(first.slice(0, 4) !== today.slice(0, 4) && { year: 'numeric' }) }))}</p>
         <a className="btn btn--line" href={at(lang, '/issues')}>{t.all}</a>
       </div>
       <div className="week" aria-hidden="true">{days.slice(0, 7).map(d => <span key={d.date}>{dateText(d.date, lang, { weekday: 'short' })}</span>)}</div>
@@ -41,7 +40,7 @@ export default function Run({ lang, issues, lead }: { lang: Lang; issues: DailyI
               </li>
             )
           }
-          if (d.kind === 'next') return <li key={d.date} data-kind="next"><div className="day-empty">{when}<Countdown lang={lang} at={Date.parse(`${d.date}T00:00:00Z`) + (420 - localMinutes(d.date, 0)) * 60000} /><span>{s.next}</span></div></li>
+          if (d.kind === 'next') return <li key={d.date} data-kind="next"><div className="day-empty">{when}<Countdown lang={lang} at={Date.parse(`${d.date}T00:00:00Z`) + (420 - localMinutes(d.date, 0)) * 60000} /><span><span className="js">{s.next}</span><span className="nojs">{t.next}</span></span></div></li>
           // On a phone a run of empty mornings is one thin strip, carried by its last day.
           let from = i
           while (days[from - 1]?.kind === 'missed') from--

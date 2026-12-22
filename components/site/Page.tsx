@@ -29,7 +29,7 @@ export const siteViewport: Viewport = { width: 'device-width', initialScale: 1, 
 
 export function siteMetadata(lang: Lang): Metadata {
   const description = lang === 'zh' ? SITE_DESCRIPTION_ZH : SITE_DESCRIPTION
-  const title = lang === 'zh' ? 'Daily Brief：每天早上7点前讲清楚经济和AI' : 'Daily Brief: the economy and AI, explained by 7 AM'
+  const title = lang === 'zh' ? 'Daily Brief：每天早上7点，讲清楚经济和AI' : 'Daily Brief: the economy and AI, explained at 7 AM'
   return {
     metadataBase: new URL(SITE_URL),
     title: { default: title, template: `%s | ${SITE_NAME}` },
