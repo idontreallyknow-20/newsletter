@@ -34,7 +34,7 @@ function range(el: HTMLElement, from: number, to: number): Range | null {
 export default function Listen({ lang }: { lang: Lang }) {
   const t = COPY[lang].listen
   const [voice, setVoice] = useState<SpeechSynthesisVoice | null>(null), [state, setState] = useState<'off' | 'on' | 'paused'>('off'), [speed, setSpeed] = useState(1)
-  const bits = useRef<Bit[]>([]), at = useRef(0), run = useRef(0), rate = useRef(1)
+  const bits = useRef<Bit[]>([]), at = useRef(0), run = useRef(0), rate = useRef(1), play = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!('speechSynthesis' in window)) return
@@ -78,13 +78,13 @@ export default function Listen({ lang }: { lang: Lang }) {
     if (state === 'off') { bits.current = script(document.querySelector('.issue > article')!); at.current = 0 }
     setState('on'); speak()
   }
-  function stop() { run.current++; speechSynthesis.cancel(); mark(null); at.current = 0; setState('off') }
+  function stop() { run.current++; speechSynthesis.cancel(); mark(null); at.current = 0; setState('off'); play.current?.focus() }
   function faster() { const n = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; setSpeed(n); rate.current = n; if (state === 'on') speak() }
 
   if (!voice) return null
   return (
     <>
-      <button type="button" className="btn btn--line" onClick={toggle}>
+      <button ref={play} type="button" className="btn btn--line" onClick={toggle}>
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">{state === 'on' ? <path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z" fill="currentColor" /> : <path d="M3 1.5 14 8 3 14.5z" fill="currentColor" />}</svg>
         {state === 'on' ? t.pause : state === 'paused' ? t.resume : t.play}
       </button>
