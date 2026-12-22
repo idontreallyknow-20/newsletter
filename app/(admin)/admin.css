@@ -100,7 +100,8 @@ html.night {
 }
 
 /* ---- write ---- */
-.write-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 16px; } .write-top .desk-h { margin: 0 auto 0 0; }
+/* The closed drafts menu still takes up room to the right of its button. */
+.write-top { overflow-x: clip; overflow-clip-margin: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 16px; } .write-top .desk-h { margin: 0 auto 0 0; }
 .write-lang a { display: flex; align-items: center; min-height: 40px; padding: 0 14px; font: 600 1rem/1.2 var(--small); color: var(--ink); text-decoration: none; } .write-lang [aria-current] { background: var(--ink); color: var(--paper); }
 .night .k-menu-list { max-height: 60vh; overflow-y: auto; width: min(340px, 88vw); } .k-menu-list .when { display: block; }
 .write { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; } .write-view { display: none; }

@@ -97,7 +97,7 @@ export default function Today() {
               {m.state === 'held' && item?.source === 'database' && !item.previewSentAt && <button type="button" className="btn" disabled={busy} onClick={() => act(m.date, 'email', 'Preview sent')}>Email me the preview</button>}
               {m.state === 'skipped' && <button type="button" className="btn btn--sun" disabled={busy} onClick={() => act(m.date, 'unskip', '')}>Send it after all</button>}
               {m.state === 'found' && <button type="button" className="btn btn--sun" disabled={busy} onClick={() => act(m.date, 'import', 'Picked up')}>{busy ? 'Picking it up' : 'Pick it up'}</button>}
-              {(m.state === 'missing' || m.state === 'waiting') && <Link className="btn btn--sun" href={`/compose/en?date=${m.date}`}>Write {m.tomorrow ? 'tomorrow’s' : 'today’s'} issue</Link>}
+              {(m.state === 'missing' || m.state === 'waiting') && <Link className={unsent ? 'btn' : 'btn btn--sun'} href={`/compose/en?date=${m.date}`}>Write {m.tomorrow ? 'tomorrow’s' : 'today’s'} issue</Link>}
               {(m.state === 'ready' || m.state === 'skipped') && item?.writtenBy === 'ai' && item.authorKnown && <Link className="btn" href={`/compose/en?date=${m.date}&own=1`}>Write your own instead</Link>}
               {(m.state === 'off' || m.state === 'rest') && <Link className="btn btn--sun" href="/schedule">Open the schedule</Link>}
               {m.state === 'out' && f.latest?.slug && <a className="btn btn--sun" href={`/issues/${f.latest.slug}`}>See it on the site</a>}

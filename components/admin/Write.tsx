@@ -37,7 +37,7 @@ const words = (s: string, zh: boolean) => zh ? (s.match(/[\u4e00-\u9fff]/g) ?? [
 const author = (v: string | null): Text['writtenBy'] => v === 'owner' || v === 'ai' ? v : null
 const textOf = (d: Draft | null): Text => d ? { subject: d.subject ?? '', previewText: d.previewText ?? '', body: d.bodyMarkdown ?? '', writtenBy: d.bodyMarkdown ? author(d.writtenBy) : 'owner' } : EMPTY
 const iso = (d: Date | string | null | undefined) => d ? new Date(d).toISOString() : null
-const dayName = (date: string, today: string) => `${date === today ? 'Today, ' : ''}${longDay(date)}`
+const dayName = (date: string, today: string) => date === today ? longDay(date).replace(/^[^,]+/, 'Today') : longDay(date)
 
 export default function Write({ language, draft, date: asked, own = false }: { language: 'en' | 'zh'; draft?: number; date?: string; own?: boolean }) {
   const zh = language === 'zh', router = useRouter()
@@ -227,6 +227,7 @@ export default function Write({ language, draft, date: asked, own = false }: { l
     : zh && !info.english ? 'There’s no English issue for this day yet. The two go out together.'
     : isToday && !info.runsLeft ? 'The last run of the morning is over. Press Send now to get it out today.'
     : !info.auto ? 'Nothing goes out on its own that day, going by your schedule.'
+    : savedDay && !dirty ? `This goes out ${isToday ? torontoHour() < 7 ? 'around 7:00 AM today' : 'with the next run this morning' : `around 7:00 AM on ${longDay(t.date)}, after your preview`}.`
     : !isToday ? `Save this and it goes out around 7:00 AM on ${longDay(t.date)}, after your preview.`
     : torontoHour() < 7 ? 'Save this and it goes out around 7:00 AM today.' : 'Save this and the next run this morning sends it, after your preview. Or press Send now.'
 
@@ -265,7 +266,7 @@ export default function Write({ language, draft, date: asked, own = false }: { l
           <label className="sr" htmlFor="w-preview">Preview line</label>
           <input id="w-preview" value={t.previewText} disabled={!loaded} onChange={e => change({ previewText: e.target.value })} placeholder={zh ? '收件箱里的一句话' : 'The line shown under the subject in an inbox'} lang={zh ? 'zh-CN' : undefined} maxLength={200} />
           {t.writtenBy === null && <p className="write-ask">Who wrote this one? It’s from before the site kept track, and readers see “AI” until you say.</p>}
-          <Glide<'owner' | 'ai' | ''> label="Who wrote it" value={t.writtenBy ?? ''} onChange={v => { if (v) change({ writtenBy: v }) }} options={[{ value: 'owner', label: zh ? 'I wrote the Chinese' : 'I wrote this' }, { value: 'ai', label: zh ? 'AI translated it' : 'AI drafted this' }]} />
+          <Glide<'owner' | 'ai' | ''> key={t.writtenBy === null ? 'asking' : 'said'} label="Who wrote it" value={t.writtenBy ?? ''} onChange={v => { if (v) change({ writtenBy: v }) }} options={[{ value: 'owner', label: zh ? 'I wrote the Chinese' : 'I wrote this' }, { value: 'ai', label: zh ? 'AI translated it' : 'AI drafted this' }]} />
           <div className="write-tools" role="toolbar" aria-label="Formatting">{TOOLS.map(x => <button key={x.label} type="button" title={x.name} disabled={!loaded} onPointerDown={e => e.preventDefault()} onClick={() => put(x)}>{x.label}</button>)}</div>
           <label className="sr" htmlFor="w-body">The issue, in Markdown</label>
           <textarea id="w-body" ref={area} value={t.body} disabled={!loaded} onChange={e => change({ body: e.target.value })} placeholder={zh ? '正文' : 'Start with the news, then what it means.'} lang={zh ? 'zh-CN' : undefined} />
