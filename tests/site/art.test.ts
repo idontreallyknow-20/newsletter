@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
+import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { pieceOf, places, type Piece } from '@/components/site/art/place'
 import { SPOTS } from '@/components/site/art/spots'
@@ -28,9 +29,20 @@ describe('the moments inside an issue', () => {
     for (const f of files) expect(readFileSync(`${DIR}/${f}`, 'utf8'), f).not.toMatch(/<text|<tspan|<title|Gradient|<image|<script|href="http/)
   })
 
+  it('a drawing that is cut flat on the right goes on past its sheet, for a wide page', async () => {
+    for (const k of keys) for (const [i, s] of SPOTS[k].entries()) {
+      if (s.form !== 'out' && s.form !== 'tall') continue
+      const [w, h] = s.size, { data, info } = await sharp(readFileSync(`${DIR}/${k}-${i + 1}.svg`)).extractChannel('alpha').raw().toBuffer({ resolveWithObject: true })
+      expect([info.width, info.height], k).toEqual([w + (s.more ?? 0), h])
+      const cut = Array.from({ length: h }, (_, y) => data[y * info.width + info.width - 1]).filter(a => a > 90).length
+      if (s.more) expect(cut, k).toBeGreaterThan(0); else expect(cut, `${k} is cut off`).toBeLessThan(12)
+    }
+  })
+
   it('a part that crosses the page says how wide it is, and one that text runs round has an edge', () => {
     for (const k of keys) for (const s of SPOTS[k]) {
       if (s.form === 'band') expect(s.run, k).toBeDefined()
+      else if (s.form === 'in') expect(s.edge, k).toBeUndefined() // lines start straight beside it
       else if (s.form !== 'end') expect(s.edge, k).toMatch(/^polygon\(/)
     }
   })

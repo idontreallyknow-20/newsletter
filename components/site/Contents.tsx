@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 
 /** The parts of an issue beside the text, with the one you are in marked. */
-export default function Contents({ title, items }: { title: string; items: { id: string; text: string }[] }) {
+export default function Contents({ title, items }: { title: string; items: { id: string; text: ReactNode }[] }) {
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
     const links = [...ref.current!.querySelectorAll('a')], parts = items.map(i => document.getElementById(i.id))

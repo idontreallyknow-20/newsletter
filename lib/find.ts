@@ -136,6 +136,8 @@ export function pieces(text: string, words: string[]): string[] {
 
 /** GPT-4-level stays in one piece: a hyphen beside a figure is no place to end a line. */
 export const unbroken = (s: string) => s.replace(/\d-(?=\S)|(?<=\S)-(?=\d)/g, '$&\u2060')
+/** The same hyphens with a letter on each side, for the text of an issue, which people copy: there a span holds them and nothing is added. */
+export const HELD = /([^\s<>&;-](?:(?<=\d)-[^\s<>&;-]|-\d[\d.]*)+)/g
 
 const folded = new WeakMap<Index, { title: string; heads: string; text: string }[]>()
 function hay(index: Index) {

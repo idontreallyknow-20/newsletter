@@ -1,4 +1,5 @@
 import { markdownToHtml } from '@/lib/markdown'
+import { HELD } from '@/lib/find'
 import { plain } from '@/lib/frontpage'
 
 export interface Block { html: string; heading: string | null }
@@ -11,6 +12,9 @@ export function blocks(markdown: string): Block[] {
     heading: plain(/^#{1,6}\s+(.+)/.exec(b)?.[1] ?? '') || null,
   }))
 }
+
+/** The hyphens of an issue's own HTML, held between its tags. */
+export const held = (html: string) => html.split(/(<[^>]*>)/).map((s, i) => (i % 2 ? s : s.replace(HELD, '<span class="word">$1</span>'))).join('')
 
 /** Minutes to read. Chinese is counted in characters. */
 export function minutes(text: string): number {
