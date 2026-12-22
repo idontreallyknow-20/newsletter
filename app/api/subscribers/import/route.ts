@@ -2,32 +2,40 @@ import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { subscribers } from '@/lib/schema'
 import { isValidEmail, normalizeEmail } from '@/lib/validate-email'
+import { oneLine } from '@/lib/settings'
 
+/**
+ * Body: { rows: [{ email, name?, language?, frequency?, status? }] }.
+ * Anyone already here is left exactly as they are, so an import can never put
+ * back someone who left. Rows are marked consent_source 'import'. People marked
+ * unsubscribed, bounced or complained in the file come in that way.
+ */
 export async function POST(req: Request) {
   try {
-    const { rows } = await req.json() as { rows: { name?: string; email: string }[] }
-    if (!Array.isArray(rows) || rows.length === 0) {
-      return NextResponse.json({ error: 'No rows provided' }, { status: 400 })
-    }
-    if (rows.length > 10_000) {
-      return NextResponse.json({ error: 'Maximum 10,000 rows per import' }, { status: 400 })
-    }
+    const body = await req.json().catch(() => null)
+    const rows: unknown[] = Array.isArray(body?.rows) ? body.rows : []
+    if (rows.length === 0) return NextResponse.json({ error: 'No rows provided' }, { status: 400 })
+    if (rows.length > 10_000) return NextResponse.json({ error: 'Maximum 10,000 rows per import' }, { status: 400 })
 
-    const valid = rows
-      .map(r => ({ name: (r.name ?? '').slice(0, 100), email: normalizeEmail(r.email) }))
-      .filter(r => isValidEmail(r.email))
-    if (valid.length === 0) {
-      return NextResponse.json({ inserted: 0, skipped: rows.length })
+    const now = new Date()
+    const byEmail = new Map<string, typeof subscribers.$inferInsert>()
+    for (const raw of rows) {
+      const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
+      const email = normalizeEmail(r.email)
+      if (!isValidEmail(email) || byEmail.has(email)) continue
+      const status = ['unsubscribed', 'bounced', 'complained', 'archived', 'pending'].find(x => x === r.status) ?? 'active'
+      byEmail.set(email, {
+        email, status, name: oneLine(r.name, 100) || null,
+        language: r.language === 'zh' ? 'zh' : 'en', frequency: r.frequency === 'daily' || r.frequency === 'both' ? r.frequency : 'weekly',
+        consentAt: now, consentSource: 'import',
+      })
     }
-
-    // Batch upsert: ON CONFLICT DO NOTHING skips existing emails
-    const result = await db
-      .insert(subscribers)
-      .values(valid.map(r => ({ name: r.name, email: r.email, status: 'active' as const })))
-      .onConflictDoNothing()
-      .returning({ id: subscribers.id })
-
-    return NextResponse.json({ inserted: result.length, skipped: rows.length - result.length })
+    let inserted = 0
+    const list = Array.from(byEmail.values())
+    for (let i = 0; i < list.length; i += 1000) {
+      inserted += (await db.insert(subscribers).values(list.slice(i, i + 1000)).onConflictDoNothing().returning({ id: subscribers.id })).length
+    }
+    return NextResponse.json({ inserted, skipped: rows.length - inserted, invalid: rows.length - list.length })
   } catch {
     return NextResponse.json({ error: 'Import failed' }, { status: 500 })
   }

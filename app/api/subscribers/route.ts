@@ -1,41 +1,43 @@
 import { NextResponse } from 'next/server'
+import { count, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { subscribers } from '@/lib/schema'
-import { eq } from 'drizzle-orm'
-import { count } from 'drizzle-orm'
 import { isValidEmail, normalizeEmail } from '@/lib/validate-email'
+import { oneLine } from '@/lib/settings'
+
+const whole = (value: string | null, fallback: number, max: number) => /^\d{1,9}$/.test(value ?? '') ? Math.min(Number(value), max) : fallback
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url)
-    const limit = Math.min(parseInt(searchParams.get('limit') ?? '100', 10), 500)
-    const offset = parseInt(searchParams.get('offset') ?? '0', 10)
+    const limit = Math.max(1, whole(searchParams.get('limit'), 100, 500))
+    const offset = whole(searchParams.get('offset'), 0, 1e9)
 
-    const [rows, [{ total }]] = await Promise.all([
-      db.select().from(subscribers).orderBy(subscribers.createdAt).limit(limit).offset(offset),
+    const [rows, [{ total }], statuses] = await Promise.all([
+      db.select().from(subscribers).orderBy(subscribers.createdAt, subscribers.id).limit(limit).offset(offset),
       db.select({ total: count() }).from(subscribers),
+      db.select({ status: subscribers.status, n: count() }).from(subscribers).groupBy(subscribers.status),
     ])
-
-    return NextResponse.json({ subscribers: rows, total, limit, offset })
+    return NextResponse.json({ subscribers: rows, total, limit, offset, byStatus: Object.fromEntries(statuses.map(r => [r.status, r.n])) })
   } catch {
     return NextResponse.json({ error: 'Failed to fetch subscribers' }, { status: 500 })
   }
 }
 
+/** Add a reader by hand. Body: { email, name?, language?, frequency? }. */
 export async function POST(req: Request) {
   try {
-    const body = await req.json()
-    const email = normalizeEmail(body.email)
-    if (!email || !isValidEmail(email)) return NextResponse.json({ error: 'Valid email is required' }, { status: 400 })
-    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 100) : undefined
-
-    const existing = await db.select().from(subscribers).where(eq(subscribers.email, email))
-    if (existing.length > 0) {
-      return NextResponse.json({ error: 'Email already exists' }, { status: 409 })
-    }
-
-    const [row] = await db.insert(subscribers).values({ name, email, status: 'active' }).returning()
-    return NextResponse.json(row, { status: 201 })
+    const body = await req.json().catch(() => null)
+    const email = normalizeEmail(body?.email)
+    if (!isValidEmail(email)) return NextResponse.json({ error: 'Valid email is required' }, { status: 400 })
+    const [row] = await db.insert(subscribers).values({
+      email, name: oneLine(body.name, 100) || undefined, status: 'active',
+      language: body.language === 'zh' ? 'zh' : 'en', frequency: body.frequency === 'daily' ? 'daily' : 'weekly',
+      consentAt: new Date(), consentSource: 'dashboard',
+    }).onConflictDoNothing().returning()
+    if (row) return NextResponse.json(row, { status: 201 })
+    const [existing] = await db.select({ status: subscribers.status }).from(subscribers).where(eq(subscribers.email, email)).limit(1)
+    return NextResponse.json({ error: `Email already exists (${existing?.status ?? 'unknown'})` }, { status: 409 })
   } catch {
     return NextResponse.json({ error: 'Failed to add subscriber' }, { status: 500 })
   }
