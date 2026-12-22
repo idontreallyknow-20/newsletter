@@ -23,13 +23,12 @@ export default function Editions({ lang, issue }: { lang: Lang; issue: DailyIssu
   const seam = at < 24 ? 0 : at > 76 ? 100 : at
   return (
     <section className="ed" aria-labelledby="ed-h">
-      <div className="ed-head"><h2 id="ed-h">{t.title}</h2><p>{t.body}</p>
-        <p className="ed-links"><a className="btn btn--line" href={`/issues/${issue.slug}`} lang="en" hrefLang="en-CA">{t.readEn}</a><a className="btn btn--line" href={`/zh/issues/${issue.slug}`} lang="zh-CN" hrefLang="zh-CN">{t.readZh}</a></p>
-      </div>
+      <div className="ed-head"><h2 id="ed-h">{t.title}</h2><p>{t.body}</p></div>
       <div className="ed-stage" data-only={seam === 0 ? 'zh' : seam === 100 ? 'en' : undefined} style={{ ['--at' as string]: `${seam}%` }}>
         <article className="ed-col ed-en" lang="en-CA">{parts('en', issue).map((p, i) => <div key={i}>{p}</div>)}</article>
         <div className="ed-col ed-zh" lang="zh-CN" inert>{parts('zh', issue).map((p, i) => <div key={i}>{p}</div>)}</div>
         <input type="range" min={0} max={100} step={1} value={at} onChange={e => setAt(Number(e.target.value))} aria-label={t.slider} aria-valuetext={`English ${seam}%, 中文 ${100 - seam}%`} />
+        <div className="ed-links"><span lang="en">{seam > 0 && <a href={`/issues/${issue.slug}`} hrefLang="en-CA">{t.readEn}</a>}</span><span lang="zh-CN">{seam < 100 && <a href={`/zh/issues/${issue.slug}`} hrefLang="zh-CN">{t.readZh}</a>}</span></div>
         <span className="ed-line" aria-hidden="true"><i /></span>
       </div>
     </section>

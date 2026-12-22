@@ -33,7 +33,7 @@ export default function FrontPage({ lang, issues }: { lang: Lang; issues: DailyI
         <a className="btn btn--sun" href={href}>{t.read}<span className="lead-min">{COPY[lang].issue.minutes(minutes(lead.body))}</span></a>
       </div>
       <div className="lead-side">
-        {takeaway.length > 0 && <section className="p-watch" aria-labelledby="watch-h"><h3 id="watch-h">{t.watch}</h3><p>{takeaway.slice(0, 3).join(lang === 'zh' ? '' : ' ')}</p></section>}
+        {takeaway.length > 0 && <section className="p-watch" aria-labelledby="watch-h"><h3 id="watch-h">{t.watch}</h3><p>{takeaway.slice(0, 3).map((s, i) => <span key={i}>{i > 0 && lang !== 'zh' ? ' ' : ''}{s}</span>)}</p></section>}
         {words.length > 0 && (
           <section className="p-words" aria-labelledby="words-h">
             <h3 id="words-h">{t.words}</h3>

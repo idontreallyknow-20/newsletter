@@ -44,8 +44,8 @@ float warm(vec2 q){
   float k=cloud(vec2(q.x/uRes.y*2.6+4.,up*11.));
   float band=exp(-pow((up-uLight*.62)/(.2+uSoft*.6),2.));
   float d=distance(q,uSun.xy)/uRes.y;
-  float glow=.9*exp(-pow(max(0.,d-uSun.z/uRes.y)*4.2,1.2));
-  return clamp((band*(.34+.5*k)+glow)*uSunset,0.,.94);
+  float glow=.62*exp(-pow(max(0.,d-uSun.z/uRes.y)*4.2,1.2)); // thinner than the disc, or the sun is lost in its own light
+  return clamp((band*(.28+.42*k)+glow)*uSunset,0.,.72);
 }
 float dots(vec2 u,float cov,float aa){
   float f=.5+.25*(cos(6.28318*u.x)+cos(6.28318*u.y));
