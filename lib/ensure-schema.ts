@@ -57,7 +57,51 @@ export const SCHEMA_STATEMENTS = [
     detail text,
     created_at timestamp DEFAULT now() NOT NULL
   )`,
+  // Email hardening: consent record, per-reader deliveries, Chinese edition, shared limits, webhooks.
+  // Everything here adds. Nothing drops, renames or rewrites a row.
+  sql`ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS consent_at timestamp`,
+  sql`ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS consent_source text`,
+  sql`ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS confirmed_at timestamp`,
+  sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS subject_zh text`,
+  sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS preview_text_zh text`,
+  sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS body_markdown_zh text`,
+  sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS send_key text`,
+  sql`ALTER TABLE sent_emails ADD COLUMN IF NOT EXISTS lock_until timestamp`,
+  sql`CREATE UNIQUE INDEX IF NOT EXISTS sent_emails_send_key_uq ON sent_emails (send_key) WHERE send_key IS NOT NULL`,
+  sql`CREATE TABLE IF NOT EXISTS deliveries (
+    id serial PRIMARY KEY,
+    sent_email_id integer NOT NULL,
+    issue_date text,
+    subscriber_id integer,
+    email text NOT NULL,
+    language text NOT NULL DEFAULT 'en',
+    status text NOT NULL DEFAULT 'queued',
+    batch_key text,
+    batch_at timestamp,
+    retryable boolean NOT NULL DEFAULT true,
+    provider_id text,
+    error text,
+    attempts integer NOT NULL DEFAULT 0,
+    event text,
+    created_at timestamp DEFAULT now() NOT NULL,
+    updated_at timestamp DEFAULT now() NOT NULL
+  )`,
+  sql`CREATE UNIQUE INDEX IF NOT EXISTS deliveries_issue_email_uq ON deliveries (sent_email_id, email)`,
+  sql`CREATE INDEX IF NOT EXISTS deliveries_provider_idx ON deliveries (provider_id)`,
+  sql`CREATE TABLE IF NOT EXISTS rate_limits (
+    key text PRIMARY KEY,
+    count integer NOT NULL,
+    reset_at timestamptz NOT NULL
+  )`,
+  sql`CREATE TABLE IF NOT EXISTS webhook_events (
+    id text PRIMARY KEY,
+    type text NOT NULL,
+    created_at timestamp DEFAULT now() NOT NULL
+  )`,
 ]
+
+/** Change this whenever SCHEMA_STATEMENTS or DATA_MIGRATIONS change. */
+export const SCHEMA_VERSION = '2026-12-22'
 
 export const DEFAULT_SETTINGS: Array<[string, string]> = [
   ['autosend_enabled', 'false'],
@@ -72,9 +116,10 @@ export const DEFAULT_SETTINGS: Array<[string, string]> = [
 // Settings changed later in the dashboard are never overwritten again.
 export const DATA_MIGRATIONS: Array<{ key: string; statement: ReturnType<typeof sql> }> = [
   {
-    key: 'owner_email_2026_09_05',
-    statement: sql`INSERT INTO settings (key, value) VALUES ('owner_email', 'josephislockedin@gmail.com')
-      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+    // Past issues had a Chinese edition that was only ever kept on the draft. Fills empty columns, changes nothing else.
+    key: 'zh_editions_2026_12_22',
+    statement: sql`UPDATE sent_emails e SET subject_zh = d.subject, preview_text_zh = d.preview_text, body_markdown_zh = d.body_markdown
+      FROM drafts d WHERE d.issue_date = e.issue_date AND d.language = 'zh' AND d.body_markdown IS NOT NULL AND e.body_markdown_zh IS NULL`,
   },
 ]
 
@@ -88,6 +133,14 @@ async function runDataMigrations() {
   }
 }
 
+/** One quick read, so a cold start on a public route does not run thirty statements. */
+async function upToDate(): Promise<boolean> {
+  try {
+    const { rows } = await db.execute(sql`SELECT value FROM settings WHERE key = 'schema_version'`)
+    return (rows[0] as { value?: string } | undefined)?.value === SCHEMA_VERSION
+  } catch { return false } // no settings table yet
+}
+
 let done: Promise<void> | null = null
 
 /**
@@ -97,8 +150,10 @@ let done: Promise<void> | null = null
 export function ensureSchema(): Promise<void> {
   if (!done) {
     done = (async () => {
+      if (await upToDate()) return
       for (const statement of SCHEMA_STATEMENTS) await db.execute(statement)
       await runDataMigrations()
+      await db.execute(sql`INSERT INTO settings (key, value) VALUES ('schema_version', ${SCHEMA_VERSION}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
     })().catch(err => { done = null; throw err })
   }
   return done

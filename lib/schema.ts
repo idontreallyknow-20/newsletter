@@ -1,13 +1,18 @@
-import { pgTable, serial, text, timestamp, integer, index, uniqueIndex } from 'drizzle-orm/pg-core'
+import { pgTable, serial, text, timestamp, integer, boolean, index, uniqueIndex } from 'drizzle-orm/pg-core'
 
 export const subscribers = pgTable('subscribers', {
   id: serial('id').primaryKey(),
   name: text('name'),
   email: text('email').unique().notNull(),
+  // 'pending' | 'active' | 'unsubscribed' | 'archived' | 'bounced' | 'complained'. Only 'active' is ever mailed an issue.
   status: text('status').notNull().default('active'),
   language: text('language').notNull().default('en'),   // 'en' | 'zh'
   frequency: text('frequency').notNull().default('weekly'), // 'weekly' | 'daily' | 'both'
   createdAt: timestamp('created_at').defaultNow().notNull(),
+  // Proof of consent: when, and how ('site' | 'confirmed' | 'import' | 'dashboard'). Empty for readers from before this was kept.
+  consentAt: timestamp('consent_at'),
+  consentSource: text('consent_source'),
+  confirmedAt: timestamp('confirmed_at'),
 })
 
 export const sentEmails = pgTable('sent_emails', {
@@ -16,6 +21,10 @@ export const sentEmails = pgTable('sent_emails', {
   previewText: text('preview_text'),
   bodyHtml: text('body_html'),
   bodyMarkdown: text('body_markdown'),
+  // Chinese edition, when there was one.
+  subjectZh: text('subject_zh'),
+  previewTextZh: text('preview_text_zh'),
+  bodyMarkdownZh: text('body_markdown_zh'),
   slug: text('slug'),
   // Toronto calendar date (YYYY-MM-DD) this issue belongs to. Unique so the
   // daily cron can never send the same issue twice.
@@ -23,9 +32,52 @@ export const sentEmails = pgTable('sent_emails', {
   sentAt: timestamp('sent_at').defaultNow().notNull(),
   recipientCount: integer('recipient_count'),
   status: text('status').notNull().default('sent'), // 'sending' | 'sent' | 'partial' | 'failed'
+  // Same subject, body and audience on the same day: a second click on Send finds the first one.
+  sendKey: text('send_key'),
+  // Held while a send is running, so two runs never mail at once.
+  lockUntil: timestamp('lock_until'),
 }, t => ({
   issueDateUq: uniqueIndex('sent_emails_issue_date_uq').on(t.issueDate),
+  sendKeyUq: uniqueIndex('sent_emails_send_key_uq').on(t.sendKey),
 }))
+
+// One row per reader per issue. The unique index is the promise that nobody
+// gets an issue twice; the status is how a failed reader gets it later.
+export const deliveries = pgTable('deliveries', {
+  id: serial('id').primaryKey(),
+  sentEmailId: integer('sent_email_id').notNull(),
+  issueDate: text('issue_date'),
+  subscriberId: integer('subscriber_id'),
+  email: text('email').notNull(),
+  language: text('language').notNull().default('en'),
+  status: text('status').notNull().default('queued'), // 'queued' | 'sending' | 'sent' | 'failed' | 'skipped'
+  // The provider's idempotency key for the request this reader was last in. Kept
+  // while we do not know whether that request arrived, so a retry reuses it.
+  batchKey: text('batch_key'),
+  batchAt: timestamp('batch_at'),
+  retryable: boolean('retryable').notNull().default(true),
+  providerId: text('provider_id'),
+  error: text('error'),
+  attempts: integer('attempts').notNull().default(0),
+  event: text('event'), // what the provider's webhook said later: 'bounced', 'complained', 'delivered'
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, t => ({
+  readerUq: uniqueIndex('deliveries_issue_email_uq').on(t.sentEmailId, t.email),
+  providerIdx: index('deliveries_provider_idx').on(t.providerId),
+}))
+
+export const rateLimits = pgTable('rate_limits', {
+  key: text('key').primaryKey(),
+  count: integer('count').notNull(),
+  resetAt: timestamp('reset_at', { withTimezone: true }).notNull(),
+})
+
+export const webhookEvents = pgTable('webhook_events', {
+  id: text('id').primaryKey(),
+  type: text('type').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
 
 export const drafts = pgTable('drafts', {
   id: serial('id').primaryKey(),
@@ -60,5 +112,6 @@ export const sendLog = pgTable('send_log', {
 export type Subscriber = typeof subscribers.$inferSelect
 export type SentEmail = typeof sentEmails.$inferSelect
 export type Draft = typeof drafts.$inferSelect
+export type Delivery = typeof deliveries.$inferSelect
 export type Setting = typeof settings.$inferSelect
 export type SendLogRow = typeof sendLog.$inferSelect
