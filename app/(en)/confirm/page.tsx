@@ -4,7 +4,10 @@ import Header from '@/components/site/Header'
 import { verifyReaderGrant } from '@/lib/secret'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Confirm your address', robots: { index: false, follow: true } }
+export async function generateMetadata(props: { searchParams: Promise<{ t?: string; lang?: string }> }): Promise<Metadata> {
+  const { t, lang } = await props.searchParams
+  return { title: lang === 'zh' || (typeof t === 'string' && verifyReaderGrant(t)?.language === 'zh') ? '确认邮箱' : 'Confirm your address', robots: { index: false, follow: true } }
+}
 
 /** Opened from the "confirm" and "want back in?" emails. The button does it, not the visit. */
 export default async function ConfirmPage(props: { searchParams: Promise<{ t?: string; lang?: string; done?: string; error?: string }> }) {
@@ -30,7 +33,7 @@ export default async function ConfirmPage(props: { searchParams: Promise<{ t?: s
               <h1>{back ? (zh ? '想回来吗？' : 'Want back in?') : zh ? '请确认你的邮箱' : 'Confirm your address'}</h1>
               <p className="copy">
                 {zh
-                  ? <><strong>{grant.email}</strong> 将收到{grant.frequency === 'weekly' ? '每周一期' : '每一期'}中文版。</>
+                  ? <><strong>{grant.email}</strong>将收到{grant.frequency === 'weekly' ? '每周一期' : '每一期'}中文版。</>
                   : <><strong>{grant.email}</strong> will get {grant.frequency === 'weekly' ? 'one issue a week' : 'every issue'}, in {grant.language === 'zh' ? 'Chinese' : 'English'}.</>}
               </p>
               {q.error === 'server' && <p className="field-error" role="alert">{zh ? '刚才没有成功，请再按一次。' : 'That did not go through. Press the button again.'}</p>}
@@ -43,7 +46,7 @@ export default async function ConfirmPage(props: { searchParams: Promise<{ t?: s
           ) : (
             <>
               <h1>{zh ? '这个链接已经失效。' : 'That link has expired.'}</h1>
-              <p className="copy">{zh ? <>确认链接只在 7 天内有效。<a href="/zh/subscribe">再订阅一次</a>，我们会发一个新的。</> : <>Confirm links work for 7 days. <a href="/subscribe">Sign up again</a> and we will send a new one.</>}</p>
+              <p className="copy">{zh ? <>确认链接只在7天内有效。<a href="/zh/subscribe">再订阅一次</a>，我们会发一个新的。</> : <>Confirm links work for 7 days. <a href="/subscribe">Sign up again</a> and we will send a new one.</>}</p>
             </>
           )}
         </div>

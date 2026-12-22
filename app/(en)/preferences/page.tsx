@@ -1,16 +1,15 @@
 import type { Metadata } from 'next'
-import { eq } from 'drizzle-orm'
 import Footer from '@/components/site/Footer'
 import Header from '@/components/site/Header'
-import { db } from '@/lib/db'
-import { subscribers } from '@/lib/schema'
-import { readerFromLink } from '@/lib/links'
+import { linkedReader } from '@/lib/reader-page'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Email preferences', robots: { index: false, follow: true } }
+export async function generateMetadata(props: { searchParams: Promise<Params> }): Promise<Metadata> {
+  const q = await props.searchParams, { row } = await linkedReader(q)
+  return { title: (row ? row.language === 'zh' : q.lang === 'zh') ? '订阅设置' : 'Email preferences', robots: { index: false, follow: true } }
+}
 
 type Params = { email?: string | string[]; token?: string | string[]; freq?: string; lang?: string; updated?: string; error?: string }
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null
 
 function Choice({ name, value, label, sub, checked, lang }: { name: string; value: string; label: string; sub: string; checked: boolean; lang?: string }) {
   return (
@@ -25,13 +24,7 @@ function Choice({ name, value, label, sub, checked, lang }: { name: string; valu
 /** Opened from the footer of any email. ?freq= and ?lang= only pick a choice in the form. Save is what changes it. */
 export default async function PreferencesPage(props: { searchParams: Promise<Params> }) {
   const q = await props.searchParams
-  const reader = readerFromLink({ get: name => one(q[name as keyof Params]) })
-  let row: { frequency: string; language: string; status: string } | undefined, broken = false
-  if (reader) {
-    try {
-      [row] = await db.select({ frequency: subscribers.frequency, language: subscribers.language, status: subscribers.status }).from(subscribers).where(eq(subscribers.email, reader.email)).limit(1)
-    } catch { broken = true }
-  }
+  const { reader, row, broken } = await linkedReader(q)
   const zh = row ? row.language === 'zh' : q.lang === 'zh'
   const onList = row?.status === 'active' || row?.status === 'pending'
   const asked = !q.updated && (q.freq !== undefined || q.lang !== undefined)
@@ -50,9 +43,9 @@ export default async function PreferencesPage(props: { searchParams: Promise<Par
             </>
           ) : reader && onList ? (
             <>
-              <h1>{q.updated ? (zh ? '已保存。' : 'Saved.') : zh ? '你想怎么收？' : 'How do you want it?'}</h1>
+              <h1>{q.updated ? (zh ? '已保存。' : 'Saved.') : zh ? '订阅设置' : 'Email preferences'}</h1>
               <p className="copy">
-                {zh ? <><strong>{reader.email}</strong> 的设置。{q.updated ? '从下一期开始生效。' : '按“保存”后才会改。'}</>
+                {zh ? <><strong>{reader.email}</strong>的设置。{q.updated ? '从下一期开始生效。' : '按“保存”后才会改。'}</>
                   : <>Settings for <strong>{reader.email}</strong>. {q.updated ? 'They apply from the next issue.' : asked ? 'Press Save to make the change.' : 'Nothing changes until you press Save.'}</>}
               </p>
               {q.error && <p className="field-error" role="alert">{q.error === 'choice' ? (zh ? '请先选一项。' : 'Pick something first.') : zh ? '刚才没有保存成功，请再试一次。' : 'That did not save. Try again.'}</p>}
@@ -76,12 +69,12 @@ export default async function PreferencesPage(props: { searchParams: Promise<Par
           ) : reader ? (
             <>
               <h1>{zh ? '你目前没有订阅。' : 'You’re not on the list.'}</h1>
-              <p className="copy"><strong>{reader.email}</strong>{zh ? ' 现在收不到任何一期。' : ' gets no issues right now.'} <a href={zh ? '/zh/subscribe' : '/subscribe'}>{zh ? '重新订阅' : 'Sign up again'}</a></p>
+              <p className="copy"><strong>{reader.email}</strong>{zh ? '现在收不到任何一期。' : ' gets no issues right now.'} <a href={zh ? '/zh/subscribe' : '/subscribe'}>{zh ? '重新订阅' : 'Sign up again'}</a></p>
             </>
           ) : (
             <>
               <h1>{q.error || q.token ? (zh ? '这个链接不完整。' : 'That link is not complete.') : zh ? '管理你的订阅' : 'Manage your subscription'}</h1>
-              <p className="copy">{zh ? '打开任意一期邮件，点最下面的“订阅设置”，就能改收信频率和语言，不需要密码。' : 'Open any issue and press Preferences at the bottom. You can change how often it comes and in which language. No password needed.'}</p>
+              <p className="copy">{zh ? '打开任意一期邮件，点最下面的“订阅设置”，就能改收信频率和语言，不需要密码。' : 'Open any Daily Brief email and press Preferences at the bottom. You can change how often it comes and in which language. No password needed.'}</p>
             </>
           )}
         </div>
