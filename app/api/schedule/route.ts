@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { desc } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { settings, sendLog } from '@/lib/schema'
+import { settingsWarnings } from '@/lib/settings'
 import { nextSendLabel, normalizeFrequency, getIssueDate, weeklyDay } from '@/lib/schedule'
 
 const SCHEDULE_KEYS = ['schedule_frequency', 'autosend_enabled', 'schedule_day'] as const
@@ -27,6 +28,7 @@ export async function GET() {
       nextSend: nextSendLabel(current),
       issueDate: getIssueDate(),
       log,
+      warnings: settingsWarnings(map),
     })
   } catch {
     return NextResponse.json({ error: 'Failed to fetch schedule' }, { status: 500 })
