@@ -16,7 +16,7 @@ function page(title: string, body: string, status = 200) {
     `<!doctype html><html lang="en-CA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0E1526;color:#F4F5F2;font:18px/1.5 "Libre Franklin","Helvetica Neue",Helvetica,Arial,sans-serif}
 main{width:min(100% - 40px,440px);padding:32px 0}h1{font:bold 34px/1.1 Georgia,serif;margin:0 0 14px;letter-spacing:-0.02em}p{margin:0 0 14px;color:#C9CED8}a{color:#FFCF70}
-button{display:block;width:100%;min-height:60px;margin:22px 0 18px;border:0;background:#F0431E;color:#15181E;font:bold 19px/1.2 inherit;font-family:inherit;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #FFCF70;outline-offset:3px}</style></head>
+button{display:block;width:100%;min-height:60px;margin:22px 0 18px;border:0;background:#F0431E;color:#15181E;font-family:inherit;font-size:20px;font-weight:bold;line-height:1.2;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #FFCF70;outline-offset:3px}</style></head>
 <body><main><h1>${title}</h1>${body}</main></body></html>`,
     { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } },
   )
