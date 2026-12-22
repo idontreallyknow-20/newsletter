@@ -9,22 +9,31 @@ export interface Index { issues: Found[]; words: FoundWord[] }
 export const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f’']/g, '')
 
 const HAN = /[\u3400-\u9fff]/
+const MONTHS = ['jan(?:uary)?', 'feb(?:ruary)?', 'mar(?:ch)?', 'apr(?:il)?', 'may', 'june?', 'july?', 'aug(?:ust)?', 'sept?(?:ember)?', 'oct(?:ober)?', 'nov(?:ember)?', 'dec(?:ember)?']
+const NTH = '(\\d{1,2})(?:st|nd|rd|th)?(?!\\d|[a-z%]|[.,]\\d|\\s?[%万亿])'
+const DAYS = new RegExp(`(?<![a-z\\d])(?:(${MONTHS.join('|')})\\.?\\s+${NTH}|(?<![\\d.,$]\\s?)${NTH}\\s+(?:of\\s+)?(${MONTHS.join('|')})(?![a-z]))|(?:(\\d{4})年)?(?<!\\d)(\\d{1,2})月(\\d{1,2})[日号]`, 'g')
+const DAY = /^(\d{1,2})月(\d{1,2})日$/
+/** A month beside a day is one date, whichever language and order it is typed in: december 9, 9 Dec and 12月9号 are all 12月9日. */
+const dated = (s: string) => s.replace(DAYS, (all, m1, d1, d2, m2, y, m3, d3) => {
+  const m = m3 ? Number(m3) : MONTHS.findIndex(x => new RegExp(`^${x}$`).test(m1 ?? m2)) + 1, d = Number(d1 ?? d2 ?? d3)
+  return m >= 1 && m <= 12 && d >= 1 && d <= 31 ? ` ${y ?? ''} ${m}月${d}日 ` : all
+})
 /** The words someone typed. Quotes and full stops around a word are dropped, "A.I." is "ai", and the comma in 6,000 stays. */
-export const asked = (q: string) => fold(q).split(/(?:[\s，。、]|(?<!\d),|,(?!\d{1,3}(?!\d)))+/).filter(Boolean).map(w => /^(?:[a-z]\.)+[a-z]?$/.test(w) ? w.replace(/\./g, '') : w.replace(/^["“”(]+(?=.)|(?<=[^"“”()?!:;.])["“”)?!:;.]+$/g, ''))
+export const asked = (q: string) => dated(fold(q)).split(/(?:[\s，。、]|(?<!\d),|,(?!\d{1,3}(?!\d)))+/).filter(Boolean).map(w => /^(?:[a-z]\.)+[a-z]?$/.test(w) ? w.replace(/\./g, '') : w.replace(/^["“”(]+(?=.)|(?<=[^"“”()?!:;.])["“”)?!:;.]+$/g, ''))
 
 /** The same words with every run of Chinese cut into its own words: 央行加息 is 央行 and 加息. */
 function cut(words: string[], join: boolean): string[] {
   const zh = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh', { granularity: 'word' }) : null
   return words.flatMap(w => {
-    if (!HAN.test(w)) return [w]
+    if (!HAN.test(w) || w.length < 3 || DAY.test(w)) return [w]
     const parts = zh ? [...zh.segment(w)].filter(p => p.isWordLike).map(p => p.segment) : w.match(/[\u3400-\u9fff]{1,2}|[^\u3400-\u9fff]+/g) ?? [w]
-    // The cutter does not know 加息 and gives 加 and 息, so single characters side by side are tried as one word first.
+    // The cutter does not know 加息 and gives 加 and 息, so single characters side by side are tried as one word first, and then two by two. One character alone is in nearly every issue.
     const out: string[] = []
     let run = false
     for (const p of parts) {
       const one = HAN.test(p) && p.length === 1
       if (one && /[的了和与在是吗呢]/.test(p)) { run = false; continue }
-      if (one && run && join) out[out.length - 1] += p; else out.push(p)
+      if (one && run && (join || out.at(-1)!.length < 2)) out[out.length - 1] += p; else out.push(p)
       run = one
     }
     return out
@@ -67,6 +76,8 @@ function number(w: string): string {
  * does not start inside another, so "25%" is not in "2.25%".
  */
 function pattern(w: string): string {
+  const day = DAY.exec(w)
+  if (day) return `(?:-${day[1].padStart(2, '0')}-${day[2].padStart(2, '0')}(?!\\d)|(?<![a-z])${MONTHS[Number(day[1]) - 1]}\\.?\\s${Number(day[2])}(?!\\d)|(?<!\\d)${Number(day[1])}月${Number(day[2])}日)`
   if (!/^[a-z0-9]/.test(w)) return safe(w)
   if (/^[a-z]{1,3}\*$/.test(w)) return `(?<![a-z0-9])${w.slice(0, -1)}`
   const parts = w.split(/[-\u2010-\u2014]/).filter(Boolean)

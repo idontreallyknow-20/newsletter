@@ -154,6 +154,14 @@ describe('someone we already know', () => {
 })
 
 describe('double opt-in', () => {
+  it('a Chinese link still opens in Chinese once it has expired, been cut short or was sent before it said so', async () => {
+    w.at('2026-07-01T12:00:00Z'); await w.setting('double_opt_in', 'true'); await w.subscribe({ email: 'a@example.com', language: 'zh' })
+    const q = w.linkIn(w.resend.to('a@example.com')[0].html, '/confirm').searchParams, open = (p: Record<string, string>) => w.page(() => import('@/app/(en)/confirm/page') as never, p)
+    expect(q.get('lang')).toBe('zh'); expect(await open(Object.fromEntries(q))).toContain('请确认你的邮箱')
+    expect(await open({ t: q.get('t')! })).toContain('请确认你的邮箱') // the links already in inboxes
+    w.at('2026-07-09T12:00:00Z')
+    expect(await open(Object.fromEntries(q))).toContain('这个链接已经失效'); expect(await open({ t: q.get('t')! })).toContain('这个链接已经失效'); expect(await open({ lang: 'zh', t: q.get('t')!.slice(0, 20) })).toContain('这个链接不完整')
+  })
   it('confirming once or twice makes one active reader and one welcome', async () => {
     await w.setting('double_opt_in', 'true')
     await w.subscribe({ email: 'a@example.com', language: 'en', frequency: 'daily' })

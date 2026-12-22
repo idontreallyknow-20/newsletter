@@ -13,6 +13,7 @@ import { COPY, SKY } from '@/lib/copy'
 import { covers, fitting, SCENES, type Cover } from '@/lib/covers'
 import { coverMap } from '@/lib/cover-map'
 import { ARTICLES } from '@/lib/articles'
+import { fit } from '@/app/share/card'
 import { PRINT } from '@/components/site/art/print'
 import { describe as summary } from '@/lib/describe'
 import { figureLabel, frontPage, issueNumber, mainFigure, plain, sentences, sourcesIn } from '@/lib/frontpage'
@@ -78,6 +79,15 @@ describe('the figure and the words beside it', () => {
     expect(figureLabel('Yesterday the Bank of Canada quietly raised its policy rate to 2.75% and left the door open to more of the same.', '2.75%')).toBe(null)
   })
   it('never turns a fall into a rise by cutting the verb', () => { expect(figureLabel('Gasoline was up 30.9% from a year earlier.', '30.9%')).toMatch(/up/) })
+})
+
+describe('the headline on a share picture', () => {
+  it('gets smaller only when it would reach the roofs, or when a long word would not fit', () => {
+    const en = (t: string, width = 540) => fit(t, width, 345, [92, 80, 70, 62, 54], 0.94)
+    expect(en('Inflation fell to 2.4%')).toBe(92); expect(en('Open weights versus closed labs, as an economics question')).toBe(70)
+    expect(en('The CUSMA review and what tariffs do to an Ontario factory', 396)).toBe(70); expect(en('word '.repeat(90))).toBe(54); expect(en('Antidisestablishment', 440)).toBeLessThan(62)
+    expect(fit('加拿大就业回暖，周三加息几成定局', 396, 260, [70, 58, 50], 1.22)).toBe(58)
+  })
 })
 
 describe('the picture on the cover', () => {

@@ -23,13 +23,28 @@ const dots = Array.from({ length: 98 }, (_, i) => `<path d="M${(i % 2) * 5 - 5} 
 const NIGHT = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><path fill="#101a38" d="M0 0h1200v630H0z"/><g stroke="#e6e8e4" stroke-linecap="round" stroke-dasharray="0 10">${dots}</g></svg>`
 const ROOFS = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><path fill="#101a38" d="M0 630V500l38-34 38 34h20v-30h70v36h22v-48l26-10h30l26 10v44h30l44-40 44 40h18v-26h84v30h24l40-38 40 38h20v-50h70v52h26l42-40 42 40h22v-28h80v30h24l40-36 40 36h20v-44h72v46h24l36-32 36 32v122z"/><path fill="#ffcf70" d="M112 484h14v16h-14zM134 484h14v16h-14zM226 474h14v18h-14zM466 494h14v14h-14zM628 474h14v16h-14zM650 474h14v16h-14zM860 500h14v14h-14zM1084 482h14v16h-14z"/></svg>'
 
+/** How wide the headline may be beside the pictures that reach far to the left under it. */
+const ROOM: Partial<Record<Cover, number>> = { queue: 396, streetcar: 396, bridge: 396, loaf: 440, ship: 440, factory: 450, island: 460 }
+/** How wide a word prints, in parts of its height. A Chinese character is square, and these letters are narrow. */
+const wide = (word: string) => [...word].reduce((n, c) => n + (/[\u3000-\uffef]/.test(c) ? 1 : /[\s,.'’:;!|fijlrtI]/.test(c) ? 0.24 : /[A-Zmw%]/.test(c) ? 0.54 : 0.44), 0)
+/** The biggest of these sizes at which the headline ends `tall` pixels down, above the roofs. */
+export function fit(title: string, width: number, tall: number, sizes: number[], leading: number): number {
+  const words = (title.match(/[\u3000-\uffef]|[^\s\u3000-\uffef]+\s*/g) ?? []).map(w => [wide(w.trimEnd()), wide(w)])
+  return sizes.find(size => {
+    let lines = 1, x = 0
+    for (const [ink, step] of words) { if (x && (x + ink) * size > width * 0.98) { lines++; x = 0 } x += step }
+    return lines * size * leading <= tall && words.every(([ink]) => ink * size <= width)
+  }) ?? sizes.at(-1)!
+}
+
 /** An issue's own picture beside its headline. */
 async function covered({ title, foot, zh, cover }: { title: string; foot: string; zh: boolean; cover: Cover }) {
   const parts = PRINT[cover].map(p => (p === 'move' && SCENES[cover] && 'fades' in SCENES[cover] ? null : p)).filter(p => p !== null)
   if ('behind' in SCENES[cover]) parts.reverse()
   const [head, han, ...art] = await Promise.all([file('headline.ttf'), zh ? chinese(title + foot) : null, ...parts.map(p => readFile(path.join(process.cwd(), 'public/art', `${cover}-${p}.svg`)))])
   const show = zh && !han ? '' : title, line = zh && !han ? 'dailybriefhq.com' : foot
-  const big = zh ? (show.length > 18 ? 58 : 70) : show.length > 60 ? 70 : show.length > 44 ? 80 : 92
+  const width = ROOM[cover] ?? (zh ? 560 : 540), sizes = zh ? [70, 58, 50] : [92, 80, 70, 62, 54]
+  const big = fit(show, width, zh ? 260 : 345, sizes.slice(zh ? Number(show.length > 18) : show.length > 60 ? 2 : Number(show.length > 44)), zh ? 1.22 : 0.94)
   const at = { position: 'absolute' as const, top: 0, left: 0 }
   return new ImageResponse(
     (
@@ -42,7 +57,7 @@ async function covered({ title, foot, zh, cover }: { title: string; foot: string
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', width: '100%', height: '100%', padding: '36px 48px 26px' }}>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <div style={{ display: 'flex', alignItems: 'baseline', fontSize: 46, letterSpacing: '-0.02em', lineHeight: 1 }}>Daily<div style={{ width: 9, height: 9, borderRadius: 99, background: '#f0431e', margin: '0 4px' }} />Brief</div>
-            {show && <div style={{ display: 'flex', marginTop: 20, maxWidth: zh ? 560 : 540, fontSize: big, lineHeight: zh ? 1.22 : 0.94, letterSpacing: zh ? 0 : '-0.02em' }}>{show}</div>}
+            {show && <div style={{ display: 'flex', marginTop: 20, maxWidth: width, fontSize: big, lineHeight: zh ? 1.22 : 0.94, letterSpacing: zh ? 0 : '-0.02em' }}>{show}</div>}
           </div>
           <div style={{ display: 'flex', fontSize: 34, color: '#ffcf70' }}>{line}</div>
         </div>

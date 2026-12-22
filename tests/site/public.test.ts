@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { COPY } from '@/lib/copy'
+import { COPY, dateText } from '@/lib/copy'
 import { asked, choose, excerpt, fold, instead, matcher, pieces, search, type Index } from '@/lib/find'
 import { printed } from '@/lib/printed'
 import { personJsonLd } from '@/lib/seo'
@@ -54,6 +54,16 @@ describe('search reads the whole issue', () => {
     expect(choose('inf', hit => hit('inflation fell'))).toEqual(['inf*']); expect(choose('ai', hit => hit('ai and air'))).toEqual(['ai']); expect(matcher(['inf*'])('inflation fell')).toBe(true)
     expect(choose('央行加息', hit => hit('央行加息了'))).toEqual(['央行加息']); expect(choose('央行加息', hit => hit('加息的是央行'))).toEqual(['央行', '加息'])
   })
+  it('a word of two characters is never looked up as two loose ones', () => {
+    const loose = { issues: [{ title: '房租和物价', href: '/zh/issues/d', date: '2026-12-09', figure: null, heads: '', text: '房租没动，物价上涨。' }], words: [] }, found = (q: string) => search(loose, q, 'zh', date).issues.length
+    expect([found('房价'), found('房价上涨'), found('物价'), found('物价房租')]).toEqual([0, 0, 1, 1]); expect(choose('月供涨吗', () => false)).toEqual(['月供涨吗'])
+  })
+  it('a month and a day are one date, in either language and any order', () => {
+    const days = { issues: ['2026-12-09', '2026-12-19', '2026-12-10', '2026-11-09'].map(d => ({ title: d === '2026-12-10' ? 'The day after December 9' : 'December, and 9 more', href: d, date: d, figure: null, heads: '', text: '' })), words: [] }
+    for (const lang of ['en', 'zh'] as const) for (const q of ['December 9', 'Dec 9', 'dec. 9th', '9 December', '9th of Dec', 'December 9, 2026', '12月9日', '12月9号', '2026年12月9日', '１２月９日']) expect([q, search(days, q, lang, d => dateText(d, lang)).issues.map(i => i.date).sort()]).toEqual([q, ['2026-12-09', '2026-12-10']])
+    expect(['december 2.4%', 'december 24,000', 'dec 45', 'march 2026', '$25 march'].flatMap(q => asked(q)).join(' ')).toBe('december 2.4% december 24,000 dec 45 march 2026 $25 march')
+    expect(pieces('Out on Dec. 9 and 12月9日, not Dec. 19', asked('december 9')).filter((_, i) => i % 2)).toEqual(['Dec. 9', '12月9日']); expect(search(days, 'December 30', 'en', date).issues).toEqual([])
+  })
   it('a number is one word, commas and points included, and never the tail of another', () => {
     const has = (q: string, text: string) => matcher(asked(q))(fold(text)), marks = (q: string, text: string) => pieces(text, asked(q)).filter((_, i) => i % 2)
     expect(asked('6,000 jobs, rates')).toEqual(['6,000', 'jobs', 'rates'])
@@ -94,6 +104,14 @@ describe('the sign-up form fits a phone', () => {
   it('the button drops under the box when there is no room to type', () => { expect(css).toMatch(/\.join-row \{[^}]*flex-wrap: wrap/); expect(css).toMatch(/\.join-row input \{ flex: 1000 1 11rem/) })
   it('the confirmation is never laid out in the form’s two columns, and the note has 8rem or a row to itself', () => { expect(css).not.toMatch(/\.sun-form \.join (?:\{|>)/); expect(css).toMatch(/\.sun-form \.join:not\(\.join--done\) \{[^}]*flex-wrap: wrap/); expect(css).toMatch(/\.sun-form [^{]*\.join-note \{ flex: 1 1 8rem/) })
   it('forced colours are set after the switch rules they must beat', () => { const kit = readFileSync('app/kit.css', 'utf8'); expect(kit.indexOf('forced-colors')).toBeGreaterThan(kit.lastIndexOf('.k-switch:active')) })
+})
+
+describe('without a script', () => {
+  const css = readFileSync('app/site.css', 'utf8')
+  it('nothing is shown that needs one', () => {
+    expect(css).toMatch(/@media \(scripting: none\) \{ \.js \{ display: none !important; \}/)
+    for (const [file, what] of [['Archive', 'arch-tools js'], ['Archive', 'arch-clock js'], ['Actions', 'acts js']]) expect(readFileSync(`components/site/${file}.tsx`, 'utf8')).toContain(`className="${what}"`)
+  })
 })
 
 describe('what the public pages claim', () => {
@@ -162,6 +180,16 @@ describe('the pages a signed link opens', () => {
       expect([path, a.h1, b.h1, c.h1]).toEqual([path, zh, en, zh])
       expect(a.twin.pathname).toBe(`/${path}`); expect(Object.fromEntries(b.twin.searchParams)).toMatchObject(q)
     }
+  })
+  it('claim only what a signed link proves', async () => {
+    process.env.EMAIL_TOKEN_SECRET = w.SECRET
+    const { signReaderGrant } = await import('@/lib/secret'), t = (purpose: 'confirm' | 'undo', ms: number) => signReaderGrant({ email: 'li@example.com', language: 'en', frequency: 'daily', purpose, exp: Date.now() + ms })
+    const h1 = async (path: 'confirm' | 'unsubscribed', q: Record<string, string>) => [(await show(path, q)).h1, (await show(path, { ...q, page: 'zh' })).h1]
+    for (const q of [{ done: 'no' }, { done: '1' }, { done: 'back', t: 'x.y' }, {}]) expect(await h1('confirm', q as Record<string, string>)).toEqual(['That link is not complete.', '这个链接不完整。'])
+    for (const q of [{}, { t: 'x.y' }]) expect(await h1('unsubscribed', q as Record<string, string>)).toEqual(['Want to leave the list?', '想退订吗？'])
+    expect(await h1('confirm', { done: '1', t: t('confirm', 1e6) })).toEqual(['You’re on the list.', '订阅成功。']); expect(await h1('confirm', { done: 'back', t: t('undo', -1) })).toEqual(['You’re back on the list.', '欢迎回来。'])
+    expect(await h1('confirm', { t: t('confirm', -1) })).toEqual(['That link has expired.', '这个链接已经失效。']); expect((await h1('unsubscribed', { t: t('undo', -1) }))[0]).toBe('You’re off the list.')
+    const late = await show('confirm', { t: t('undo', -1) }); expect(late.h1).toBe('That button no longer works.'); expect(late.html).toContain('one hour'); expect(late.html).not.toContain('7 days')
   })
   it('a link that fails its signature keeps its message, and the address is not repeated', async () => {
     const a = await show('preferences', { email: 'li@example.com', token: '0'.repeat(64), lang: 'zh' }), b = await show('preferences', Object.fromEntries(a.twin.searchParams))

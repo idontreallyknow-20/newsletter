@@ -43,7 +43,7 @@ export function verifyAction(action: string, token: string): boolean {
 }
 
 export const signReaderGrant = (grant: Grant) => signGrant(grant, signingSecret())
-/** New kind of link, so nothing old needs the password. */
+/** New kind of link, so nothing old needs the password. With `now` at 0 it also reads one that has expired: what it was for, never permission. */
 export function verifyReaderGrant(token: string, now = Date.now()): Grant | null {
   const secret = process.env.EMAIL_TOKEN_SECRET?.trim()
   return secret ? readGrant(token, secret, now) : null

@@ -106,6 +106,26 @@ describe('the unsubscribe page', () => {
     expect(await w.reader('a@example.com')).toMatchObject({ status: 'active', language: 'zh', frequency: 'daily' })
     expect(w.resend.mails).toHaveLength(0) // a change of mind is not a new signup
   })
+  it('stays in the language the page was switched to, through leaving and coming back', async () => {
+    await w.addReader('a@example.com', { language: 'en' })
+    const q = new URL((await links('a@example.com')).unsubscribe).searchParams, hidden = (html: string) => Object.fromEntries([...html.matchAll(/<input type="hidden" name="(\w+)" value="([^"]*)"/g)].map(m => [m[1], m[2]]))
+    q.set('page', 'zh'); const { POST } = await import('@/app/api/unsubscribe/route'), confirm = await import('@/app/api/confirm/route')
+    const gone = w.where(await POST(w.form('/api/unsubscribe', hidden(await unsubscribePage(q))))); expect([gone.path, gone.q.get('page')]).toEqual(['/unsubscribed', 'zh'])
+    const after = await w.page(() => import('@/app/(en)/unsubscribed/page') as never, gone.q); expect(after).toContain('你已退订')
+    const back = w.where(await confirm.POST(w.form('/api/confirm', hidden(after)))); await w.settle()
+    expect(await w.page(() => import('@/app/(en)/confirm/page') as never, back.q)).toContain('欢迎回来')
+  })
+  it('pressed by someone who was never on the list, it says they are off it and nothing more', async () => {
+    const { POST } = await import('@/app/api/unsubscribe/route'), { path, q } = w.where(await POST(w.form('/api/unsubscribe', { ...Object.fromEntries(new URL((await links('a@example.com')).unsubscribe).searchParams), page: '1' })))
+    expect(path).toBe('/unsubscribe'); expect(await unsubscribePage(q)).toContain('already off the list')
+  })
+  it('an undo pressed too late gets its own answer', async () => {
+    w.at('2026-07-15T12:00:00Z'); await w.addReader('a@example.com', { status: 'unsubscribed', language: 'zh' })
+    const t = (await import('@/lib/links')).undoToken({ email: 'a@example.com', language: 'zh', frequency: 'daily' }), { POST } = await import('@/app/api/confirm/route')
+    w.at('2026-07-15T13:00:01Z')
+    const html = await w.page(() => import('@/app/(en)/confirm/page') as never, w.where(await POST(w.form('/api/confirm', { t }))).q)
+    expect(html).toContain('一小时'); expect(html).not.toContain('7天')
+  })
   it('the undo runs out after an hour and can not be edited', async () => {
     w.at('2026-07-15T12:00:00Z')
     await w.addReader('a@example.com', { status: 'unsubscribed' })
@@ -149,6 +169,13 @@ describe('preferences', () => {
     expect(w.where(res)).toMatchObject({ path: '/preferences' })
     expect(await w.reader('a@example.com')).toMatchObject({ frequency: 'weekly', language: 'zh' })
     expect(await preferencesPage(w.where(res).q)).toContain('已保存')
+  })
+  it('stays in the language the page was switched to, after Save and after a mistake', async () => {
+    await w.addReader('a@example.com', { language: 'en' })
+    const f = await fieldsFor('a@example.com'), html = await preferencesPage({ ...f, page: 'zh' })
+    expect(html).toContain('<input type="hidden" name="read" value="zh"/>'); expect(await preferencesPage(f)).not.toContain('name="read"')
+    const saved = w.where(await save({ ...f, freq: 'weekly', lang: 'en', read: 'zh' })).q; expect(saved.get('page')).toBe('zh'); expect(await preferencesPage(saved)).toContain('已保存')
+    expect(w.where(await save({ ...f, read: 'zh' })).q.get('page')).toBe('zh'); expect(w.where(await save({ ...f, freq: 'daily', read: 'fr' })).q.get('page')).toBeNull()
   })
   it('never puts someone back on the list', async () => {
     await w.addReader('a@example.com', { status: 'unsubscribed' })

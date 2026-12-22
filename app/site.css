@@ -253,7 +253,7 @@ button, input { font: inherit; color: inherit; }
 [data-kind='next'] { box-shadow: inset 0 0 0 5px var(--sun); } [data-kind='next'] .day-empty { padding: clamp(12px, 1.3vw, 20px); color: var(--ink); }
 .day-wait { font: 800 clamp(1.75rem, 26cqi, 3.5rem)/.9 var(--head); font-stretch: 50%; letter-spacing: -.02em; }
 [data-kind='next'] .day-empty > :last-child { margin-top: auto; }
-.day-strip, .nojs { display: none; } @media (scripting: none) { .js { display: none; } .nojs { display: inline; } }
+.day-strip, .nojs { display: none; } @media (scripting: none) { .js { display: none !important; } .nojs { display: inline; } }
 @media (max-width: 760px) {
   .run-head, .long-head { grid-template-columns: minmax(0, 1fr); }
   .week, .days :is([data-kind='before'], [data-kind='ahead'], [data-kind='rest']), .days [data-kind='missed']:not([data-strip]), [data-strip] .day-empty { display: none; }
@@ -355,6 +355,8 @@ button, input { font: inherit; color: inherit; }
   .scene-sky { view-transition-name: sky; }
   .head:not(.head--front) { view-transition-name: bar; }
   html[data-shuffle] :is(.wall, .arch) > li { view-transition-name: var(--vt); }
+  /* Only the sheets are pictures while they move. The rest of the page stays itself, so the next press lands. */
+  html[data-shuffle], html[data-shuffle] .head { view-transition-name: none; } html[data-shuffle]::view-transition { pointer-events: none; }
 }
 ::view-transition-group(*) { animation-duration: .34s; animation-timing-function: cubic-bezier(.3, .9, .3, 1); }
 ::view-transition-group(headline) { animation-duration: .46s; animation-timing-function: cubic-bezier(.3, 1.12, .4, 1); z-index: 2; }
@@ -466,7 +468,8 @@ mark { background: var(--lamp); color: #101a38; }
 /* ---- the clock over the wall ---- */
 .page--arch { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(24px, 5vw, 88px); align-items: end; } .page--arch > * { grid-column: 1 / -1; min-width: 0; }
 .page--arch .page-h { font-size: clamp(min(3.25rem, 24vw), 9.4vw, 10.5rem); } :lang(zh) .page--arch .page-h { font-size: clamp(2.75rem, 8vw, 8.5rem); }
-@media (min-width: 861px) { .arch-top:not(:has(~ .arch-clock[hidden])) { grid-column: 1; } .arch-clock { grid-area: 1 / 2; } }
+/* Its place stays when the clock goes, so the row of choices is where it was for the next press. */
+@media (min-width: 861px) { .page--arch > .arch-top { grid-column: 1; } .arch-clock { grid-area: 1 / 2; } .arch-clock[hidden] { display: block; visibility: hidden; } }
 .clock { padding: clamp(14px, 1.5vw, 22px) clamp(16px, 1.8vw, 26px) clamp(14px, 1.4vw, 20px); background: #101a38; color: #e6e8e4; font: 500 1rem/1.4 var(--small); }
 .clock-at { display: block; font: 800 clamp(3.5rem, 7.4vw, 7.5rem)/.86 var(--f-headline), 'Headline Fallback', 'Headline Serif', serif; font-stretch: 50%; font-variant-numeric: tabular-nums lining-nums; letter-spacing: -.02em; color: #ffcf70; } .clock-at small { font: 600 1rem var(--small); letter-spacing: 0; }
 .clock-run { position: relative; margin: 10px 0 8px; }

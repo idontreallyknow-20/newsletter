@@ -17,8 +17,9 @@ export function readerLinks(email: string, baseUrl: string) {
   }
 }
 
+/** The language is also outside the signature, and before it, so a link that has expired or lost its end still opens in it. */
 export function grantLink(baseUrl: string, grant: Omit<Grant, 'exp'>): string {
-  return `${baseUrl}/confirm?t=${signReaderGrant({ ...grant, exp: Date.now() + CONFIRM_DAYS * DAY })}`
+  return `${baseUrl}/confirm?${grant.language === 'zh' ? 'lang=zh&' : ''}t=${signReaderGrant({ ...grant, exp: Date.now() + CONFIRM_DAYS * DAY })}`
 }
 
 /** After leaving, one hour to change your mind without another email. */

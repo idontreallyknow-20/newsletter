@@ -16,23 +16,28 @@ export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: st
   const [email, setEmail] = useState(''), [zh, setZh] = useState(lang === 'zh'), [freq, setFreq] = useState<Freq>('daily')
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle'), [confirm, setConfirm] = useState(false)
   const [error, setError] = useState(''), [hint, setHint] = useState<string | null>(null)
-  const input = useRef<HTMLInputElement>(null), after = useRef<HTMLDivElement>(null), warned = useRef(''), pressing = useRef(false)
+  const input = useRef<HTMLInputElement>(null), after = useRef<HTMLDivElement>(null), warned = useRef(''), pressing = useRef(false), later = useRef(0)
 
   // Something typed before the page woke up is already in the field.
   useEffect(() => { if (input.current?.value) setEmail(input.current.value) }, [])
   useEffect(() => { if (state === 'done') after.current?.focus({ preventScroll: true }) }, [state])
 
-  // On the way out of the box. If the reader is already pressing the button, the question is new to them, so that press must not send.
+  useEffect(() => {
+    const press = (e: MouseEvent) => { pressing.current = e.type === 'mousedown' }
+    document.addEventListener('mousedown', press, true); document.addEventListener('mouseup', press, true)
+    return () => { document.removeEventListener('mousedown', press, true); document.removeEventListener('mouseup', press, true); clearTimeout(later.current) }
+  }, [])
+
+  // On the way out of the box. The question takes a line and moves everything under it, so while something is being pressed it waits until that press has landed.
   function left() {
     const better = email ? suggestEmail(email) : null
-    setHint(better)
-    if (better && !pressing.current) warned.current = normalizeEmail(email)
-    pressing.current = false
+    const ask = () => { setHint(better); if (better) warned.current = normalizeEmail(email) }
+    if (pressing.current) document.addEventListener('mouseup', () => { later.current = window.setTimeout(ask) }, { once: true, capture: true }); else ask()
   }
   function wrong(message: string, focus = true) { setError(message); setState('idle'); if (focus) input.current?.focus() }
 
   async function send(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault(); pressing.current = false
+    e.preventDefault(); clearTimeout(later.current)
     if (state !== 'idle') return
     const clean = normalizeEmail(email)
     if (!email.trim()) return wrong(t.empty)
@@ -63,7 +68,7 @@ export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: st
     )
   }
   return (
-    <form className="join" method="post" action="/api/subscribe" onSubmit={send} onPointerDown={e => { pressing.current = Boolean((e.target as Element).closest('[type=submit]')) }} noValidate>
+    <form className="join" method="post" action="/api/subscribe" onSubmit={send} noValidate>
       <div className="join-row">
         <label className="sr" htmlFor={id}>{t.label}</label>
         <input ref={input} id={id} name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required

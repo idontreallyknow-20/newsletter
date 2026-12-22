@@ -23,7 +23,7 @@ export default function Actions({ lang, slug, title, path }: { lang: Lang; slug:
     setSaid(t.copied)
   }
   return (
-    <div className="acts">
+    <div className="acts js">
       <Listen lang={lang} />
       <Heart on={on} onChange={v => { setOn(v); keep(slug, v); setSaid(v ? t.keepHint : '') }} label={t.keep} onLabel={t.kept} />
       <Menu label={t.share}>

@@ -7,23 +7,23 @@ import { verifyReaderGrant } from '@/lib/secret'
 export const dynamic = 'force-dynamic'
 export async function generateMetadata(props: { searchParams: Promise<{ t?: string; lang?: string; page?: string }> }): Promise<Metadata> {
   const q = await props.searchParams, { t, lang } = q
-  return { title: inChinese(q, lang === 'zh' || (typeof t === 'string' && verifyReaderGrant(t)?.language === 'zh')) ? '确认邮箱' : 'Confirm your address', robots: { index: false, follow: true } }
+  return { title: inChinese(q, lang === 'zh' || (typeof t === 'string' && verifyReaderGrant(t, 0)?.language === 'zh')) ? '确认邮箱' : 'Confirm your address', robots: { index: false, follow: true } }
 }
 
 /** Opened from the "confirm" and "want back in?" emails. The button does it, not the visit. */
-export default async function ConfirmPage(props: { searchParams: Promise<{ t?: string; lang?: string; page?: string; done?: string; error?: string }> }) {
+export default async function ConfirmPage(props: { searchParams: Promise<{ t?: string; lang?: string; page?: string; done?: string; error?: string; undo?: string }> }) {
   const q = await props.searchParams
   const t = typeof q.t === 'string' ? q.t : ''
-  const grant = q.done ? null : verifyReaderGrant(t)
-  const zh = inChinese(q, q.lang === 'zh' || grant?.language === 'zh')
-  const back = q.done === 'back' || (grant && grant.purpose !== 'confirm')
+  const was = verifyReaderGrant(t, 0), grant = q.done ? null : verifyReaderGrant(t)
+  const zh = inChinese(q, q.lang === 'zh' || was?.language === 'zh')
+  const back = was && was.purpose !== 'confirm'
 
   return (
     <>
       <Header lang={zh ? 'zh' : 'en'} twin={twin('/confirm', q, zh)} />
       <main className="simple" id="main" lang={zh ? 'zh-CN' : undefined}>
         <div className="panel">
-          {q.done ? (
+          {q.done && was ? (
             <>
               <h1>{back ? (zh ? '欢迎回来。' : 'You’re back on the list.') : zh ? '订阅成功。' : 'You’re on the list.'}</h1>
               <p className="copy">{back ? (zh ? '下一期照常发出，多伦多时间早上7点到8点之间。' : 'The next issue goes out as usual, between 7:00 and 8:00 AM Toronto time.') : zh ? '欢迎邮件已经在路上了。' : 'A welcome email is on its way.'}</p>
@@ -40,9 +40,20 @@ export default async function ConfirmPage(props: { searchParams: Promise<{ t?: s
               {q.error === 'server' && <p className="field-error" role="alert">{zh ? '刚才没有成功，请再按一次。' : 'That did not go through. Press the button again.'}</p>}
               <form method="post" action="/api/confirm">
                 <input type="hidden" name="t" value={t} />
+                {q.page && <input type="hidden" name="read" value={zh ? 'zh' : 'en'} />}
                 <button className="btn btn--sun" type="submit">{back ? (zh ? '重新订阅' : 'Put me back on the list') : zh ? '确认订阅' : 'Confirm'}</button>
               </form>
               <p className="field-note">{zh ? '随时可以退订，每封邮件底部都有链接。' : 'You can leave at any time from the link at the bottom of every email.'}</p>
+            </>
+          ) : was?.purpose === 'undo' || q.undo ? (
+            <>
+              <h1>{zh ? '这个按钮已经失效。' : 'That button no longer works.'}</h1>
+              <p className="copy">{zh ? <>退订后一小时内可以直接反悔。现在请<a href="/zh/subscribe">再订阅一次</a>，我们会发一封邮件，按里面的按钮就能回来。</> : <>It works for one hour after you leave. <a href="/subscribe">Sign up again</a> and we will email you a button to come back.</>}</p>
+            </>
+          ) : !was && q.error !== 'link' ? (
+            <>
+              <h1>{zh ? '这个链接不完整。' : 'That link is not complete.'}</h1>
+              <p className="copy">{zh ? <>请重新打开邮件，按里面的按钮。如果还是不行，<a href="/zh/subscribe">再订阅一次</a>，我们会发一个新的。</> : <>Open the email again and press the button in it. If that does not work, <a href="/subscribe">sign up again</a> and we will send a new one.</>}</p>
             </>
           ) : (
             <>
