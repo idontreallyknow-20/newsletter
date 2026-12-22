@@ -25,4 +25,4 @@ To use a portrait on the site, put a JPEG at `public/joseph.jpg`; without it a m
 
 ## Built by
 
-Built by [Joseph Leung](https://josephleung-site.vercel.app), a Grade 11 student in Richmond Hill, Ontario.
+Built by [Joseph Leung](https://joseph-leung.vercel.app), a Grade 11 student in Richmond Hill, Ontario.
