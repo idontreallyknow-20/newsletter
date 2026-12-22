@@ -12,6 +12,7 @@ import { drafts, type Draft } from '@/lib/schema'
 import { rowId, isDay } from '@/lib/run'
 import { whoHas } from '@/lib/send-issue'
 import { isPublished, onSite } from '@/lib/site-copy'
+import { adminOnly } from '@/lib/admin-only'
 
 export interface OpenedDraft {
   date: string | null; draft: Draft | null; days: string[]; today: string; runsLeft: boolean
@@ -40,6 +41,8 @@ export interface OpenedDraft {
  * neither it opens the next morning an issue can still go out.
  */
 export async function GET(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   const q = new URL(req.url).searchParams, language = q.get('language') === 'zh' ? 'zh' : 'en'
   const id = rowId(q.get('draft')), asked = q.get('date')
   if ((q.has('draft') && !id) || (asked && asked !== 'none' && !isDay(asked))) return NextResponse.json({ error: 'There’s no such day or draft.' }, { status: 400 })

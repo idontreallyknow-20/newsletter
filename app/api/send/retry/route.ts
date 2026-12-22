@@ -13,6 +13,7 @@ import { drafts, type SentEmail } from '@/lib/schema'
 import { deliverIssue, findIssue, hasRecord, reviseUnsent, sameIssue, type Edition } from '@/lib/send-issue'
 import { revalidateSite } from '@/lib/revalidate'
 import { corrected } from '@/lib/site-copy'
+import { adminOnly } from '@/lib/admin-only'
 
 /**
  * "Send to those who missed it." Body: { issueDate } or { id }.
@@ -22,6 +23,8 @@ import { corrected } from '@/lib/site-copy'
  * get that same text, and `older` says that the saved one is another, or the page was put right on the site.
  */
 export async function POST(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   const deadline = Date.now() + 52_000
   try {
     const body = await req.json().catch(() => null)

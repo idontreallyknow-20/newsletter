@@ -6,6 +6,7 @@ import { getIssueDate } from '@/lib/schedule'
 import { loadSettings, senderFrom } from '@/lib/cron'
 import { whole } from '@/lib/run'
 import { closeDead } from '@/lib/send-issue'
+import { adminOnly } from '@/lib/admin-only'
 
 const DEFAULT_LIMIT = 50
 /** Readers a request nobody answered was for, so they may have it. */
@@ -13,6 +14,8 @@ const maybe = sql<number>`(SELECT count(*)::int FROM deliveries d WHERE d.sent_e
 
 /** What was sent, newest first. `today` is the issue of this morning, whatever else was sent since. */
 export async function GET(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     const { searchParams } = new URL(req.url)
     const limit = whole(searchParams.get('limit'), DEFAULT_LIMIT, 200)

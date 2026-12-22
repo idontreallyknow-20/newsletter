@@ -7,6 +7,7 @@ import { isDay } from '@/lib/run'
 import { closeDead } from '@/lib/send-issue'
 import { oneLine } from '@/lib/settings'
 import { fixOnSite } from '@/lib/site-copy'
+import { adminOnly } from '@/lib/admin-only'
 
 /**
  * "Fix it on the site": correct one edition of an issue that went out, on the
@@ -14,6 +15,8 @@ import { fixOnSite } from '@/lib/site-copy'
  * Body: { issueDate, language, subject, previewText, bodyMarkdown, writtenBy?, base }.
  */
 export async function POST(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     const body = await req.json().catch(() => null)
     const words = { subject: oneLine(body?.subject, 250), previewText: oneLine(body?.previewText, 200) || null, bodyMarkdown: typeof body?.bodyMarkdown === 'string' ? body.bodyMarkdown.trim() : '' }

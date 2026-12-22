@@ -8,9 +8,12 @@ import { ensureSchema } from '@/lib/ensure-schema'
 import { isErased } from '@/lib/erase'
 import { isDay, rowId } from '@/lib/run'
 import { deliveryCounts, findIssue } from '@/lib/send-issue'
+import { adminOnly } from '@/lib/admin-only'
 
 /** Who got one issue and who did not. ?issueDate=YYYY-MM-DD or ?id=. Dashboard only (middleware). */
 export async function GET(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   const q = new URL(req.url).searchParams
   const id = rowId(q.get('id')) ?? undefined, issueDate = q.get('issueDate') ?? undefined
   if ((q.has('id') && !id) || (issueDate && !isDay(issueDate))) return NextResponse.json({ error: 'There’s no such day or issue' }, { status: 400 })

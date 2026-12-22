@@ -10,10 +10,13 @@ import { ensureSchema } from '@/lib/ensure-schema'
 import { closeDead } from '@/lib/send-issue'
 import { warnings } from '@/lib/missed'
 import { evaluateSend, nextSendLabel, normalizeFrequency, getIssueDate, weeklyDay } from '@/lib/schedule'
+import { adminOnly } from '@/lib/admin-only'
 
 const SCHEDULE_KEYS = ['schedule_frequency', 'autosend_enabled', 'schedule_day', 'ai_drafts'] as const
 
 export async function GET() {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     await ensureSchema()
     await closeDead()
@@ -49,6 +52,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const denied = await adminOnly()
+  if (denied) return denied
   try {
     const body = await req.json()
     for (const key of SCHEDULE_KEYS) {
