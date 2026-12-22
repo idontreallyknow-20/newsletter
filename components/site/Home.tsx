@@ -49,7 +49,7 @@ export default async function Home({ lang }: { lang: Lang }) {
             <Mark lang={lang} className="mark-night" />
             <Mark lang={lang} className="mark-day" />
             <div className="sun-words">
-              <div className="sun-title" data-flip="night">
+              <div className="sun-title" data-flip="">
                 {lang === 'zh' ? <h1><span className="sr">Daily Brief：每天早上7点，</span>把经济和AI讲清楚</h1> : <h1><span className="sr">Daily Brief. </span>{t.title}</h1>}
                 <p><span>{t.deck}</span></p>
               </div>

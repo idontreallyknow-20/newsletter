@@ -11,6 +11,11 @@ export default function Lost({ lang }: { lang: Lang }) {
         <h1 className="page-h">{t.title}</h1>
         <p>{t.body}</p>
         <p className="row"><a className="btn btn--sun" href={home(lang)}>{t.home}</a><a className="btn btn--line" href={at(lang, '/issues')}>{t.archive}</a></p>
+        <picture>
+          <source media="(prefers-reduced-motion: no-preference)" srcSet="/sky/doorstep.svg#wag" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="lost-pic" src="/sky/doorstep.svg" alt="" width={1440} height={1000} decoding="async" />
+        </picture>
       </main>
       <Footer lang={lang} />
     </>

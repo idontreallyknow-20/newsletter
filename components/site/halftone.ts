@@ -15,11 +15,16 @@ uniform float uCell, uLight, uSoft, uLit, uFade, uLens, uSunset;
 uniform vec3 uSun; // x, y (from the top), radius
 uniform vec2 uPtr;
 uniform vec3 uPaper, uInk, uHot, uLamp;
+uniform vec4 uWords; // where the headline is: left, top, right, bottom
+uniform float uRim, uTurn; // how far round it the dots grow back; the height where it changes ink
 
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
 float cloud(vec2 p){ return .55*noise(p)+.28*noise(p*2.1+7.)+.17*noise(p*4.3+3.); }
+
+// Behind the headline the press holds back: fine dots while it is night there, few once it is day. It ends like a cloud, not like a box.
+float calm(vec2 q){ return 1.-smoothstep(0.,uRim,length(max(max(uWords.xy-q,q-uWords.zw),0.))*(.4+1.4*cloud(q/uRim*vec2(.7,1.6)))); }
 
 mat2 turn(float a){ return mat2(cos(a),sin(a),-sin(a),cos(a)); }
 
@@ -37,7 +42,7 @@ float night(vec2 q, vec2 cell){
   cov-=uSunset*.5*exp(-pow(max(0.,d-uSun.z/uRes.y)*5.,1.4));
   float far=texture2D(uStreet,vec2(q.x/uRes.x,q.y/uRes.y)).b;
   cov=mix(cov,max(cov*.6+.42,.5),far*(.35+.65*n)*.96);
-  return clamp(cov,0.,.97);
+  return mix(clamp(cov,0.,.97),step(q.y,uTurn)*.94,calm(q));
 }
 float warm(vec2 q){
   float up=1.-q.y/uRes.y;
@@ -45,7 +50,7 @@ float warm(vec2 q){
   float band=exp(-pow((up-uLight*.62)/(.2+uSoft*.6),2.));
   float d=distance(q,uSun.xy)/uRes.y;
   float glow=.62*exp(-pow(max(0.,d-uSun.z/uRes.y)*4.2,1.2)); // thinner than the disc, or the sun is lost in its own light
-  return clamp((band*(.28+.42*k)+glow)*uSunset,0.,.72);
+  return clamp((band*(.28+.42*k)+glow)*uSunset,0.,.72)*(1.-.7*calm(q));
 }
 float dots(vec2 u,float cov,float aa){
   float f=.5+.25*(cos(6.28318*u.x)+cos(6.28318*u.y));
@@ -82,7 +87,7 @@ void main(){
   gl_FragColor=vec4(col,1.);
 }`
 
-export interface Sky { light: number; soft: number; lit: number; glow: number; sun: [number, number, number]; fade: number; lens: number; pointer: [number, number]; cell?: number }
+export interface Sky { light: number; soft: number; lit: number; glow: number; sun: [number, number, number]; fade: number; lens: number; pointer: [number, number]; cell?: number; turn?: number }
 
 const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number]
 export const INKS = { paper: '#E6E8E4', ink: '#101A38', hot: '#F0431E', lamp: '#FFCF70' }
@@ -121,10 +126,13 @@ export function printSky(canvas: HTMLCanvasElement, anyway = false) {
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, drawStreet(canvas.width, canvas.height, room * dpr, ground * dpr, plan, quiet.map(q => q.map(v => v * dpr) as Box)))
       gl.uniform2f(u('uRes'), canvas.width, canvas.height)
+      const [x, y, a, b] = quiet[0] ?? [-1e4, -1e4, 0, 0]
+      gl.uniform4f(u('uWords'), x * dpr, y * dpr, (x + a) * dpr, (y + b) * dpr); gl.uniform1f(u('uRim'), 90 * dpr)
     },
     draw(s: Sky) {
       gl.uniform1f(u('uCell'), (s.cell ?? 6.5) * dpr)
       gl.uniform1f(u('uLight'), s.light); gl.uniform1f(u('uSoft'), s.soft); gl.uniform1f(u('uLit'), s.lit); gl.uniform1f(u('uSunset'), s.glow)
+      gl.uniform1f(u('uTurn'), (s.turn ?? 1e4) * dpr)
       gl.uniform1f(u('uFade'), s.fade); gl.uniform1f(u('uLens'), s.lens)
       gl.uniform3f(u('uSun'), s.sun[0] * dpr, s.sun[1] * dpr, s.sun[2] * dpr)
       gl.uniform2f(u('uPtr'), s.pointer[0] * dpr, s.pointer[1] * dpr)

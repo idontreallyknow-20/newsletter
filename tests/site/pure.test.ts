@@ -184,7 +184,7 @@ describe('a chart', () => {
   it('prints its numbers as exactly as the page above it does', () => {
     const said = (slug: string) => [...renderToStaticMarkup(Figure({ figure: ARTICLES.find(a => a.slug === slug)!.figure, id: 'f' })).matchAll(/<text[^>]*>([^<]*)</g)].map(m => m[1])
     const rate = said('bank-of-canada-rate-path-ontario-households')
-    expect(rate.filter(t => t.endsWith('%'))).toEqual(['1.25%', '2.5%', '3.75%', '5%', '2.25%'])
+    expect(rate.filter(t => t.endsWith('%'))).toEqual(['1%', '2%', '3%', '4%', '5%', '2.25%', '1%', '2%', '3%', '4%', '5%', '2.25%']) // the wide chart, then the phone's
     for (const a of ARTICLES) for (const t of said(a.slug)) expect([a.slug, t]).toEqual([a.slug, expect.stringMatching(/^[^.]*(?:\.\d{1,2}(?!\d))?[^.]*$/)])
   })
 })

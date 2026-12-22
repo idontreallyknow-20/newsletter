@@ -56,7 +56,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
       const caption = says.textContent // what the still picture shows
       const flips = [...el.querySelectorAll<HTMLElement>('[data-flip]')]
       const nav = document.querySelector<HTMLElement>('.head')
-      let W = 0, H = 0, R = 0, G = 0, low = 0, girth = 0, span = 1, still: Box[] = [], dx = 0, dy = 0, dr = 0, tops: number[] = []
+      let W = 0, H = 0, R = 0, G = 0, low = 0, girth = 0, span = 1, still: Box[] = [], dx = 0, dy = 0, dr = 0, tops: number[] = [], rows: [number, number][] = []
       let want = 0, p = -1, frame = 0, spoke = -1
       let intro = performance.now(), lens = 0, lensTo = 0, px = 0, py = 0
       const day = dawn(moments[0].at, sunrise)
@@ -100,7 +100,9 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         W = s.width; H = s.height; R = r; G = g; still = quiet
         span = Math.max(1, el.offsetHeight - H)
         dx = d.left + d.width / 2 - s.left; dy = d.top + d.height / 2 - s.top; dr = d.width / 2
-        tops = flips.map(f => { const r = f.getBoundingClientRect(); return (r.top + r.height / 2 - s.top) / H })
+        tops = flips.map(f => f.getBoundingClientRect().top - s.top)
+        const set = document.createRange(); set.selectNodeContents(find('.sun-title h1').lastChild!)
+        rows = [...set.getClientRects(), ...find('.sun-title p span').getClientRects()].map(b => [b.top - s.top, b.bottom - s.top])
         if (fresh) sky.size(W, H, R, G, quiet)
         k = clamp(Math.min(free - 8, H * 0.145) / 71, 0.8, 3)
         top = Math.max(0, H - G - Math.max(R * 1.15, k * 96))
@@ -142,14 +144,17 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
           sun: [mix(W * (low ? 0.3 : 0.525), dx, over), mix(mix(H * 1.05, H * (low || 0.56), up), dy, climb), mix(big, dr, dock)],
           fade: 1, lens, pointer: [px, py], cell: 6.5,
         }
+        const line = clamp(1 - light, 0, 1) // where ink turns to paper, from the top
+        // The headline changes ink a line at a time, and the print behind it with it.
+        const next = rows.findIndex(([a, b]) => (a + b) / 2 > line * H)
+        s.turn = next < 0 ? H : next ? (rows[next - 1][1] + rows[next][0]) / 2 : 0
         const born = clamp((now - intro) / 900)
         if (born < 1) { const e = 1 - (1 - born) ** 4; s.cell = mix(34, 6.5, e); s.fade = mix(0.8, 1, e) }
         sky.draw(s)
         perform()
 
-        const line = clamp(1 - light, 0, 1) // where ink turns to paper, from the top
         stage.style.setProperty('--line', `${(line * 100).toFixed(2)}%`)
-        flips.forEach((f, i) => { const day = tops[i] > line; if ((f.dataset.flip === 'day') !== day) f.dataset.flip = day ? 'day' : 'night' })
+        flips.forEach((f, i) => f.style.setProperty('--turn', `${(s.turn! - tops[i]).toFixed(1)}px`))
         if (nav) { const d = line < 0.04 ? 'day' : 'night'; if (nav.dataset.sky !== d) nav.dataset.sky = d }
         stage.dataset.sun = dock > 0.995 ? 'docked' : 'free'
         const down = p > day.seven + FLIGHT * 0.95
@@ -264,7 +269,7 @@ export default function Sunrise({ moments, sunrise, children }: { moments: Momen
         window.removeEventListener('scroll', scroll); document.removeEventListener('visibilitychange', ask)
         stage.removeEventListener('pointermove', move); stage.removeEventListener('pointerleave', out)
         stage.style.removeProperty('--line'); delete stage.dataset.sun
-        says.textContent = caption; flips.forEach(f => { f.dataset.flip = 'night' })
+        says.textContent = caption; flips.forEach(f => f.style.removeProperty('--turn'))
         if (nav) delete nav.dataset.sky
       }
       stop = () => { canvas.removeEventListener('webglcontextlost', lost); stopAll(); delete el.dataset.live; el.dataset.still = '' }
