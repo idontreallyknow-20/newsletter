@@ -158,18 +158,18 @@ describe('the calendar', () => {
     expect([at(6), at(7), at(11), at(12), at(23)]).toEqual([['18', 'next', 0], ['19', 'today', 0], ['19', 'today', 0], ['19', 'missed', 1], ['19', 'missed', 1]])
     expect(at(8, [day, ...dates])).toEqual(['19', 'issue', 0])
   })
+  it('a day the schedule never sends is a plain day, and the next issue is on a day it does', () => {
+    const weekdays = (d: string) => isSendDay('weekdays', d), dates = ['2026-12-16', '2026-12-17']
+    const at = (day: string, hour: number, sends = weekdays) => { const d = due(dates, day, hour, sends), c = calendar(dates, day, d.next, d.over, 5, sends); return { next: d.next, missed: c.missed, k: kinds(c), end: c.days.at(-1)!.date } }
+    const sat = at('2026-12-19', 14)
+    expect([sat.next, sat.missed, sat.k['2026-12-18'], sat.k['2026-12-19'], sat.k['2026-12-20'], sat.k['2026-12-21'], sat.end]).toEqual(['2026-12-21', 1, 'missed', 'rest', 'ahead', 'next', '2026-12-26'])
+    const tue = at('2026-12-22', 6); expect([tue.next, tue.missed, tue.k['2026-12-19'], tue.k['2026-12-20'], tue.k['2026-12-21']]).toEqual(['2026-12-22', 2, 'rest', 'rest', 'missed'])
+    expect(at('2026-12-18', 8).next).toBe('2026-12-21'); expect(at('2026-12-18', 8).k['2026-12-18']).toBe('today')
+    const never = at('2026-12-19', 6, () => false); expect([never.next, never.missed, never.k['2026-12-18'], Object.values(never.k).includes('next')]).toEqual(['', 0, 'rest', false])
+  })
   it('is empty before the first issue', () => { expect(calendar([], '2026-12-10', '2026-12-11')).toEqual({ days: [], missed: 0 }) })
 })
 
-describe('Toronto sunrise', () => {
-  // Published times, to the minute: timeanddate.com for Toronto.
-  it.each([['2026-12-22', '7:48 AM'], ['2026-06-21', '5:36 AM']])('%s', (d, t) => { expect(clockText(sunriseMinutes(d))).toBe(t) })
-  it('knows the preview job moves with the clocks', () => { expect(clockText(localMinutes('2026-12-22', 540))).toBe('4:00 AM'); expect(clockText(localMinutes('2026-07-01', 540))).toBe('5:00 AM') })
-})
-
-describe('is the next issue going out?', () => {
-  const on = { autosend_enabled: 'true', schedule_frequency: 'daily', schedule_day: '1' }
-  const item = (o: Partial<PreviewItem> = {}): PreviewItem => ({ issueDate: '2026-12-22', source: 'database', subject: 'S', previewText: '', words: 600, hasZh: true, previewSentAt: '2026-12-22T09:02:00Z', skipped: false, sent: false, blocker: null, reason: null, tooLongKb: null, html: 'x', zhHtml: null, draftId: 1, zhDraftId: null, writtenBy: 'ai', authorKnown: true, changed: false, zhStale: false, ...o })
 describe('a chart', () => {
   it('prints its numbers as exactly as the page above it does', () => {
     const said = (slug: string) => [...renderToStaticMarkup(Figure({ figure: ARTICLES.find(a => a.slug === slug)!.figure, id: 'f' })).matchAll(/<text[^>]*>([^<]*)</g)].map(m => m[1])
@@ -186,6 +186,15 @@ describe('did you mean', () => {
   })
 })
 
+describe('Toronto sunrise', () => {
+  // Published times, to the minute: timeanddate.com for Toronto.
+  it.each([['2026-12-22', '7:48 AM'], ['2026-06-21', '5:36 AM']])('%s', (d, t) => { expect(clockText(sunriseMinutes(d))).toBe(t) })
+  it('knows the preview job moves with the clocks', () => { expect(clockText(localMinutes('2026-12-22', 540))).toBe('4:00 AM'); expect(clockText(localMinutes('2026-07-01', 540))).toBe('5:00 AM') })
+})
+
+describe('is the next issue going out?', () => {
+  const on = { autosend_enabled: 'true', schedule_frequency: 'daily', schedule_day: '1' }
+  const item = (o: Partial<PreviewItem> = {}): PreviewItem => ({ issueDate: '2026-12-22', source: 'database', subject: 'S', previewText: '', words: 600, hasZh: true, previewSentAt: '2026-12-22T09:02:00Z', skipped: false, sent: false, blocker: null, reason: null, tooLongKb: null, html: 'x', zhHtml: null, draftId: 1, zhDraftId: null, writtenBy: 'ai', authorKnown: true, changed: false, zhStale: false, ...o })
   const six = '2026-12-22T11:00:00Z'
   const ask = (now: string, items: PreviewItem[] = [], latest: Parameters<typeof morning>[0]['latest'] = null, settings: Record<string, string> = on) => morning({ now: new Date(now), settings, items, latest })
 
