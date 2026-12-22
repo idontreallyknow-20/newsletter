@@ -102,6 +102,13 @@ describe('who gets which issue', () => {
   })
 })
 
+it('the form, the welcome email and the send name the same weekly day', async () => {
+  await w.setting('schedule_frequency', 'weekdays'); await w.setting('schedule_day', '0')
+  const { sendingDay } = await import('@/lib/sending-day'); expect(await sendingDay()).toBe(5)
+  await w.subscribe({ email: 'a@example.com', frequency: 'weekly' }); expect(to('a@example.com')[0].text).toContain('Friday')
+  await w.readyIssue('2026-07-17', { zh: false }); await w.setting('schedule_frequency', 'weekdays'); w.at('2026-07-17T11:05:00Z'); await w.runSend(); expect(to('a@example.com')).toHaveLength(2)
+})
+
 describe('the page behind the email', () => {
   it('opens for the first readers while the rest are still being sent', async () => {
     await w.addReaders(150); await w.readyIssue(DAY, { zh: false }); w.at(`${DAY}T11:05:00Z`)

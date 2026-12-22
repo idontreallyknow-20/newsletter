@@ -128,7 +128,7 @@ export const SEND_REASON_TEXT: Record<SendBlockReason, string> = {
   not_send_day: 'It isn’t a send day on your schedule.',
   no_draft: "No draft exists for today's issue yet.",
   no_preview: 'The preview copy never reached you, so the send was held.',
-  skipped: "You skipped today's issue.",
+  skipped: 'You stopped this day.',
   ai_off: 'AI wrote this one, and AI drafts are switched off. Write your own, or switch them back on in Schedule.',
   already_sent: "Today's issue already went out.",
   too_early: 'Before 7:00 AM in Toronto. The next run sends it.',

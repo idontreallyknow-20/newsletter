@@ -26,18 +26,19 @@ export async function POST(req: Request) {
   let page = '/subscribe'
   try {
     if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY) return NextResponse.json({ error: 'Request too large' }, { status: 413 })
-    await ensureSchema()
-    const ip = clientIp(req)
-    // Room for a classroom or an office behind one address, not for a script.
-    const [minute, hour] = await Promise.all([rateLimit(`subscribe:m:${ip}`, 10, 60_000), rateLimit(`subscribe:h:${ip}`, 60, 3_600_000)])
-    if (!minute || !hour) return form ? seeOther(req, page, { state: 'fail' }) : NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Retry-After': '60' } })
-
     const raw = await req.text()
     if (raw.length > MAX_BODY) return NextResponse.json({ error: 'Request too large' }, { status: 413 })
     let body: Record<string, unknown>
     try { body = form ? Object.fromEntries(new URLSearchParams(raw)) : JSON.parse(raw) } catch { body = {} }
     if (typeof body !== 'object' || body === null || Array.isArray(body)) body = {}
+    // Read before anything can refuse, so a refusal is in the reader's language too.
     if (form && body.page === 'zh') { page = '/zh/subscribe'; body.language ??= 'zh' }
+
+    await ensureSchema()
+    const ip = clientIp(req)
+    // Room for a classroom or an office behind one address, not for a script.
+    const [minute, hour] = await Promise.all([rateLimit(`subscribe:m:${ip}`, 10, 60_000), rateLimit(`subscribe:h:${ip}`, 60, 3_600_000)])
+    if (!minute || !hour) return form ? seeOther(req, page, { state: 'fail' }) : NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Retry-After': '60' } })
 
     const doubleOptIn = (await loadSettings()).double_opt_in === 'true'
     const answer = () => form ? seeOther(req, page, { state: doubleOptIn ? 'confirm' : 'done' }) : NextResponse.json({ success: true, ...(doubleOptIn ? { confirm: true } : {}) })

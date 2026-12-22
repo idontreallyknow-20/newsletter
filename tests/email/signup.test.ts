@@ -179,6 +179,11 @@ describe('rate limit', () => {
     expect(statuses).toEqual([...Array(10).fill(200), 429, 429])
     expect((await w.subscribe({ email: 'other@example.com' }, '198.51.100.7')).status).toBe(200)
   })
+  it('a Chinese reader without JavaScript stays on the Chinese page', async () => {
+    const { POST } = await import('@/app/api/subscribe/route'), seen: string[] = []
+    for (let i = 0; i < 11; i++) { const r = w.where(await POST(w.form('/api/subscribe', { email: `n${i}@example.com`, page: 'zh' }))); seen.push(`${r.path} ${r.q.get('state')}`) }
+    await w.settle(); expect(seen).toEqual([...Array(10).fill('/zh/subscribe done'), '/zh/subscribe fail'])
+  })
   it('keeps no address or IP in the table, and opens again after the window', async () => {
     const { rateLimit } = await import('@/lib/rate-limit')
     w.at('2026-07-15T11:00:00Z')

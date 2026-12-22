@@ -1,8 +1,8 @@
 import { cache } from 'react'
 import { loadSettings } from '@/lib/cron'
-import { weeklyDay } from '@/lib/schedule'
+import { weeklyReadersDay } from '@/lib/schedule'
 
-/** 0 is Sunday. A page still has to load when the database does not, so it falls back to the default day. */
+/** The weekday a weekly reader gets the issue, worked out as the send and the welcome email do. 0 is Sunday. A page still has to load when the database does not, so it falls back to the default day. */
 export const sendingDay = cache(async (): Promise<number> => {
-  try { return weeklyDay(await loadSettings()) } catch { return weeklyDay({}) }
+  try { return weeklyReadersDay(await loadSettings()) } catch { return weeklyReadersDay({}) }
 })
