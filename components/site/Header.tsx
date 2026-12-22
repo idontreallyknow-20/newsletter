@@ -1,4 +1,5 @@
 import { COPY, at, home, type Lang } from '@/lib/copy'
+import Finder from './Finder'
 import GlideNav from './GlideNav'
 
 /** `twin` is this same page in the other language. */
@@ -14,6 +15,7 @@ export default function Header({ lang, here, twin, front = false }: { lang: Lang
         <a href="/about" hrefLang="en" aria-current={here === 'about' ? 'page' : undefined}>{t.about}</a>
         <a href={twin ?? home(other)} hrefLang={other === 'zh' ? 'zh-CN' : 'en-CA'} lang={other === 'zh' ? 'zh-CN' : 'en-CA'}>{t.other}</a>
       </GlideNav>
+      <Finder lang={lang} />
       <a className="btn btn--sun head-sub" href={front ? '#subscribe' : at(lang, '/subscribe')} aria-current={here === 'subscribe' ? 'page' : undefined}>{t.subscribe}</a>
     </header>
   )

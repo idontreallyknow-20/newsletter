@@ -5,6 +5,7 @@ import { COPY, type Lang } from '@/lib/copy'
 import { kept, keep } from '@/lib/kept'
 import Heart from '../kit/Heart'
 import Menu from '../kit/Menu'
+import Listen from './Listen'
 
 export default function Actions({ lang, slug, title, path }: { lang: Lang; slug: string; title: string; path: string }) {
   const t = COPY[lang].issue
@@ -23,6 +24,7 @@ export default function Actions({ lang, slug, title, path }: { lang: Lang; slug:
   }
   return (
     <div className="acts">
+      <Listen lang={lang} />
       <Heart on={on} onChange={v => { setOn(v); keep(slug, v); setSaid(v ? t.keepHint : '') }} label={t.keep} onLabel={t.kept} />
       <Menu label={t.share}>
         <button type="button" onClick={copy}>{said === t.copied ? t.copied : t.copy}</button>

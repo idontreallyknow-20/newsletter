@@ -64,6 +64,12 @@ export function mainFigure(sentence: string): string | null {
   return all[0] ?? null
 }
 
+/** The figure to print big for an issue: one from a line that stands alone, or else the first one it names. */
+export function issueFigure(issue: DailyIssue): string | null {
+  const { intro, sections } = parseIssue(issue.body)
+  return numbersIn(issue)[0]?.figure ?? [...intro, ...sections.flatMap(s => s.paragraphs)].flatMap(p => sentences(plain(p))).map(mainFigure).find(Boolean) ?? null
+}
+
 function numbersIn(issue: DailyIssue): NumberCut[] {
   const { intro, sections } = parseIssue(issue.body)
   const out: NumberCut[] = []

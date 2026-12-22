@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { fonts } from '@/app/fonts'
 import { COPY, type Lang } from '@/lib/copy'
 import { SITE_DESCRIPTION, SITE_DESCRIPTION_ZH, SITE_NAME, SITE_URL, AUTHOR_NAME, HUB_URL, personJsonLd, publicationJsonLd, websiteJsonLd } from '@/lib/seo'
+import { TRAVEL } from '@/lib/travel'
 import '@/app/site.css'
 import '@/app/kit.css'
 
@@ -11,6 +12,7 @@ export default function Page({ lang, children }: { lang: Lang; children: ReactNo
   return (
     <html lang={lang === 'zh' ? 'zh-CN' : 'en-CA'} className={fonts}>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: TRAVEL }} />
         <a className="jump" href="#main">{COPY[lang].skip}</a>
         {children}
         <JsonLd data={[personJsonLd(), publicationJsonLd(), websiteJsonLd()]} />
