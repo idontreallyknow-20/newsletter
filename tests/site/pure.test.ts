@@ -1,5 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dawn } from '@/components/site/dawn'
+import Figure from '@/components/site/Figure'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import * as copies from '@/lib/copies'
 import type { Copy } from '@/lib/copies'
@@ -20,7 +22,9 @@ import { printed } from '@/lib/printed'
 import { blocks, minutes } from '@/lib/reading'
 import { byline, speaksAsI } from '@/lib/byline'
 import { addDays, calendar, due } from '@/lib/run'
+import { isSendDay } from '@/lib/schedule'
 import { clockText, localMinutes, sunriseMinutes } from '@/lib/sun'
+import { suggestEmail } from '@/lib/validate-email'
 import type { PreviewItem } from '@/app/api/preview/route'
 
 const issue = (o: Partial<DailyIssue> = {}): DailyIssue => ({
@@ -154,7 +158,32 @@ describe('the calendar', () => {
     expect([at(6), at(7), at(11), at(12), at(23)]).toEqual([['18', 'next', 0], ['19', 'today', 0], ['19', 'today', 0], ['19', 'missed', 1], ['19', 'missed', 1]])
     expect(at(8, [day, ...dates])).toEqual(['19', 'issue', 0])
   })
+  it('a day the schedule never sends is a plain day, and the next issue is on a day it does', () => {
+    const weekdays = (d: string) => isSendDay('weekdays', d), dates = ['2026-12-16', '2026-12-17']
+    const at = (day: string, hour: number, sends = weekdays) => { const d = due(dates, day, hour, sends), c = calendar(dates, day, d.next, d.over, 5, sends); return { next: d.next, missed: c.missed, k: kinds(c), end: c.days.at(-1)!.date } }
+    const sat = at('2026-12-19', 14)
+    expect([sat.next, sat.missed, sat.k['2026-12-18'], sat.k['2026-12-19'], sat.k['2026-12-20'], sat.k['2026-12-21'], sat.end]).toEqual(['2026-12-21', 1, 'missed', 'rest', 'ahead', 'next', '2026-12-26'])
+    const tue = at('2026-12-22', 6); expect([tue.next, tue.missed, tue.k['2026-12-19'], tue.k['2026-12-20'], tue.k['2026-12-21']]).toEqual(['2026-12-22', 2, 'rest', 'rest', 'missed'])
+    expect(at('2026-12-18', 8).next).toBe('2026-12-21'); expect(at('2026-12-18', 8).k['2026-12-18']).toBe('today')
+    const never = at('2026-12-19', 6, () => false); expect([never.next, never.missed, never.k['2026-12-18'], Object.values(never.k).includes('next')]).toEqual(['', 0, 'rest', false])
+  })
   it('is empty before the first issue', () => { expect(calendar([], '2026-12-10', '2026-12-11')).toEqual({ days: [], missed: 0 }) })
+})
+
+describe('a chart', () => {
+  it('prints its numbers as exactly as the page above it does', () => {
+    const said = (slug: string) => [...renderToStaticMarkup(Figure({ figure: ARTICLES.find(a => a.slug === slug)!.figure, id: 'f' })).matchAll(/<text[^>]*>([^<]*)</g)].map(m => m[1])
+    const rate = said('bank-of-canada-rate-path-ontario-households')
+    expect(rate.filter(t => t.endsWith('%'))).toEqual(['1.25%', '2.5%', '3.75%', '5%', '2.25%'])
+    for (const a of ARTICLES) for (const t of said(a.slug)) expect([a.slug, t]).toEqual([a.slug, expect.stringMatching(/^[^.]*(?:\.\d{1,2}(?!\d))?[^.]*$/)])
+  })
+})
+
+describe('did you mean', () => {
+  it('leaves a real national mailbox alone and still catches a slip', () => {
+    for (const d of 'yahoo.fr yahoo.de yahoo.es yahoo.it yahoo.in yahoo.co.uk yahoo.com.cn hotmail.fr hotmail.de hotmail.it hotmail.es hotmail.co.uk live.fr live.de live.nl live.co.uk outlook.fr outlook.de outlook.es outlook.jp outlook.in protonmail.ch'.split(' ')) expect([d, suggestEmail(`ada@${d}`)]).toEqual([d, null])
+    for (const [typed, meant] of [['gmial.com', 'gmail.com'], ['hotmial.com', 'hotmail.com'], ['yahoo.con', 'yahoo.com'], ['outlok.com', 'outlook.com'], ['hotmail.cm', 'hotmail.com']]) expect(suggestEmail(`ada@${typed}`)).toBe(`ada@${meant}`)
+  })
 })
 
 describe('Toronto sunrise', () => {

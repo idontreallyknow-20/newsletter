@@ -1,8 +1,12 @@
 import { readFileSync } from 'node:fs'
+import type { Metadata } from 'next'
+import type { ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { COPY } from '@/lib/copy'
 import { asked, choose, excerpt, fold, instead, matcher, pieces, search, type Index } from '@/lib/find'
 import { printed } from '@/lib/printed'
+import { personJsonLd } from '@/lib/seo'
 import * as w from '../email/harness'
 
 vi.mock('@/lib/db', async () => ({ db: (await import('../email/harness')).db }))
@@ -46,7 +50,31 @@ describe('search reads the whole issue', () => {
   it('Chinese typed as one phrase is looked up word by word when the phrase is nowhere', () => {
     expect(titles('房贷利率')).toEqual(['央行加息']); expect(titles('央行的月供')).toEqual(['央行加息']); expect(titles('央行加息')).toEqual(['央行加息'])
     expect(search(index, '房贷利率', 'zh', date).issues[0].line).toContain('浮动利率房贷'); expect(titles('火星移民')).toEqual([])
+    expect(choose('inf', hit => hit('inflation fell'))).toEqual(['inf*']); expect(choose('ai', hit => hit('ai and air'))).toEqual(['ai']); expect(matcher(['inf*'])('inflation fell')).toBe(true)
     expect(choose('央行加息', hit => hit('央行加息了'))).toEqual(['央行加息']); expect(choose('央行加息', hit => hit('加息的是央行'))).toEqual(['央行', '加息'])
+  })
+  it('a number is one word, commas and points included, and never the tail of another', () => {
+    const has = (q: string, text: string) => matcher(asked(q))(fold(text)), marks = (q: string, text: string) => pieces(text, asked(q)).filter((_, i) => i % 2)
+    expect(asked('6,000 jobs, rates')).toEqual(['6,000', 'jobs', 'rates'])
+    for (const t of ['rose 4.6% to 24,000', '$600,000', '16,000 jobs', '6,000,000 people', 'the RTX Pro 6000D', '每年大约花 6000 亿美元']) expect([t, has('6,000', t)]).toEqual([t, false])
+    for (const t of ['lost 6,000 jobs', 'about $6,000.', 'US$6,000', '减少了6,000个', '减少6000个']) expect([t, has('6,000', t)]).toEqual([t, true])
+    for (const t of ['0.25%', '2.25%', '125%']) expect([t, has('25%', t)]).toEqual([t, false])
+    for (const t of ['a 25% tariff', '20-25%', '涨了25%']) expect([t, has('25%', t)]).toEqual([t, true])
+    expect(marks('6,000', 'The US lost 6,000 jobs and 4.6% of 24,000')).toEqual(['6,000']); expect(marks('25%', 'From 0.25% to 25%')).toEqual(['25%'])
+    expect(has('6000', '6,000 jobs')).toBe(true); expect(has('6000亿', '6000 亿美元')).toBe(true); expect(has('6,0', '6,000 jobs')).toBe(true); expect(has('$24,000', '$24,000 more')).toBe(true); expect(has('$600', 'about $600 billion')).toBe(true); expect(has('2.4%', 'fell to 2.4%')).toBe(true); expect(has('2024,2025', 'in 2025 and 2024')).toBe(true)
+  })
+  it('a Chinese figure is found by either way of writing it', () => {
+    const has = (q: string, text: string) => matcher(asked(q))(fold(text))
+    for (const q of ['24,000', '24000', '2.4万', '２４，０００']) for (const t of ['新增2.4万个岗位', '新增2.4 万个岗位', '新增24,000个岗位']) expect([q, t, has(q, t)]).toEqual([q, t, true])
+    for (const t of ['新增12.4万个', '新增2.4亿', '新增0.24万', '新增124,000个']) expect([t, has('24,000', t), has('2.4万', t)]).toEqual([t, false, false])
+    expect(has('6000亿', '600,000,000,000')).toBe(true)
+  })
+  it('a word of three letters or fewer matches whole words only', () => {
+    const marks = (q: string, text: string) => pieces(text, asked(q)).filter((_, i) => i % 2)
+    expect(marks('AI', 'Air Canada paid for AI and three AIs, aid aside. AI和经济')).toEqual(['AI', 'AIs', 'AI'])
+    expect(marks('US', 'The US used US$35 in the U.S. economy, as usual. It uses more')).toEqual(['US', 'US', 'U.S'])
+    expect(marks('Fed', 'The Fed and federal banks')).toEqual(['Fed']); expect(marks('tax', 'taxes and taxi')).toEqual(['taxes'])
+    expect(marks('hike', 'It hiked')).toEqual(['hiked']); expect(titles('ha')).toEqual([])
   })
   it('the archive says so when the full text is missing', () => { expect(readFileSync('components/site/Archive.tsx', 'utf8')).toMatch(/catch\(\(\) => setShort\(true\)\)/) })
   it('each language gets its own file, with the full text in it', async () => {
@@ -63,6 +91,7 @@ describe('the sign-up form fits a phone', () => {
   // Both were cut off or squeezed to nothing: a grid column grows to its content unless told not to.
   it('the closing form cannot be wider than the page', () => expect(css).toMatch(/\.close \{[^}]*grid-template-columns: minmax\(0, 1fr\)/))
   it('the button drops under the box when there is no room to type', () => { expect(css).toMatch(/\.join-row \{[^}]*flex-wrap: wrap/); expect(css).toMatch(/\.join-row input \{ flex: 1000 1 11rem/) })
+  it('the confirmation is never laid out in the form’s two columns, and the note has 8rem or a row to itself', () => { expect(css).not.toMatch(/\.sun-form \.join (?:\{|>)/); expect(css).toMatch(/\.sun-form \.join:not\(\.join--done\) \{[^}]*flex-wrap: wrap/); expect(css).toMatch(/\.sun-form [^{]*\.join-note \{ flex: 1 1 8rem/) })
   it('forced colours are set after the switch rules they must beat', () => { const kit = readFileSync('app/kit.css', 'utf8'); expect(kit.indexOf('forced-colors')).toBeGreaterThan(kit.lastIndexOf('.k-switch:active')) })
 })
 
@@ -95,5 +124,47 @@ describe('what the public pages claim', () => {
       const { generateMetadata } = await load()
       expect((await generateMetadata({ searchParams: Promise.resolve({ lang: 'zh' }) })).title).toBe(title)
     }
+  })
+  it('nothing calls Joseph the writer of issues AI drafted', () => { expect(JSON.stringify(personJsonLd())).toContain('is the founder of Daily Brief'); expect(readFileSync('lib/seo.ts', 'utf8')).not.toMatch(/founder and writer/) })
+  it('every page is shared under its own name', async () => {
+    const pages = { '/issues': () => import('@/app/(en)/issues/page'), '/words': () => import('@/app/(en)/words/page'), '/subscribe': () => import('@/app/(en)/subscribe/page'), '/privacy': () => import('@/app/(en)/privacy/page'), '/zh/issues': () => import('@/app/(zh)/zh/issues/page'), '/zh/words': () => import('@/app/(zh)/zh/words/page'), '/zh/subscribe': () => import('@/app/(zh)/zh/subscribe/page'), '/zh/privacy': () => import('@/app/(zh)/zh/privacy/page') }
+    for (const [url, load] of Object.entries(pages)) {
+      const { metadata: m } = await load() as { metadata: Metadata }
+      expect(m.openGraph).toMatchObject({ title: m.title, description: m.description, url, siteName: 'Daily Brief', locale: url.startsWith('/zh') ? 'zh_CN' : 'en_CA', images: [{ url: url.startsWith('/zh') ? '/share/zh/daily-brief.png' : '/share/daily-brief.png' }] })
+    }
+  })
+})
+
+describe('the pages a signed link opens', () => {
+  const show = async (path: 'preferences' | 'unsubscribe' | 'confirm' | 'unsubscribed', q: Record<string, string>) => {
+    const { default: Page } = await ({ preferences: () => import('@/app/(en)/preferences/page'), unsubscribe: () => import('@/app/(en)/unsubscribe/page'), confirm: () => import('@/app/(en)/confirm/page'), unsubscribed: () => import('@/app/(en)/unsubscribed/page') })[path]() as { default: (p: { searchParams: Promise<Record<string, string>> }) => Promise<ReactNode> }
+    const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve(q) }))
+    return { html, h1: /<h1>(.*?)<\/h1>/.exec(html)![1], twin: new URL(/<a href="([^"]*)" hrefLang="(?:zh-CN|en-CA)"/.exec(html)![1].replace(/&amp;/g, '&'), 'https://x.test') }
+  }
+  it('say which language they are in, from the first link to the last', async () => {
+    const { html } = await show('preferences', { lang: 'zh' })
+    expect(html).toMatch(/^<a class="jump" href="#main" lang="zh-CN">/); expect(html).toContain(COPY.zh.skip); expect(html).not.toContain(COPY.en.skip)
+    for (const tag of ['header', 'main', 'footer']) expect(html).toMatch(new RegExp(`<${tag}[^>]* lang="zh-CN"`))
+  })
+  it('switch language in place and keep the reader’s link, both ways', async () => {
+    process.env.EMAIL_TOKEN_SECRET = w.SECRET
+    const { signReader, signReaderGrant } = await import('@/lib/secret')
+    await w.addReader('li+news@example.com', { language: 'zh' })
+    const link = { email: 'li+news@example.com', token: signReader('li+news@example.com') }, t = signReaderGrant({ email: 'li+news@example.com', language: 'zh', frequency: 'daily', purpose: 'confirm', exp: Date.now() + 1e6 })
+    for (const [path, q, zh, en] of [['preferences', { ...link, freq: 'weekly' }, '订阅设置', 'Email preferences'], ['unsubscribe', link, '要退订吗？', 'Leave the list?'], ['confirm', { t }, '请确认你的邮箱', 'Confirm your address'], ['unsubscribed', { t, lang: 'zh' }, '你已退订。', 'You’re off the list.']] as const) {
+      const a = await show(path, q), b = await show(path, Object.fromEntries(a.twin.searchParams)), c = await show(path, Object.fromEntries(b.twin.searchParams))
+      expect([path, a.h1, b.h1, c.h1]).toEqual([path, zh, en, zh])
+      expect(a.twin.pathname).toBe(`/${path}`); expect(Object.fromEntries(b.twin.searchParams)).toMatchObject(q)
+    }
+  })
+  it('a link that fails its signature keeps its message, and the address is not repeated', async () => {
+    const a = await show('preferences', { email: 'li@example.com', token: '0'.repeat(64), lang: 'zh' }), b = await show('preferences', Object.fromEntries(a.twin.searchParams))
+    expect([a.h1, b.h1]).toEqual(['这个链接不完整。', 'That link is not complete.']); expect(a.html + b.html).not.toContain('li%40example.com')
+  })
+  it('reading the settings in English does not pick English for the emails', async () => {
+    process.env.EMAIL_TOKEN_SECRET = w.SECRET
+    const { signReader } = await import('@/lib/secret')
+    await w.addReader('li@example.com', { language: 'zh' })
+    expect((await show('preferences', { email: 'li@example.com', token: signReader('li@example.com'), page: 'en' })).html).toMatch(/<input type="radio" name="lang" checked="" value="zh"|<input type="radio" name="lang" value="zh" checked=""/)
   })
 })

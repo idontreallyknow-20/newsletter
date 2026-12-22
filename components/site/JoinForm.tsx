@@ -16,16 +16,23 @@ export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: st
   const [email, setEmail] = useState(''), [zh, setZh] = useState(lang === 'zh'), [freq, setFreq] = useState<Freq>('daily')
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle'), [confirm, setConfirm] = useState(false)
   const [error, setError] = useState(''), [hint, setHint] = useState<string | null>(null)
-  const input = useRef<HTMLInputElement>(null), after = useRef<HTMLDivElement>(null), warned = useRef('')
+  const input = useRef<HTMLInputElement>(null), after = useRef<HTMLDivElement>(null), warned = useRef(''), pressing = useRef(false)
 
   // Something typed before the page woke up is already in the field.
   useEffect(() => { if (input.current?.value) setEmail(input.current.value) }, [])
   useEffect(() => { if (state === 'done') after.current?.focus({ preventScroll: true }) }, [state])
 
+  // On the way out of the box. If the reader is already pressing the button, the question is new to them, so that press must not send.
+  function left() {
+    const better = email ? suggestEmail(email) : null
+    setHint(better)
+    if (better && !pressing.current) warned.current = normalizeEmail(email)
+    pressing.current = false
+  }
   function wrong(message: string, focus = true) { setError(message); setState('idle'); if (focus) input.current?.focus() }
 
   async function send(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
+    e.preventDefault(); pressing.current = false
     if (state !== 'idle') return
     const clean = normalizeEmail(email)
     if (!email.trim()) return wrong(t.empty)
@@ -56,12 +63,12 @@ export default function JoinForm({ lang, id, latest, day }: { lang: Lang; id: st
     )
   }
   return (
-    <form className="join" method="post" action="/api/subscribe" onSubmit={send} noValidate>
+    <form className="join" method="post" action="/api/subscribe" onSubmit={send} onPointerDown={e => { pressing.current = Boolean((e.target as Element).closest('[type=submit]')) }} noValidate>
       <div className="join-row">
         <label className="sr" htmlFor={id}>{t.label}</label>
         <input ref={input} id={id} name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required
           value={email} placeholder={t.placeholder} aria-invalid={error ? true : undefined} aria-describedby={error || hint ? `${id}-say` : undefined}
-          onChange={e => { setEmail(e.target.value); if (error) setError(''); if (hint) setHint(null) }} onBlur={() => { if (email) setHint(suggestEmail(email)) }} />
+          onChange={e => { setEmail(e.target.value); if (error) setError(''); if (hint) setHint(null) }} onBlur={left} />
         <Magnetic reach={14} pull={0.08}><Progress type="submit" className="btn--sun" state={state} busy={t.sending} done={t.done}>{t.button}</Progress></Magnetic>
       </div>
       <div id={`${id}-say`} className="join-say" role={error ? 'alert' : 'status'}>

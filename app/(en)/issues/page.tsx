@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
-import { pair } from '@/components/site/Page'
+import { pageMetadata } from '@/components/site/Page'
 import { ArchivePage } from '@/components/site/pages'
 
 export const revalidate = 300
-export const metadata: Metadata = { title: 'The archive', description: 'Every issue Daily Brief has sent, daily and long, with search.', alternates: pair('en', '/issues', '/zh/issues') }
+export const metadata: Metadata = pageMetadata('en', '/issues', 'The archive', 'Every issue Daily Brief has sent, daily and long, with search.')
 
 export default function Page() { return <ArchivePage lang="en" /> }

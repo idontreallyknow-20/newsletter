@@ -9,8 +9,8 @@ export interface Index { issues: Found[]; words: FoundWord[] }
 export const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f’']/g, '')
 
 const HAN = /[\u3400-\u9fff]/
-/** The words someone typed. Quotes and full stops around a word are dropped, and "A.I." is "ai". */
-export const asked = (q: string) => fold(q).split(/[\s,，。、]+/).filter(Boolean).map(w => /^(?:[a-z]\.)+[a-z]?$/.test(w) ? w.replace(/\./g, '') : w.replace(/^["“”(]+(?=.)|(?<=[^"“”()?!:;.])["“”)?!:;.]+$/g, ''))
+/** The words someone typed. Quotes and full stops around a word are dropped, "A.I." is "ai", and the comma in 6,000 stays. */
+export const asked = (q: string) => fold(q).split(/(?:[\s，。、]|(?<!\d),|,(?!\d{1,3}(?!\d)))+/).filter(Boolean).map(w => /^(?:[a-z]\.)+[a-z]?$/.test(w) ? w.replace(/\./g, '') : w.replace(/^["“”(]+(?=.)|(?<=[^"“”()?!:;.])["“”)?!:;.]+$/g, ''))
 
 /** The same words with every run of Chinese cut into its own words: 央行加息 is 央行 and 加息. */
 function cut(words: string[], join: boolean): string[] {
@@ -33,7 +33,8 @@ function cut(words: string[], join: boolean): string[] {
 
 /** The words as typed or, when nothing holds those, the words inside them. */
 export function choose(q: string, any: (hit: (folded: string) => boolean) => boolean): string[] {
-  const typed = asked(q)
+  // Three letters nothing holds as a word are the start of one still being typed: "inf" is on its way to inflation.
+  const typed = asked(q).map(w => (/^[a-z]{1,3}$/.test(w) && !any(matcher([w])) ? `${w}*` : w))
   if (!typed.some(w => HAN.test(w)) || any(matcher(typed))) return typed
   return [cut(typed, true), cut(typed, false)].find(words => words.length && any(matcher(words))) ?? typed
 }
@@ -45,15 +46,32 @@ function stem(w: string): string {
   if (/ies$/.test(w)) return `${w.slice(0, -3)}(?:y|ie)`
   return w.replace(/(x|ch|sh|ss)es$|s$/, '$1')
 }
+const END = '(?![\\da-z]|,\\d|\\s?[万亿])'
+const thousands = (n: string) => n.replace(/\B(?=(\d{3})+(?!\d))/g, ',?')
+/** 24,000 is also 24000 and 2.4万, whichever way it was typed. Typed in full, with its commas, it is not the start of a longer number. */
+function number(w: string): string {
+  const [, n, unit, rest] = /^([\d,]*\d(?:\.\d+)?)([万亿]?)(.*)$/.exec(w)!
+  const whole = /^\d{1,3}(?:,\d{3})+$/.test(n)
+  if (n.includes(',') && !whole) return safe(w)
+  const plain = n.replace(/,/g, ''), value = Math.round(Number(plain) * (unit === '万' ? 1e4 : unit ? 1e8 : 1))
+  const forms = [unit ? `${safe(n)}\\s?${unit}` : `${thousands(plain).replace('.', '\\.')}${whole ? END : ''}`]
+  if (unit) forms.push(`${thousands(String(value))}${END}`)
+  else if (value >= 1e4 && !n.includes('.')) forms.push(value >= 1e8 ? `${safe(String(value / 1e8))}\\s?亿` : `${safe(String(value / 1e4))}\\s?万`)
+  return `(?:${forms.join('|')})${safe(rest)}`
+}
 /**
  * A Latin word has to start where a word starts, so "AI" does not find "said".
  * Chinese has no such edge. A hyphen may be a space, and short letters may have
  * full stops, so "interest-rate" finds "interest rate" and "us" finds "U.S."
+ * Three letters or fewer are a whole word, so "AI" is not "Air", and a number
+ * does not start inside another, so "25%" is not in "2.25%".
  */
 function pattern(w: string): string {
   if (!/^[a-z0-9]/.test(w)) return safe(w)
-  const body = /^[a-z]{2,3}$/.test(w) ? w.split('').join('\\.?') : w.split(/[-\u2010-\u2014]/).filter(Boolean).map(stem).join('[-\\s\u2010-\u2014]?')
-  return `(?<![a-z0-9])${body}`
+  if (/^[a-z]{1,3}\*$/.test(w)) return `(?<![a-z0-9])${w.slice(0, -1)}`
+  const parts = w.split(/[-\u2010-\u2014]/).filter(Boolean)
+  if (parts.length === 1 && /^[a-z]{1,3}$/.test(parts[0])) return `(?<![a-z0-9])${parts[0].split('').join('\\.?')}${/^..[sxz]$/.test(parts[0]) ? '(?:e?s)?' : 's?'}(?![a-z0-9])`
+  return `(?<![a-z0-9]|\\d[.,](?=\\d))${parts.map(p => (/^\d/.test(p) ? number(p) : stem(p))).join('[-\\s\u2010-\u2014]?')}`
 }
 export function matcher(words: string[]): (folded: string) => boolean {
   const all = words.map(w => new RegExp(pattern(w)))

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
 import { fonts } from '@/app/fonts'
-import { COPY, type Lang } from '@/lib/copy'
+import { at, type Lang } from '@/lib/copy'
 import { SITE_DESCRIPTION, SITE_DESCRIPTION_ZH, SITE_NAME, SITE_URL, AUTHOR_NAME, HUB_URL, personJsonLd, publicationJsonLd, websiteJsonLd, shareImage } from '@/lib/seo'
 import { TRAVEL } from '@/lib/travel'
 import '@/app/site.css'
@@ -13,7 +13,6 @@ export default function Page({ lang, children }: { lang: Lang; children: ReactNo
     <html lang={lang === 'zh' ? 'zh-CN' : 'en-CA'} className={fonts}>
       <body>
         <script dangerouslySetInnerHTML={{ __html: TRAVEL }} />
-        <a className="jump" href="#main">{COPY[lang].skip}</a>
         {children}
         <JsonLd data={[personJsonLd(), publicationJsonLd(), websiteJsonLd()]} />
       </body>
@@ -27,9 +26,11 @@ export function JsonLd({ data }: { data: unknown }) {
 
 export const siteViewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: [{ media: '(prefers-color-scheme: light)', color: '#e6e8e4' }, { media: '(prefers-color-scheme: dark)', color: '#0f1527' }] }
 
+const TITLE = { en: 'Daily Brief: the economy and AI, explained at 7 AM', zh: 'Daily Brief：每天早上7点，讲清楚经济和AI' }
+
 export function siteMetadata(lang: Lang): Metadata {
   const description = lang === 'zh' ? SITE_DESCRIPTION_ZH : SITE_DESCRIPTION
-  const title = lang === 'zh' ? 'Daily Brief：每天早上7点，讲清楚经济和AI' : 'Daily Brief: the economy and AI, explained at 7 AM'
+  const title = TITLE[lang]
   return {
     metadataBase: new URL(SITE_URL),
     title: { default: title, template: `%s | ${SITE_NAME}` },
@@ -39,6 +40,14 @@ export function siteMetadata(lang: Lang): Metadata {
     twitter: { card: 'summary_large_image' },
     robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
     category: 'news',
+  }
+}
+
+/** One page that exists in both languages, shared under its own name and not the front page's. */
+export function pageMetadata(lang: Lang, path: string, title: string, description: string): Metadata {
+  return {
+    title, description, alternates: pair(lang, path, at('zh', path)),
+    openGraph: { siteName: SITE_NAME, type: 'website', locale: lang === 'zh' ? 'zh_CN' : 'en_CA', url: at(lang, path), title, description, images: [shareImage(lang, null, TITLE[lang])] },
   }
 }
 

@@ -1,25 +1,26 @@
 import type { Metadata } from 'next'
 import Footer from '@/components/site/Footer'
 import Header from '@/components/site/Header'
+import { inChinese, twin } from '@/lib/reader-page'
 import { verifyReaderGrant } from '@/lib/secret'
 
 export const dynamic = 'force-dynamic'
-export async function generateMetadata(props: { searchParams: Promise<{ t?: string; lang?: string }> }): Promise<Metadata> {
-  const { t, lang } = await props.searchParams
-  return { title: lang === 'zh' || (typeof t === 'string' && verifyReaderGrant(t)?.language === 'zh') ? '确认邮箱' : 'Confirm your address', robots: { index: false, follow: true } }
+export async function generateMetadata(props: { searchParams: Promise<{ t?: string; lang?: string; page?: string }> }): Promise<Metadata> {
+  const q = await props.searchParams, { t, lang } = q
+  return { title: inChinese(q, lang === 'zh' || (typeof t === 'string' && verifyReaderGrant(t)?.language === 'zh')) ? '确认邮箱' : 'Confirm your address', robots: { index: false, follow: true } }
 }
 
 /** Opened from the "confirm" and "want back in?" emails. The button does it, not the visit. */
-export default async function ConfirmPage(props: { searchParams: Promise<{ t?: string; lang?: string; done?: string; error?: string }> }) {
+export default async function ConfirmPage(props: { searchParams: Promise<{ t?: string; lang?: string; page?: string; done?: string; error?: string }> }) {
   const q = await props.searchParams
   const t = typeof q.t === 'string' ? q.t : ''
   const grant = q.done ? null : verifyReaderGrant(t)
-  const zh = q.lang === 'zh' || grant?.language === 'zh'
+  const zh = inChinese(q, q.lang === 'zh' || grant?.language === 'zh')
   const back = q.done === 'back' || (grant && grant.purpose !== 'confirm')
 
   return (
     <>
-      <Header lang={zh ? 'zh' : 'en'} />
+      <Header lang={zh ? 'zh' : 'en'} twin={twin('/confirm', q, zh)} />
       <main className="simple" id="main" lang={zh ? 'zh-CN' : undefined}>
         <div className="panel">
           {q.done ? (

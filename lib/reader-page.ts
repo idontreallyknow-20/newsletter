@@ -5,7 +5,8 @@ import { db } from '@/lib/db'
 import { subscribers } from '@/lib/schema'
 import { readerFromLink } from '@/lib/links'
 
-export type LinkParams = { email?: string | string[]; token?: string | string[]; lang?: string }
+/** `page` is the language the page is read in. On /preferences `lang` is a choice in the form, and elsewhere it only says what the reader gets. */
+export type LinkParams = { email?: string | string[]; token?: string | string[]; lang?: string; page?: string }
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null
 
 const find = cache(async (email: string) => {
@@ -19,4 +20,15 @@ const find = cache(async (email: string) => {
 export async function linkedReader(q: LinkParams) {
   const reader = readerFromLink({ get: name => one(q[name as keyof LinkParams]) })
   return { reader, ...(reader ? await find(reader.email) : { row: undefined, broken: false }) }
+}
+
+/** Chinese when the reader switched to it, and otherwise what their link or their record says. */
+export const inChinese = (q: { page?: string }, otherwise: boolean) => (q.page === 'zh' || q.page === 'en' ? q.page === 'zh' : otherwise)
+
+/** This page in the other language, still holding the signed link that opened it. A link that fails its signature is passed without the address, which no page repeats. */
+export function twin(path: string, q: Record<string, string | string[] | undefined>, zh: boolean): string {
+  const to = new URLSearchParams()
+  for (const k of Object.keys(q)) { const v = one(q[k]); if (v !== null && k !== 'page') to.set(k, v) }
+  to.set('page', zh ? 'en' : 'zh')
+  return `${path}?${to}`
 }

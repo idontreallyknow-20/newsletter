@@ -2,6 +2,7 @@ import type { DailyIssue } from '@/lib/archive'
 import { COPY, SKY, at, dateText, torontoDate, type Lang } from '@/lib/copy'
 import { coverMap } from '@/lib/cover-map'
 import { calendar, due } from '@/lib/run'
+import { sendingDays } from '@/lib/sending-day'
 import { localMinutes } from '@/lib/sun'
 import Tilt from '../kit/Tilt'
 import Countdown from './Countdown'
@@ -9,11 +10,11 @@ import Phrases from './Phrases'
 import Art from './art/Art'
 
 /** The last few weeks, edge to edge: every morning's picture, with the empty mornings left empty. `lead` is the issue already printed above. */
-export default function Run({ lang, issues, lead }: { lang: Lang; issues: DailyIssue[]; lead?: string }) {
+export default async function Run({ lang, issues, lead }: { lang: Lang; issues: DailyIssue[]; lead?: string }) {
   const t = COPY[lang].run, s = SKY[lang]
   const today = torontoDate(), hour = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', hour: 'numeric', hourCycle: 'h23' }).format(new Date()))
-  const dates = issues.map(i => i.date), { next, over } = due(dates, today, hour)
-  const { days, missed } = calendar(dates, today, next, over), first = dates.at(-1) ?? today
+  const dates = issues.map(i => i.date), sends = await sendingDays(), { next, over } = due(dates, today, hour, sends)
+  const { days, missed } = calendar(dates, today, next, over, 5, sends), first = dates.at(-1) ?? today
   if (!days.length) return null
   const by = new Map(issues.map(i => [i.date, i])), art = coverMap(issues)
   const short = (d: string) => dateText(d, lang, { month: 'short', day: 'numeric' })
