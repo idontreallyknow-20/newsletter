@@ -34,6 +34,26 @@ describe('login', () => {
   it('broken requests are a 401, not a crash', async () => { for (const b of ['{', '', '[]', { password: ['x'] }]) expect(await login(b, String(Math.random()))).toBe(401) })
 })
 
+describe('signing out', () => {
+  const signIn = async () => { const { POST } = await import('@/app/api/login/route'); return (await POST(w.post('/api/login', { password: w.PASSWORD }, { 'x-forwarded-for': String(Math.random()) }))).headers.get('set-cookie')!.split(';')[0] }
+  const code = async (path: string, cookie: string) => { const { middleware } = await import('@/middleware'), { NextRequest } = await import('next/server'); return (await middleware(new NextRequest(w.BASE + path, { headers: { cookie } }))).status }
+  const signOut = async (cookie: string) => { const { POST } = await import('@/app/api/logout/route'), { NextRequest } = await import('next/server'); await POST(new NextRequest(`${w.BASE}/api/logout`, { method: 'POST', headers: { cookie } })) }
+  it('ends the session for good, on every device, and signing in again works', async () => {
+    const phone = await signIn(), laptop = await signIn(); expect([await code('/api/settings', phone), await code('/dashboard', laptop)]).toEqual([200, 200])
+    await signOut(phone); expect([await code('/api/settings', phone), await code('/api/settings', laptop), await code('/dashboard', phone)]).toEqual([401, 401, 307])
+    const again = await signIn(); expect(await code('/api/settings', again)).toBe(200)
+    await signOut(phone); await signOut('nhq_session=x'); await signOut(''); expect(await code('/api/settings', again)).toBe(200) // only a session that still works can end one
+  })
+  it('a made-up cookie is out, and so is a real one under another password', async () => {
+    const real = await signIn(); expect([await code('/api/settings', 'nhq_session=1.' + 'a'.repeat(64)), await code('/api/settings', real.replace('=1.', '=2.')), await code('/api/settings', 'nhq_session=')]).toEqual([401, 401, 401])
+    process.env.DASHBOARD_PASSWORD = 'changed'; expect(await code('/api/settings', real)).toBe(401)
+  })
+  it('with the database down you are not sent to sign in: the page opens and its data says why', async () => {
+    const real = await signIn(); w.breakDatabase()
+    expect([await code('/dashboard', real), await code('/api/settings', real), await code('/dashboard', 'nhq_session=x')]).toEqual([200, 503, 307])
+  })
+})
+
 describe('subscriber list', () => {
   const imp = async (b: unknown) => { const { POST } = await import('@/app/api/subscribers/import/route'); return json(await POST(w.post('/x', b))) }
   it('import marks where consent came from and never brings back someone who left', async () => {

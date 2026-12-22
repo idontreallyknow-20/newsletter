@@ -18,6 +18,7 @@ const REST = [
   { href: '/settings', label: 'Settings' },
 ]
 
+/** Ends the session on every device, and the button says so. */
 async function signOut() {
   try { await ask('/api/logout', {}); window.location.assign('/login') } catch (err) { say(why(err), true) }
 }
@@ -32,7 +33,7 @@ export default function Desk({ children }: { children: ReactNode }) {
       <header className="desk-head">
         <Link className="head-mark" href="/dashboard">Daily<span className="dot" />Brief</Link>
         <nav className="desk-nav" aria-label="Dashboard">{MAIN.map(link)}</nav>
-        <nav className="desk-rest" aria-label="More">{REST.map(link)}<a href="/">Site</a><button type="button" onClick={signOut}>Sign out</button></nav>
+        <nav className="desk-rest" aria-label="More">{REST.map(link)}<a href="/">Site</a><button type="button" onClick={signOut}>Sign out everywhere</button></nav>
       </header>
       <main id="main" className="desk-main">{children}</main>
       <Say />

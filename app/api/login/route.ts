@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createHash, timingSafeEqual } from 'crypto'
 import { clearRateLimit, clientIp, rateLimit } from '@/lib/rate-limit'
-import { deriveSessionToken } from '@/lib/token'
+import { COOKIE, newSession } from '@/lib/session'
 
 const digest = (s: string) => createHash('sha256').update(s).digest()
 
@@ -27,9 +27,8 @@ export async function POST(req: Request) {
 
   await clearRateLimit(key)
 
-  const sessionToken = deriveSessionToken(stored)
   const res = NextResponse.json({ success: true })
-  res.cookies.set('nhq_session', sessionToken, {
+  res.cookies.set(COOKIE, await newSession(stored), {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
