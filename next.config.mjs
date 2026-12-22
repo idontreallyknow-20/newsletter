@@ -4,6 +4,11 @@ const nextConfig = {
   // Next 15 streams <title> and meta tags into <body> for most user agents.
   // Render them in <head> for every request so crawlers and link previews always see them.
   htmlLimitedBots: /.*/,
+  // Share pictures read these from disk while they're drawn. The build can't see
+  // that from the code, and leaves them out of the live site unless they're named.
+  outputFileTracingIncludes: {
+    '/share/**': ['./app/share/*.png', './app/share/*.ttf', './public/art/*.svg'],
+  },
   async headers() {
     return [
       // Their address carries a stamp of the drawing, so a changed one is a new address.
