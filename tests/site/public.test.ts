@@ -156,6 +156,10 @@ describe('the pages a signed link opens', () => {
       expect(a.twin.pathname).toBe(`/${path}`); expect(Object.fromEntries(b.twin.searchParams)).toMatchObject(q)
     }
   })
+  it('a link that fails its signature keeps its message, and the address is not repeated', async () => {
+    const a = await show('preferences', { email: 'li@example.com', token: '0'.repeat(64), lang: 'zh' }), b = await show('preferences', Object.fromEntries(a.twin.searchParams))
+    expect([a.h1, b.h1]).toEqual(['这个链接不完整。', 'That link is not complete.']); expect(a.html + b.html).not.toContain('li%40example.com')
+  })
   it('reading the settings in English does not pick English for the emails', async () => {
     process.env.EMAIL_TOKEN_SECRET = w.SECRET
     const { signReader } = await import('@/lib/secret')

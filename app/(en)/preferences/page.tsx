@@ -33,7 +33,7 @@ export default async function PreferencesPage(props: { searchParams: Promise<Par
 
   return (
     <>
-      <Header lang={zh ? 'zh' : 'en'} twin={twin('/preferences', q, zh)} />
+      <Header lang={zh ? 'zh' : 'en'} twin={twin('/preferences', reader ? q : { ...q, email: undefined }, zh)} />
       <main className="simple" id="main" lang={zh ? 'zh-CN' : undefined}>
         <div className="panel">
           {broken ? (

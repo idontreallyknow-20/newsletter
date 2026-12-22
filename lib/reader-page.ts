@@ -24,7 +24,7 @@ export async function linkedReader(q: LinkParams) {
 /** Chinese when the reader switched to it, and otherwise what their link or their record says. */
 export const inChinese = (q: { page?: string }, otherwise: boolean) => (q.page === 'zh' || q.page === 'en' ? q.page === 'zh' : otherwise)
 
-/** This page in the other language, still holding the signed link that opened it. */
+/** This page in the other language, still holding the signed link that opened it. A link that fails its signature is passed without the address, which no page repeats. */
 export function twin(path: string, q: Record<string, string | string[] | undefined>, zh: boolean): string {
   const to = new URLSearchParams()
   for (const k of Object.keys(q)) { const v = one(q[k]); if (v !== null && k !== 'page') to.set(k, v) }

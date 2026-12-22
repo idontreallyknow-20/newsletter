@@ -22,7 +22,7 @@ export default async function UnsubscribePage(props: { searchParams: Promise<Par
 
   return (
     <>
-      <Header lang={zh ? 'zh' : 'en'} twin={twin('/unsubscribe', q, zh)} />
+      <Header lang={zh ? 'zh' : 'en'} twin={twin('/unsubscribe', reader ? q : { ...q, email: undefined }, zh)} />
       <main className="simple" id="main" lang={zh ? 'zh-CN' : undefined}>
         <div className="panel">
           {!reader ? (
