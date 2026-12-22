@@ -134,6 +134,9 @@ export function pieces(text: string, words: string[]): string[] {
   return words.length ? text.split(new RegExp(`(${words.map(w => pattern(w, '[a-z]*')).join('|')})`, 'gi')) : [text]
 }
 
+/** GPT-4-level stays in one piece: a hyphen beside a figure is no place to end a line. */
+export const unbroken = (s: string) => s.replace(/\d-(?=\S)|(?<=\S)-(?=\d)/g, '$&\u2060')
+
 const folded = new WeakMap<Index, { title: string; heads: string; text: string }[]>()
 function hay(index: Index) {
   let h = folded.get(index)

@@ -50,7 +50,7 @@ describe('the answer to a second sign-up', () => {
     render(<JoinForm lang="en" id="j" day={1} />)
     await user.type(screen.getByLabelText(/email/i), 'grace@example.com{Enter}'); await waitFor(() => expect(picked()).toBeTruthy())
     await user.click(screen.getByRole('button', { name: 'Change it' })); await user.click(screen.getByText('Weekly')); await user.click(screen.getByRole('button', { name: /subscribe/i }))
-    await waitFor(() => expect(screen.getByText(/Change what you get from the link in any email\./)).toBeTruthy()); expect(picked()).toBeNull()
+    await waitFor(() => expect(screen.getByText(/a welcome email is on its way/)).toBeTruthy()); expect(picked()).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Change it' })); const box = screen.getByLabelText(/email/i); await user.clear(box); await user.type(box, 'hopper@example.com{Enter}')
     await waitFor(() => expect(picked()?.textContent).toMatch(/weekly/)); expect(sent).toEqual(['grace@example.com', 'grace@example.com', 'hopper@example.com'])
   })

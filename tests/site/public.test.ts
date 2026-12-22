@@ -1,5 +1,5 @@
 import { issueNumber } from '@/lib/frontpage'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import type { Metadata } from 'next'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -174,7 +174,7 @@ describe('what the public pages claim', () => {
     expect([ca, us]).toEqual([26.7, 67.9]); expect(a.summary).toContain('well under half as fast'); expect(a.summary).not.toMatch(/a quarter as fast/)
   })
   it('a year is named, not called this one', () => { expect(said('zh')).not.toMatch(/今年/); expect(COPY.zh.long.body).toContain('2026年') })
-  it('a long read takes as long as its words do, and nobody types the time', async () => {
+  it('an explainer takes as long as its words do, and nobody types the time', async () => {
     expect(readFileSync('lib/articles.ts', 'utf8')).not.toMatch(/readTime|min read/)
     const { Long } = await import('@/components/site/IssuePage')
     for (const a of ARTICLES) expect((await new Response((await prerender(createElement(Long, { article: a, cover: undefined, older: null, newer: null }))).prelude).text()).replaceAll('<!-- -->', '')).toContain(`${COPY.en.issue.long}${COPY.en.issue.comma}${COPY.en.issue.minutes(minutes([a.intro, ...a.sections.map(s => `${s.heading ?? ''} ${s.body}`)].join(' ')))}`)
@@ -241,6 +241,16 @@ describe('the pages a signed link opens', () => {
       expect([path, a.h1, b.h1, c.h1]).toEqual([path, zh, en, zh])
       expect(a.twin.pathname).toBe(`/${path}`); expect(Object.fromEntries(b.twin.searchParams)).toMatchObject(q)
     }
+  })
+  it('the light in the window is on until the reader has left', async () => {
+    process.env.EMAIL_TOKEN_SECRET = w.SECRET
+    const { signReader, signReaderGrant } = await import('@/lib/secret'), link = (email: string) => ({ email, token: signReader(email) })
+    await w.addReader('here@example.com'); await w.addReader('gone@example.com', { status: 'unsubscribed' })
+    const cut = async (path: 'preferences' | 'unsubscribe' | 'unsubscribed', q: Record<string, string>) => /<img class="cut" src="([^"]*)" alt="" width="240" height="160"/.exec((await show(path, q)).html)?.[1]
+    expect(await cut('unsubscribe', link('here@example.com'))).toBe('/sky/sill.svg'); expect(await cut('unsubscribe', link('gone@example.com'))).toBe('/sky/sill-out.svg'); expect(await cut('unsubscribe', {})).toBe('/sky/sill.svg')
+    expect(await cut('unsubscribed', { t: signReaderGrant({ email: 'gone@example.com', language: 'en', frequency: 'daily', purpose: 'undo', exp: Date.now() + 1e6 }) })).toBe('/sky/sill-out.svg'); expect(await cut('unsubscribed', {})).toBe('/sky/sill.svg')
+    expect(await cut('preferences', link('here@example.com'))).toBe('/sky/box.svg')
+    for (const f of ['door', 'box', 'sill', 'sill-out']) expect(statSync(`public/sky/${f}.svg`).size).toBeLessThan(20_000)
   })
   it('nobody who gets one a week is offered one a week', async () => {
     process.env.EMAIL_TOKEN_SECRET = w.SECRET

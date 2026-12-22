@@ -57,6 +57,11 @@ describe('the page after the confirm button', () => {
     const html = await show({ t: await link() })
     expect(html).toContain('<h1>You’re already on the list.</h1>'); expect(html).not.toContain('action="/api/confirm"'); expect(html).not.toContain('data-lands'); expect(html).not.toContain('welcome email')
   })
+  it('gives somebody coming back once a week their weekly morning, whatever they had before they left', async () => {
+    await on(); await w.addReader('a@example.com', { status: 'unsubscribed', frequency: 'daily' })
+    const html = await show({ t: await link({ purpose: 'return', frequency: 'weekly' }) })
+    expect(html).toContain('one issue a week'); expect(html).toContain('December 28'); expect(html).not.toMatch(/December.23/)
+  })
   it('does not tell somebody who has left since that an issue is coming', async () => {
     await on(); await w.addReader('a@example.com', { status: 'unsubscribed' })
     const html = await show({ done: '1', t: await link() })

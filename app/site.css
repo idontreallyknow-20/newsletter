@@ -731,6 +731,8 @@ main:is(.page--join, .simple--cut) { display: grid; grid-template-columns: minma
 @media print {
   :root, :root:not(:has(.sun)) { --paper: #fff; --sheet: #fff; --ink: #000; --text: #000; --muted: #444; --rule: #999; --hair: #ccc; --sun-text: #b3300d; color-scheme: light; }
   .jump, .head, .foot, .acts, .aloud, .find, .turn, .issue-join, .reading, .sun, .close, .lost-pic, .cut { display: none !important; } .lost { min-height: 0; background: none; color: #000; } .lost > p:not(.row) { background: none; } body { background: #fff; color: #000; } .issue-top h1 { font-size: 40pt; } }
+/* A heading never sits alone at the foot of a page, also where it is the whole of its block. */
+@media print { h2, h3, .block:has(> h2:last-child, > h3:last-child) { break-after: avoid; break-inside: avoid; } p, li { orphans: 3; widows: 3; } .legal section { display: block; } .made li, .about-more dl > div { break-inside: avoid; } }
 /* What is pale on night blue is ink on paper, since most printers leave the blue out. */
 @media print { .p-watch, .days a, .days a time, .ed-zh, .ed-links span + span { background: #fff; color: #000; } .p-watch { border: 2px solid #000; } .p-watch h3, .ed-zh .when, .ed-links span + span a { color: #000; } }
 @media print { .arch-tools, .arch-clock { display: none !important; } .wall-month { content-visibility: visible; --cols: 4; } .wall-month > h2 { break-after: avoid; } :is(.wall, .arch) li { break-inside: avoid; } .wall [data-lead] { grid-area: auto; } [data-lead] .sheet-text { display: none; } .sheet-card { border: 1px solid #000; } .arch-kind, .sheet-card, .sheet-card .sky, .sheet-ground, .sheet-card :is(.sheet-n, .big-n, .sheet-when, small, strong) { background: #fff; color: #000; text-shadow: none; } }

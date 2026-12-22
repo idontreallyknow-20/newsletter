@@ -3,7 +3,7 @@
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { COPY, SKY, dateText, type Lang } from '@/lib/copy'
-import { choose, excerpt, fold, instead, loadIndex, matcher, pieces, type Index } from '@/lib/find'
+import { choose, excerpt, fold, instead, loadIndex, matcher, pieces, unbroken, type Index } from '@/lib/find'
 import { addDays } from '@/lib/run'
 import type { Cover } from '@/lib/covers'
 import { kept } from '@/lib/kept'
@@ -92,7 +92,7 @@ export default function Archive({ lang, entries, clock }: { lang: Lang; entries:
                 {fresh && <h2 className="arch-month">{m}</h2>}
                 <a href={e.href} lang={e.lang}>
                   <time dateTime={e.date}>{Number(e.date.slice(8))}<span className="sr"> {m}</span></time>
-                  <span><strong>{e.title}</strong><span className="arch-text">{e.line ? pieces(e.line, words).map((p, k) => k % 2 ? <mark key={k}>{p}</mark> : p) : e.text}</span></span>
+                  <span><strong>{e.title}</strong><span className="arch-text">{e.line ? pieces(e.line, words).map((p, k) => k % 2 ? <mark key={k}>{unbroken(p)}</mark> : unbroken(p)) : unbroken(e.text)}</span></span>
                   {e.kind === 'long' && <span className="arch-kind">{COPY[lang].issue.long}</span>}
                 </a>
               </li>
