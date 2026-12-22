@@ -29,14 +29,14 @@ function shuffle(change: () => void) {
 /** `clock` moves the skies, so it is there only while there are skies. It sits under the search, and beside the title where there is room. */
 export default function Archive({ lang, entries, clock }: { lang: Lang; entries: Entry[]; clock?: ReactNode }) {
   const t = COPY[lang].archive
-  const [q, setQ] = useState(''), [show, setShow] = useState<Show>('all'), [view, setView] = useState<View>('wall'), [mine, setMine] = useState<string[]>([])
+  const [q, setQ] = useState(''), [show, setShow] = useState<Show>('all'), [view, setView] = useState<View>('list'), [mine, setMine] = useState<string[]>([])
   const [full, setFull] = useState<Index | null>(null), [short, setShort] = useState(false), [read, setRead] = useState(false)
   const late = useDeferredValue(q)
   useEffect(() => {
     setMine(kept())
     const s = new URLSearchParams(window.location.search)
     if (s.get('q')) setQ(s.get('q')!.slice(0, 80))
-    if (s.get('view') === 'list') setView('list')
+    if (s.get('view') === 'wall') setView('wall')
     const only = s.get('show')
     if (only === 'daily' || only === 'long' || only === 'kept') setShow(only)
     setRead(true)
@@ -45,7 +45,7 @@ export default function Archive({ lang, entries, clock }: { lang: Lang; entries:
   useEffect(() => {
     if (!read) return
     const u = new URL(window.location.href), twin = document.querySelector<HTMLAnchorElement>('.head-nav a[lang]')
-    for (const [k, v] of [['q', q.trim()], ['show', show === 'all' ? '' : show], ['view', view === 'list' ? 'list' : '']]) if (v) u.searchParams.set(k, v); else u.searchParams.delete(k)
+    for (const [k, v] of [['q', q.trim()], ['show', show === 'all' ? '' : show], ['view', view === 'wall' ? 'wall' : '']]) if (v) u.searchParams.set(k, v); else u.searchParams.delete(k)
     if (twin) twin.search = u.search
     const id = setTimeout(() => {
       if (u.href !== window.location.href) window.history.replaceState(window.history.state, '', u)
@@ -73,7 +73,7 @@ export default function Archive({ lang, entries, clock }: { lang: Lang; entries:
       <div className="arch-tools js">
         <Search value={q} onChange={setQ} label={t.searchLabel} text={t.search} clear={t.clear} />
         <Glide<Show> label={t.title} value={show} onChange={v => shuffle(() => { if (v === 'kept') setMine(kept()); setShow(v) })} options={[{ value: 'all', label: t.all }, { value: 'daily', label: t.daily }, { value: 'long', label: t.long }, { value: 'kept', label: t.kept }]} />
-        <Glide<View> label={t.view} value={view} onChange={change} options={[{ value: 'wall', label: t.wall }, { value: 'list', label: t.list }]} />
+        <Glide<View> label={t.view} value={view} onChange={change} options={[{ value: 'list', label: t.list }, { value: 'wall', label: t.wall }]} />
         <p role="status">{t.count(found.length)}</p>
       </div>
       {short && typing && <p className="arch-short" role="status">{t.partly} <button type="button" className="link" onClick={load}>{t.again}</button></p>}

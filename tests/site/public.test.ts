@@ -135,7 +135,6 @@ describe('the sign-up form fits a phone', () => {
   // Both were cut off or squeezed to nothing: a grid column grows to its content unless told not to.
   it('the closing form cannot be wider than the page', () => expect(css).toMatch(/\.close \{[^}]*grid-template-columns: minmax\(0, 1fr\)/))
   it('the button drops under the box when there is no room to type', () => { expect(css).toMatch(/\.join-row \{[^}]*flex-wrap: wrap/); expect(css).toMatch(/\.join-row input \{ flex: 1000 1 11rem/) })
-  it('the confirmation is never laid out in the form’s two columns, and the note has 8rem or a row to itself', () => { expect(css).not.toMatch(/\.sun-form \.join (?:\{|>)/); expect(css).toMatch(/\.sun-form \.join:not\(\.join--done\) \{[^}]*flex-wrap: wrap/); expect(css).toMatch(/\.sun-form [^{]*\.join-note \{ flex: 1 1 8rem/) })
   it('forced colours are set after the switch rules they must beat', () => { const kit = readFileSync('app/kit.css', 'utf8'); expect(kit.indexOf('forced-colors')).toBeGreaterThan(kit.lastIndexOf('.k-switch:active')) })
 })
 
@@ -143,7 +142,7 @@ describe('without a script', () => {
   const css = readFileSync('app/site.css', 'utf8')
   it('nothing is shown that needs one', () => {
     expect(css).toMatch(/@media \(scripting: none\) \{ \.js \{ display: none !important; \}/)
-    for (const [file, what] of [['Archive', 'arch-tools js'], ['Archive', 'arch-clock js'], ['Actions', 'acts js'], ['Editions', 'js']]) expect(readFileSync(`components/site/${file}.tsx`, 'utf8')).toContain(`className="${what}"`)
+    for (const [file, what] of [['Archive', 'arch-tools js'], ['Archive', 'arch-clock js'], ['Actions', 'acts js']]) expect(readFileSync(`components/site/${file}.tsx`, 'utf8')).toContain(`className="${what}"`)
   })
 })
 
@@ -158,11 +157,6 @@ describe('what the public pages claim', () => {
     const mails = (['en', 'zh'] as const).flatMap(language => (['daily', 'weekly'] as const).map(frequency => welcomeEmail({}, { email: 'a@example.com', language, frequency }).text))
     for (const s of [said('en'), said('zh'), ...mails, JSON.stringify([siteMetadata('en'), siteMetadata('zh')]), readFileSync('lib/email-template.ts', 'utf8')]) expect(s).not.toMatch(/(?:around|about) 7(?::00)? ?AM|by 7(?::00)? AM|7点(?:左右|前[，讲])/)
     expect([mails[0], mails[1]].every(m => m.includes('between 7:00 and 8:00 AM Toronto time'))).toBe(true); expect([mails[2], mails[3]].every(m => /多伦多时间.*早上7点到8点之间发出/.test(m))).toBe(true)
-  })
-  it('counts read as English and Chinese', () => {
-    const en = COPY.en.run.body, zh = COPY.zh.run.body
-    expect([en(10, 'December 6'), en(1, 'December 6')]).toEqual(['10 daily issues since December 6.', '1 daily issue since December 6.'])
-    expect(zh(10, '12月6日')).toBe('12月6日以来出了10期日报。')
   })
   it('a caption written by hand stands only while the issue prints its figure', () => {
     const slug = 'nvidia-stops-selling-china-chips-it-s-allowed-to-sell', issue = (body: string) => ({ slug, date: '2026-12-17', subject: 'Nvidia stops', body }) as never

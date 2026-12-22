@@ -14,14 +14,6 @@ const en = {
   find: { button: 'Search', label: 'Search every issue, word and number', hint: 'Search issues', issues: 'Issues', words: 'Words', latest: 'The latest', none: (q: string) => `No results for “${q}”.`, instead: 'Try', wait: 'Loading the issues', all: 'Open the archive', close: 'Close', keys: 'Press / to open this from any page.', fail: 'The list didn’t load. Try the archive.', rest: (n: number) => `See all ${n} issues` },
   listen: { play: 'Listen', pause: 'Pause', resume: 'Resume', stop: 'Stop', speed: 'Speed', now: 'Reading aloud', left: (m: number) => `about ${m} min` },
   deck: 'One story a morning, in plain words, with its main sources named.',
-  toIssue: 'Today’s issue',
-  toLatest: 'The latest issue',
-  clock: {
-    start: 'It’s still dark. Today’s story gets written.',
-    preview: 'The draft goes to Joseph. He has until 7:00 to stop it.',
-    out: 'The issue lands, in English and Chinese.', play: 'Play the morning',
-    sunrise: 'The sun comes up over Toronto.',
-  },
   form: {
     label: 'Email address', placeholder: 'Your email', button: 'Subscribe', sending: 'Adding you',
     done: 'Sent', daily: 'Daily', weekly: 'Weekly', how: 'How often', edition: 'Chinese edition', editionShort: '中文版',
@@ -34,13 +26,9 @@ const en = {
     confirmTitle: 'One more step.', confirmBody: 'We sent you an email with a confirm button. Nothing is sent to you until you press it.',
     okLink: 'Read one while you wait:',
   },
-  front: { raw: 'The draft, as typed', kicker: 'The latest issue', read: 'Read the issue', numbers: 'The week in numbers', quote: 'They said it', words: 'Words worth knowing', allWords: 'All the words', watch: 'What to watch', briefs: 'Earlier issues', from: 'From', noDaily: 'The latest explainer' },
-  run: {
-    title: 'The calendar', body: (n: number, since: string) => `${n} daily ${n === 1 ? 'issue' : 'issues'} since ${since}.`,
-    missed: 'No issue', today: 'Not out yet', next: 'Next issue', all: 'Search the archive', long: 'Explainer',
-  },
-  long: { title: 'The explainers', body: 'Eight weekly pieces from May and June 2026, one question each.', read: 'Read', min: 'min' },
-  editions: { title: 'One issue, two languages', body: 'The Chinese edition carries the whole issue, not a summary.', drag: 'Drag the line.', slider: 'Move the line between English and Chinese', readEn: 'Read it in English', readZh: '读中文版' },
+  front: { kicker: 'The latest issue', read: 'Read the issue', briefs: 'Earlier issues' },
+  home: { all: 'All issues' },
+  long: { title: 'The explainers', body: 'Eight weekly pieces from May and June 2026, one question each.' },
   who: {
     title: 'Who runs this',
     body: ['Joseph Leung runs Daily Brief from Ontario and sets the rules it’s written by.', 'AI drafts the daily issue overnight from reported news. Joseph gets the draft first and can change or stop it. If he writes one himself, it carries his name. Mistakes get fixed here, on the site.'],
@@ -72,14 +60,6 @@ const zh: typeof en = {
   find: { button: '搜索', label: '搜索每一期、每个词和数字', hint: '搜索往期和词汇', issues: '往期', words: '词汇', latest: '最近几期', none: (q: string) => `没有找到“${q}”。`, instead: '试试', wait: '正在加载', all: '打开往期', close: '关闭', keys: '在任何页面按 / 都能打开。', fail: '列表没有加载出来，去往期看看吧。', rest: (n: number) => `查看全部${n}期` },
   listen: { play: '听', pause: '暂停', resume: '继续', stop: '停止', speed: '语速', now: '正在朗读', left: (m: number) => `约${m}分钟` },
   deck: '每天早上一个话题，用大白话讲，主要来源都会写明。',
-  toIssue: '今天这一期',
-  toLatest: '最新一期',
-  clock: {
-    start: '天还没亮。今天这一期正在写。',
-    preview: '稿子发给Joseph。7点之前，他都可以叫停。',
-    out: '中英文两版同时送到。', play: '看天亮的过程',
-    sunrise: '多伦多日出。',
-  },
   form: {
     label: '邮箱地址', placeholder: '你的邮箱', button: '订阅', sending: '正在提交',
     done: '已提交', daily: '每天', weekly: '每周', how: '多久收一次', edition: '中文版', editionShort: '中文版',
@@ -92,13 +72,9 @@ const zh: typeof en = {
     confirmTitle: '还差一步。', confirmBody: '我们发了一封带确认按钮的邮件。你按下之前，不会再收到任何邮件。',
     okLink: '先读一期：',
   },
-  front: { raw: '初稿原文', kicker: '最新一期', read: '阅读全文', numbers: '本周数字', quote: '原话', words: '名词解释', allWords: '全部词汇', watch: '接下来看什么', briefs: '前几期', from: '出自', noDaily: '最新专题' },
-  run: {
-    title: '出刊日历', body: (n: number, since: string) => `${since}以来出了${n}期日报。`,
-    missed: '没有出刊', today: '还没发出', next: '下一期', all: '搜索往期', long: '专题',
-  },
-  long: { title: '专题', body: '2026年5月和6月每周一篇，共八篇，每篇讲一个问题。目前只有英文。', read: '阅读', min: '分钟' },
-  editions: { title: '同一期，两种语言', body: '中文版是完整的一期，不是摘要。', drag: '拖动中间的线看看。', slider: '移动中英文之间的分界线', readEn: 'Read it in English', readZh: '读中文版' },
+  front: { kicker: '最新一期', read: '阅读全文', briefs: '前几期' },
+  home: { all: '全部往期' },
+  long: { title: '专题', body: '2026年5月和6月每周一篇，共八篇，每篇讲一个问题。目前只有英文。' },
   who: {
     title: '谁在办这份通讯',
     body: ['Daily Brief由安大略省的Joseph Leung创办，写作规则由他定。', '每天的日报由AI根据已报道的新闻连夜起草，稿子先交给Joseph，他可以修改，也可以叫停。如果哪一期是他自己写的，会署他的名字。发现错误，会在网站上改正。'],
@@ -125,20 +101,14 @@ const zh: typeof en = {
 
 // ---- the month, the scene over an issue, and the morning you can move ----
 const skyEn = {
-  landed: (at: string) => `The issue is out. Sunrise is at ${at}.`,
-  above: 'The story above', none: 'No issue', next: 'Until 7:00, then the next issue', nextAt: 'After 7:00 AM', wait: (h: number, m: number) => (h ? `${h}\u00a0h ${m}\u00a0min` : `${m}\u00a0min`),
-  span: (a: string, b: string) => `${a} to ${b}`,
   gap: (a: string, b: string) => `Nothing went out from ${a} to ${b}.`,
   time: 'Time of morning', timeHelp: 'Drag the clock. Every sky follows that day’s own sunrise.',
-  sources: 'Sources', others: 'The other seven', english: '',
+  sources: 'Sources',
 }
 const skyZh: typeof skyEn = {
-  landed: at => `这一期已经送到，日出在${at}。`,
-  above: '见上面这篇', none: '没有出刊', next: '到早上7点，下一期随后发出', nextAt: '早上7点多', wait: (h, m) => (h ? `${h}\u2060小\u2060时\u200b${m}\u2060分` : `${m}\u2060分\u2060钟`),
-  span: (a, b) => `${a}至${b}`,
   gap: (a, b) => `${a}至${b}没有出刊。`,
   time: '早上几点', timeHelp: '拖动时钟，每张图里的天空都会按当天的日出时间变化。',
-  sources: '来源', others: '另外七篇', english: '八篇专题，目前只有英文',
+  sources: '来源',
 }
 export const SKY = { en: skyEn, zh: skyZh }
 

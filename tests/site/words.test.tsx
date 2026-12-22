@@ -31,7 +31,6 @@ describe('one name for one thing', () => {
 describe('what the site promises', () => {
   it('no time to the minute for a send that takes some of an hour', () => {
     expect(COPY.en.close.title.replace(/\s+/g, ' ')).toMatch(/after 7:00/); expect(COPY.zh.close.title).toContain('7点多')
-    expect(SKY.en.nextAt).toMatch(/^After /); expect(SKY.zh.nextAt).toContain('7点多')
   })
   it('the answer to a sign-up is at most three sentences and asks nothing', () => {
     for (const s of [COPY.en.form.okBody, COPY.zh.form.okBody]) { expect(s).not.toMatch(/[?？]/); expect(s.match(/[.。]/g)!.length).toBeLessThanOrEqual(3) }
@@ -41,7 +40,7 @@ describe('what the site promises', () => {
 describe('中文 on a page that has none', () => {
   const there = (el: Parameters<typeof render>[0]) => { render(el); const to = screen.getByRole('link', { name: '中文' }).getAttribute('href'); cleanup(); return to }
   it('goes to the closest page there is, and the archive says why', () => {
-    expect(there(<Header lang="en" here="about" />)).toBe('/zh#who-h'); expect(there(<Header lang="en" here="archive" twin="/zh/issues" />)).toBe('/zh/issues'); expect(there(<Header lang="en" front />)).toBe('/zh')
+    expect(there(<Header lang="en" here="about" />)).toBe('/zh#who-h'); expect(there(<Header lang="en" here="archive" twin="/zh/issues" />)).toBe('/zh/issues'); expect(there(<Header lang="en" twin="/zh" />)).toBe('/zh')
     expect(there(<Header lang="en" />)).toBe('/zh/issues#english'); expect(/id="who-h"/.test(readFileSync('components/site/Who.tsx', 'utf8'))).toBe(true)
     expect(readFileSync('components/site/pages.tsx', 'utf8')).toMatch(/id="english" className="page-p only-en"/); expect(css).toMatch(/\.only-en:not\(:target\) \{ display: none/)
   })
@@ -74,7 +73,6 @@ describe('the search', () => {
 
 describe('the layout holds', () => {
   it('a note from the buttons on an issue lies outside their row', () => { expect(css).toMatch(/\.acts-say \{[^}]*position: absolute/); expect(css).toMatch(/\.acts \.btn \{[^}]*white-space: nowrap/) })
-  it('the dawn picture has flat ground under it while it loads', () => { expect(css).toMatch(/--ground: linear-gradient\(var\(--night\)/) })
   it('a heading is never the last thing on a printed page, nor is a block that holds only a heading', () => { expect(css).toMatch(/@media print \{ h2, h3, \.block:has\(> h2:last-child, > h3:last-child\) \{ break-after: avoid/) })
   it('the button after a sign-up without scripts stands clear of the words', () => { expect(css).toMatch(/\.page--join \.page-p \+ p:has\(\.btn\) \{ margin-top: 24px/) })
   it('type grows on a very wide screen', () => { expect(css).toMatch(/@media \(min-width: 2100px\) \{ html \{ font-size: 125%/) })

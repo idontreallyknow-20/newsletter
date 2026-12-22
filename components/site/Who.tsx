@@ -12,7 +12,7 @@ export default function Who({ lang }: { lang: Lang }) {
       <div className="who-text">
         <h2 id="who-h">{t.title}</h2>
         {t.body.map(p => <p key={p}>{p}</p>)}
-        <p className="who-links"><a className="btn btn--line" href="/about" hrefLang="en">{t.link}</a><a className="btn btn--line" href={HUB_URL} rel="me">{t.site}</a></p>
+        <p className="who-links"><a className="more" href="/about" hrefLang="en">{t.link}</a><a className="more" href={HUB_URL} rel="me">{t.site}</a></p>
       </div>
     </section>
   )
