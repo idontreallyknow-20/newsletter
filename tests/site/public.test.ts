@@ -1,8 +1,12 @@
 import { readFileSync } from 'node:fs'
+import type { Metadata } from 'next'
+import type { ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { COPY } from '@/lib/copy'
 import { asked, choose, excerpt, fold, instead, matcher, pieces, search, type Index } from '@/lib/find'
 import { printed } from '@/lib/printed'
+import { personJsonLd } from '@/lib/seo'
 import * as w from '../email/harness'
 
 vi.mock('@/lib/db', async () => ({ db: (await import('../email/harness')).db }))
@@ -86,6 +90,7 @@ describe('what the public pages claim', () => {
   it('the answer to a sign-up is true for every address', () => { expect(COPY.en.form.okTitle + COPY.en.form.okBody).not.toMatch(/You’re on the list\./); expect(COPY.zh.form.okTitle + COPY.zh.form.okBody).not.toMatch(/订阅成功/) })
   it('Chinese has one spacing rule and one Nvidia', () => {
     expect(said('zh')).not.toMatch(/[\u4e00-\u9fff] [0-9]|[0-9] [\u4e00-\u9fff]/)
+  it('the confirmation is never laid out in the form’s two columns, and the note has 8rem or a row to itself', () => { expect(css).not.toMatch(/\.sun-form \.join (?:\{|>)/); expect(css).toMatch(/\.sun-form \.join:not\(\.join--done\) \{[^}]*flex-wrap: wrap/); expect(css).toMatch(/\.sun-form [^{]*\.join-note \{ flex: 1 1 8rem/) })
     expect(printed('Nvidia 的 AI 芯片卖了 35 亿')).toBe('英伟达的AI芯片卖了35亿')
     expect(printed('见 [报道](https://x.test/Nvidia-chips)')).toContain('https://x.test/Nvidia-chips')
     expect(printed('Nvidia sells chips')).toBe('Nvidia sells chips')
