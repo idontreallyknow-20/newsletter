@@ -31,3 +31,4 @@ ${Object.entries(made).map(([n, p]) => `  ${n}: [${p.map(x => `'${x}'`).join(', 
 }
 `)
 console.log(`${Object.keys(SCENES).length} pictures, ${Math.round(total / 1024)} KB`)
+await import('./doorstep.mjs')
