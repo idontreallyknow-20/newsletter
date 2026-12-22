@@ -20,3 +20,4 @@ out/
 # local tooling
 *.tsbuildinfo
 .omc/
+.local/
