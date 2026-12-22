@@ -3,13 +3,12 @@ import { parseIssue, plain } from '@/lib/frontpage'
 import type { DailyIssue } from '@/lib/archive'
 import Seam from './Seam'
 
-/** The first paragraphs of an issue, in the order both editions share. */
+/** The top of an issue: when, what and the first paragraph. The rest is printed further up the page. */
 function parts(lang: Lang, issue: DailyIssue) {
-  const zh = lang === 'zh', { intro, sections } = parseIssue(zh ? issue.bodyZh! : issue.body)
+  const zh = lang === 'zh', { intro } = parseIssue(zh ? issue.bodyZh! : issue.body)
   return [
     <><span className="when">{dateText(issue.date, lang)}</span><h3>{zh ? issue.subjectZh : issue.subject}</h3></>,
-    <p className="ed-intro" key="i">{plain(intro.join(' '))}</p>,
-    ...sections.slice(0, 2).map(s => <div key={s.heading}><h4>{s.heading}</h4><p>{plain(s.paragraphs[0] ?? '')}</p></div>),
+    <p className="ed-intro" key="i">{plain(intro[0] ?? '')}</p>,
   ]
 }
 
