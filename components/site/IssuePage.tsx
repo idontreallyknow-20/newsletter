@@ -4,13 +4,12 @@ import { SITE_URL, articleJsonLd, breadcrumbJsonLd, shareImage } from '@/lib/seo
 import { unbroken } from '@/lib/find'
 import { sourcesIn } from '@/lib/frontpage'
 import { blocks, held, minutes } from '@/lib/reading'
-import { describe } from '@/lib/describe'
+import { describe, summary } from '@/lib/describe'
 import { byline, speaksAsI } from '@/lib/byline'
 import { markdownToHtml } from '@/lib/markdown'
 import type { Article } from '@/lib/articles'
 import type { DailyIssue } from '@/lib/archive'
 import type { Pictured } from '@/lib/photos'
-import { printed } from '@/lib/printed'
 import { topicName } from '@/lib/topics'
 import Actions from './Actions'
 import Figure from './Figure'
@@ -69,14 +68,14 @@ function Frame({ lang, twin, slug, date, kind, by, title, deck, mins, older, new
 export function Daily({ lang, issue, pictured, older, newer, sentAt, bodyHtml }: { lang: Lang; issue: DailyIssue; pictured: Pictured; older: Neighbour | null; newer: Neighbour | null; sentAt: Date; bodyHtml: string | null }) {
   const zh = lang === 'zh', i = COPY[lang].issue
   const title = zh ? issue.subjectZh! : issue.subject, body = zh ? issue.bodyZh! : issue.body
-  const parts = body ? blocks(body) : [], own = zh ? issue.previewTextZh : issue.previewText
+  const parts = body ? blocks(body) : []
   const path = at(lang, `/issues/${issue.slug}`)
   const ld = [
     articleJsonLd({ path, title, description: describe(issue, lang), datePublished: sentAt.toISOString(), section: 'Economics and AI', wordCount: body.split(/\s+/).length, lang, image: shareImage(lang, issue.slug, title).url, ai: byline(issue, lang) === 'by' }),
     breadcrumbJsonLd([{ name: 'Daily Brief', url: `${SITE_URL}${zh ? '/zh' : ''}` }, { name: COPY[lang].archive.title, url: `${SITE_URL}${at(lang, '/issues')}` }, { name: title, url: `${SITE_URL}${path}` }]),
   ]
   return (
-    <Frame lang={lang} twin={zh ? `/issues/${issue.slug}` : issue.hasZh ? `/zh/issues/${issue.slug}` : undefined} slug={issue.slug} date={issue.date} kind={i.daily} by={i[byline(issue, lang)]} title={title} mins={minutes(body)} older={older} newer={newer} ld={ld} voice={(zh ? issue.writtenByZh : issue.writtenBy) === 'ai' && speaksAsI(issue.date, body)} pictured={pictured} deck={own && printed(own)} sources={sourcesIn(body)}>
+    <Frame lang={lang} twin={zh ? `/issues/${issue.slug}` : issue.hasZh ? `/zh/issues/${issue.slug}` : undefined} slug={issue.slug} date={issue.date} kind={i.daily} by={i[byline(issue, lang)]} title={title} mins={minutes(body)} older={older} newer={newer} ld={ld} voice={(zh ? issue.writtenByZh : issue.writtenBy) === 'ai' && speaksAsI(issue.date, body)} pictured={pictured} deck={summary(issue, lang)} sources={sourcesIn(body)}>
       {parts.length ? parts.map((b, n) => <div key={n} className="block" dangerouslySetInnerHTML={{ __html: held(b.html) }} />) : <div dangerouslySetInnerHTML={{ __html: held(bodyHtml ?? '') }} />}
     </Frame>
   )

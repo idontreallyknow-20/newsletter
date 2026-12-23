@@ -2,7 +2,7 @@
 // unit tested; the cron route does the API calls.
 
 import type Anthropic from '@anthropic-ai/sdk'
-import { cut } from '@/lib/settings'
+import { opening } from '@/lib/frontpage'
 
 /** Join every text block in a response, ignoring tool-use and search blocks. */
 export function extractText(content: Array<{ type: string; text?: string }>): string {
@@ -19,12 +19,7 @@ export function parseIssue(raw: string, fallbackSubject: string): { subject: str
   const subjectMatch = text.match(/^\s*SUBJECT:\s*(.+)$/m)
   const subject = (subjectMatch ? subjectMatch[1] : fallbackSubject).trim().replace(/[*_`]/g, '')
   const bodyMarkdown = text.replace(/^\s*SUBJECT:[^\n]*\n*/m, '').trim()
-  const previewText = cut(bodyMarkdown
-    .split('\n')
-    .map(l => l.trim())
-    .find(l => l && !l.startsWith('#'))
-    ?.replace(/[*_`]/g, '') ?? '', 140)
-  return { subject, bodyMarkdown, previewText }
+  return { subject, bodyMarkdown, previewText: opening(bodyMarkdown) }
 }
 
 /** Did the model actually run a web search in this response? */

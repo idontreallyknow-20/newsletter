@@ -2,6 +2,7 @@
 // Read straight from raw.githubusercontent.com / api.github.com, no token
 // needed: the repository is public and the issue is public at 7 AM anyway.
 
+import { opening } from '@/lib/frontpage'
 import { cut } from '@/lib/settings'
 
 export const QUEUE_REPO = process.env.QUEUE_REPO || 'idontreallyknow-20/newsletter'
@@ -32,7 +33,7 @@ export const withoutDashes = (text: string): string => text.replace(/https?:\/\/
 export function normalizeQueued(j: { subject?: string; bodyMarkdown?: string; previewText?: string }, lang: 'en' | 'zh' = 'en'): QueuedIssue | null {
   if (!j.subject || !j.bodyMarkdown || j.bodyMarkdown.length < 200) return null
   const bodyMarkdown = (lang === 'zh' ? j.bodyMarkdown : withoutDashes(j.bodyMarkdown)).trim()
-  const previewText = cut((j.previewText || bodyMarkdown.split('\n').map(l => l.trim()).find(l => l && !l.startsWith('#')) || '').replace(/[*_`]/g, ''), 140)
+  const previewText = opening(j.previewText ?? '') || opening(bodyMarkdown)
   return { subject: cut(j.subject.trim(), 200), bodyMarkdown, previewText }
 }
 
