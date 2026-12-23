@@ -13,7 +13,7 @@ export const HUB_URL = 'https://joseph-leung.vercel.app'
 // The earlier hub, kept in sameAs so old links still tie to the same person.
 export const OLD_HUB_URL = 'https://josephleung-site.vercel.app'
 export const PERSON_ID = `${HUB_URL}/#joseph`
-export const AUTHOR_DESCRIPTION = 'Joseph Leung is the founder of Daily Brief (dailybriefhq.com), a morning newsletter on economics and AI. He is a Grade 11 student in Richmond Hill, Ontario, and a retired national-level chess player who won the Canadian national team championship three times. His team placed in the top 12 at the Rotman Boardroom case competition, and he is co-founder and CEO of NerfChess.'
+export const AUTHOR_DESCRIPTION = 'Joseph Leung is the founder of Daily Brief (dailybriefhq.com), a morning newsletter on economics and AI. He is a Grade 11 student in Richmond Hill, Ontario, and a retired national-level chess player who won the Canadian national team championship three times. His team placed in the top 12 at the Rotman Boardroom case competition, and he is founder and CEO of NerfChess.'
 // Kept near 155 characters, about where Google cuts a description off.
 export const SITE_DESCRIPTION = 'A free morning newsletter that explains one story in economics or AI in plain words, with its main sources named. English and Chinese. Run by Joseph Leung.'
 export const SITE_DESCRIPTION_ZH = 'Daily Brief是一份免费的晨间通讯，每天早上用大白话讲清楚一条经济或AI新闻，并写明主要来源。中英双语，多伦多时间早上7点到8点之间发出。由Joseph Leung创办。'
@@ -66,7 +66,7 @@ export function personJsonLd() {
     url: HUB_URL,
     image: `${SITE_URL}/joseph.jpg`,
     description: AUTHOR_DESCRIPTION,
-    jobTitle: ['Founder, Daily Brief', 'Co-founder and CEO, NerfChess'],
+    jobTitle: ['Founder, Daily Brief', 'Founder and CEO, NerfChess'],
     birthDate: '2010',
     identifier: [
       { '@type': 'PropertyValue', propertyID: 'FIDE ID', value: CHESS_PROFILES.fide.id, url: CHESS_PROFILES.fide.url },
