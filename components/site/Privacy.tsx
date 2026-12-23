@@ -11,13 +11,14 @@ function English() {
   return (
     <>
       <h1 className="page-h">Privacy</h1>
-      <p className="page-p">The short version: we keep your email address so we can send you the issue. We don’t sell it. Only the three companies that run the newsletter for us handle it. We don’t track what you read.</p>
+      <p className="page-p">The short version: we keep your email address so we can send you the issue. We don’t sell it. Only the three companies that run the newsletter for us handle it. We count visits, but not who made them.</p>
       <div className="legal">
         <p className="when">Last changed December 22, 2026. Daily Brief is run by Joseph Leung in Ontario, Canada, who is responsible for this information.</p>
         <section>
           <h2>If you only read the site</h2>
           <div>
-            <p>The public pages set no cookies and run no analytics or ads. Our web host, Vercel, handles every request, so its short-term logs can include your IP address and browser type.</p>
+            <p>The public pages set no cookies and run no ads. We count visits to each page, but not who made them. The counter belongs to our web host, Vercel. For each visit it notes the page, the site or app you came from, your rough location, and your kind of device and browser. It doesn’t run on the pages our emails link to for confirming, changing or stopping your subscription.</p>
+            <p>Our web host, Vercel, handles every request, so its short-term logs can include your IP address and browser type.</p>
             <p>If you press Keep on an issue, the list is saved in your own browser. It never reaches us. Clearing your browser data removes it.</p>
           </div>
         </section>
@@ -45,7 +46,7 @@ function English() {
             <ul>
               <li><strong>Resend</strong> sends the emails, and may hold a copy of the subscriber list to do it.</li>
               <li><strong>Neon</strong> hosts the database.</li>
-              <li><strong>Vercel</strong> hosts the site.</li>
+              <li><strong>Vercel</strong> hosts the site and counts visits.</li>
             </ul>
             <p>They may keep it on servers outside Canada, where other laws apply. AI drafts many of the issues, but it’s never given the subscriber list.</p>
           </div>
@@ -74,13 +75,14 @@ function Chinese() {
   return (
     <>
       <h1 className="page-h">隐私说明</h1>
-      <p className="page-p">简单说：我们保存你的邮箱，只为了把每一期发给你。不出售，只有替我们运营通讯的三家公司会经手。我们不追踪你读了什么。</p>
+      <p className="page-p">简单说：我们保存你的邮箱，只为了把每一期发给你。不出售，只有替我们运营通讯的三家公司会经手。我们统计访问次数，但不记录是谁。</p>
       <div className="legal">
         <p className="when">最近修改：2026年12月22日。Daily Brief由加拿大安大略省的Joseph Leung运营，他对这些信息负责。</p>
         <section>
           <h2>如果你只是浏览网站</h2>
           <div>
-            <p>公开页面不使用cookie，也没有统计工具和广告。网站托管在Vercel，它处理每一次访问，所以它的短期日志里可能有你的IP地址和浏览器类型。</p>
+            <p>公开页面不使用cookie，也没有广告。我们统计每个页面的访问次数，但不记录是谁。统计工具由托管本站的Vercel提供，每次访问会记下页面、你从哪个网站或应用来、大致位置，以及设备和浏览器类型。邮件里用来确认、修改或退订的页面不做统计。</p>
+            <p>网站托管在Vercel，它处理每一次访问，所以它的短期日志里可能有你的IP地址和浏览器类型。</p>
             <p>你按下“收藏”时，列表只保存在你自己的浏览器里，不会传给我们。清除浏览器数据就会删掉它。</p>
           </div>
         </section>
@@ -108,7 +110,7 @@ function Chinese() {
             <ul>
               <li><strong>Resend</strong>：发送邮件，为此可能保存一份订阅名单。</li>
               <li><strong>Neon</strong>：存放数据库。</li>
-              <li><strong>Vercel</strong>：托管网站。</li>
+              <li><strong>Vercel</strong>：托管网站并统计访问次数。</li>
             </ul>
             <p>它们的服务器可能在加拿大以外，适用当地法律。很多期由AI起草，但订阅名单从来不会交给AI。</p>
           </div>

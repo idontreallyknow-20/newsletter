@@ -4,6 +4,7 @@ import { fonts } from '@/app/fonts'
 import { at, type Lang } from '@/lib/copy'
 import { SITE_DESCRIPTION, SITE_DESCRIPTION_ZH, SITE_NAME, SITE_URL, AUTHOR_NAME, HUB_URL, personJsonLd, publicationJsonLd, websiteJsonLd, shareImage } from '@/lib/seo'
 import { TRAVEL } from '@/lib/travel'
+import { COUNT_VISITS } from '@/lib/visits'
 import '@/app/site.css'
 import '@/app/kit.css'
 
@@ -15,6 +16,7 @@ export default function Page({ lang, children }: { lang: Lang; children: ReactNo
         <script dangerouslySetInnerHTML={{ __html: TRAVEL }} />
         {children}
         <JsonLd data={[personJsonLd(), publicationJsonLd(), websiteJsonLd()]} />
+        {process.env.ON_VERCEL && <script dangerouslySetInnerHTML={{ __html: COUNT_VISITS }} />}
       </body>
     </html>
   )
