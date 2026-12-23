@@ -1,14 +1,13 @@
 import type { Metadata } from 'next'
 import Footer from '@/components/site/Footer'
 import Header from '@/components/site/Header'
-import NextPaper from '@/components/site/NextPaper'
 import Sheet from '@/components/site/Sheet'
 import { dailyEntry, longEntry } from '@/components/site/entry'
 import { ARTICLES } from '@/lib/articles'
 import { COPY, dateText } from '@/lib/copy'
-import { coverMap } from '@/lib/cover-map'
 import { press, soon } from '@/lib/first-issue'
 import { readerLinks } from '@/lib/links'
+import { photoMap } from '@/lib/photos'
 import { find, inChinese, twin } from '@/lib/reader-page'
 import { verifyReaderGrant } from '@/lib/secret'
 
@@ -35,7 +34,7 @@ export default async function ConfirmPage(props: { searchParams: Promise<{ t?: s
   const now = asks ? was : row ?? was, has = { weekly: now?.frequency === 'weekly', zh: now?.language === 'zh' }
   const date = next(has.weekly)
   const last = zh ? issues.filter(i => i.hasZh).map(i => ({ ...i, subject: i.subjectZh!, body: i.bodyZh! }))[0] : issues[0]
-  const entry = last ? dailyEntry(lang, last, coverMap(issues)) : longEntry(lang, ARTICLES[0], coverMap(issues))
+  const entry = last ? dailyEntry(lang, last, photoMap(issues)) : longEntry(lang, ARTICLES[0], photoMap(issues))
   const preferences = grant ? `${readerLinks(grant.email, '').preferences}${q.page ? `&page=${lang}` : ''}` : zh ? '/preferences?lang=zh' : '/preferences'
 
   return (
@@ -58,6 +57,7 @@ export default async function ConfirmPage(props: { searchParams: Promise<{ t?: s
                   ? <><strong>{asks.email}</strong>将收到{asks.frequency === 'weekly' ? '每周一期' : '每一期'}{asks.language === 'zh' ? '中文版' : '英文版'}。</>
                   : <><strong>{asks.email}</strong> will get {asks.frequency === 'weekly' ? 'one issue a week' : 'every issue'}, in {asks.language === 'zh' ? 'Chinese' : 'English'}.</>}
               </p>
+              {date && <p>{c.due(dateText(date, lang, { weekday: 'long', month: 'long', day: 'numeric' }).replace(/ (?=\d+$)/, '\u00a0'), !back)}</p>}
               {q.error === 'server' && <p className="field-error" role="alert">{zh ? '刚才没有成功，请再按一次。' : 'That did not go through. Press the button again.'}</p>}
               <form method="post" action="/api/confirm">
                 <input type="hidden" name="t" value={t} />
@@ -88,10 +88,7 @@ export default async function ConfirmPage(props: { searchParams: Promise<{ t?: s
             </>
           )}
         </div>
-        <div className="first-desk" data-lands={q.done && on && date ? '' : undefined}>
-          {date && (on || asks) && <NextPaper lang={lang} date={date} place={on ? undefined : back ? c.placeBack : c.place} />}
-          {!(asks && date) && <div className="first-last"><p>{!last ? c.long : on ? c.until : asks ? c.unsure : c.anyway}</p><Sheet entry={entry} lang={lang} /></div>}
-        </div>
+        <div className="first-last"><p>{!last ? c.long : on ? c.until : asks ? c.unsure : c.anyway}</p><Sheet entry={entry} lang={lang} /></div>
       </main>
       <Footer lang={lang} />
     </>

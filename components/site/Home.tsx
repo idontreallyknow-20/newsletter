@@ -1,36 +1,41 @@
 import { dailyIssues, type DailyIssue } from '@/lib/archive'
 import { ARTICLES } from '@/lib/articles'
 import { COPY, at, dateText, home, isoDate, type Lang } from '@/lib/copy'
-import { coverMap } from '@/lib/cover-map'
 import { parseIssue, plain } from '@/lib/frontpage'
+import { photoMap, type Pictured } from '@/lib/photos'
 import { minutes } from '@/lib/reading'
+import { topicName } from '@/lib/topics'
 import Footer from './Footer'
 import Header from './Header'
+import Photo from './Photo'
 import Phrases from './Phrases'
 import SubscribeForm from './SubscribeForm'
 import Who from './Who'
-import Art from './art/Art'
 import { opening } from './entry'
 
 const RECENT = 6
 
-/** The top of a real issue, cut off the way an email is in a preview pane. It shows a visitor what they would get. */
-function Sample({ lang, issue }: { lang: Lang; issue: DailyIssue }) {
-  const t = COPY[lang], { intro, sections } = parseIssue(issue.body), first = sections[0], href = at(lang, `/issues/${issue.slug}`)
+/** The newest issue, open at the top: what it says first, and what else is in it. */
+function Lead({ lang, issue, pictured }: { lang: Lang; issue: DailyIssue; pictured: Pictured }) {
+  const t = COPY[lang], { intro, sections } = parseIssue(issue.body), href = at(lang, `/issues/${issue.slug}`)
   return (
-    <article className="sample" aria-labelledby="sample-h">
-      <p className="sample-top"><span>{t.front.kicker}</span><time dateTime={issue.date}>{dateText(issue.date, lang, { weekday: 'long', month: 'long', day: 'numeric' })}</time></p>
-      <h2 id="sample-h"><a href={href}><Phrases text={issue.subject} lang={lang} /></a></h2>
-      <p className="sample-intro">{plain(intro[0] ?? '')}</p>
-      {first && <div className="sample-cut"><h3>{first.heading}</h3><p>{plain(first.paragraphs[0] ?? '')}</p></div>}
-      <a className="more" href={href}>{t.front.read}<span>{t.issue.minutes(minutes(issue.body))}</span></a>
+    <article className="lead" aria-labelledby="lead-h">
+      <a className="lead-pic" href={href} tabIndex={-1} aria-hidden="true"><Photo photo={pictured.photo} lang={lang} sizes="(max-width: 860px) 100vw, 660px" first /></a>
+      <div className="lead-say">
+        <p className="lead-when">{t.front.kicker}<time dateTime={issue.date}>{dateText(issue.date, lang, { weekday: 'long', month: 'long', day: 'numeric' })}</time></p>
+        <p className="topic">{topicName(pictured.topic, lang)}</p>
+        <h2 id="lead-h"><a href={href}><Phrases text={issue.subject} lang={lang} /></a></h2>
+        <p className="lead-intro">{plain(intro[0] ?? '')}</p>
+        {sections.length > 1 && <div className="lead-in"><h3>{t.front.inside}</h3><ul>{sections.map(s => <li key={s.heading}><Phrases text={s.heading} lang={lang} /></li>)}</ul></div>}
+        <p className="lead-go"><a className="more" href={href}>{t.front.read}</a><span>{t.issue.minutes(minutes(issue.body))}</span></p>
+      </div>
     </article>
   )
 }
 
 export default async function Home({ lang }: { lang: Lang }) {
   const t = COPY[lang], zh = lang === 'zh'
-  const all = await dailyIssues(), art = coverMap(all)
+  const all = await dailyIssues(), pictures = photoMap(all)
   const issues = zh ? all.filter(i => i.hasZh).map(i => ({ ...i, subject: i.subjectZh!, body: i.bodyZh! })) : all
   const [latest, ...older] = issues
   const day = (date: string) => dateText(date, lang, { month: 'short', day: 'numeric' })
@@ -39,32 +44,23 @@ export default async function Home({ lang }: { lang: Lang }) {
     <>
       <Header lang={lang} twin={home(zh ? 'en' : 'zh')} />
       <main id="main" className="home">
-        <section className="hero" aria-labelledby="hero-h">
-          <div className="hero-in">
-            <div className="hero-say">
-              <h1 id="hero-h">{t.title}</h1>
-              <p>{t.deck}</p>
-              <SubscribeForm lang={lang} id="join-top" />
-            </div>
-            {latest && <Sample lang={lang} issue={latest} />}
-          </div>
-          <picture>
-            <source media="(max-width: 640px)" srcSet="/sky/dawn-tall.webp" />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="hero-street" src="/sky/dawn-wide.webp" alt="" width={1389} height={868} decoding="async" />
-          </picture>
+        <section className="pitch" aria-labelledby="pitch-h">
+          <div><h1 id="pitch-h">{t.title}</h1><p>{t.deck}</p></div>
+          <SubscribeForm lang={lang} id="join-top" />
         </section>
+
+        {latest && <Lead lang={lang} issue={latest} pictured={pictures.get(latest.slug)!} />}
 
         {older.length > 0 && (
           <section className="part" aria-labelledby="recent-h">
             <div className="part-head"><h2 id="recent-h">{t.front.briefs}</h2><a className="more" href={at(lang, '/issues')}>{t.home.all}</a></div>
             <ol className="recent">
               {older.slice(0, RECENT).map(i => {
-                const cover = art.get(i.slug)
+                const p = pictures.get(i.slug)!
                 return (
                   <li key={i.slug}><a href={at(lang, `/issues/${i.slug}`)}>
-                    <span className="recent-pic" aria-hidden="true">{cover && <Art cover={cover} />}</span>
-                    <span className="recent-text"><time dateTime={i.date}>{day(i.date)}</time><strong><Phrases text={i.subject} lang={lang} /></strong><span>{opening(i.body) ?? ''}</span></span>
+                    <Photo photo={p.photo} lang={lang} sizes="(max-width: 860px) 120px, 360px" />
+                    <span className="recent-text"><span className="topic">{topicName(p.topic, lang)}</span><strong><Phrases text={i.subject} lang={lang} /></strong><span className="recent-say">{opening(i.body) ?? ''}</span><time dateTime={i.date}>{day(i.date)}</time></span>
                   </a></li>
                 )
               })}

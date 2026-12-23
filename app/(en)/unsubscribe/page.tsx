@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import Cut from '@/components/site/Cut'
 import Footer from '@/components/site/Footer'
 import Header from '@/components/site/Header'
 import { inChinese, linkedReader, twin } from '@/lib/reader-page'
@@ -24,7 +23,7 @@ export default async function UnsubscribePage(props: { searchParams: Promise<Par
   return (
     <>
       <Header lang={zh ? 'zh' : 'en'} twin={twin('/unsubscribe', reader ? q : { ...q, email: undefined }, zh)} atOnce />
-      <main className="simple simple--cut" id="main" lang={zh ? 'zh-CN' : undefined}>
+      <main className="simple" id="main" lang={zh ? 'zh-CN' : undefined}>
         <div className="panel">
           {!reader ? (
             <>
@@ -53,7 +52,6 @@ export default async function UnsubscribePage(props: { searchParams: Promise<Par
             </>
           )}
         </div>
-        <Cut of={reader && !onList ? 'sill-out' : 'sill'} />
       </main>
       <Footer lang={zh ? 'zh' : 'en'} />
     </>

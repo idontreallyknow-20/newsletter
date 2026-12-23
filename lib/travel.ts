@@ -21,12 +21,7 @@ function travel() {
     el.dataset.travel = ''
     const h = document.querySelector<HTMLElement>('.issue-top h1')
     if (h) { h.style.viewTransitionName = 'none'; h.dataset.travel = '' }
-    const over = document.querySelector<HTMLElement>('.scene-sky')
-    if (over) { over.style.viewTransitionName = 'none'; over.dataset.travel = '' }
     el.style.viewTransitionName = 'headline'
-    // A sheet takes its sky along.
-    const sky = el.closest('a')?.querySelector<HTMLElement>('.sky')
-    if (sky) { sky.dataset.travel = ''; sky.style.viewTransitionName = 'sky' }
     return true
   }
   type Moving = Record<'ready' | 'finished' | 'updateCallbackDone', Promise<void> | undefined>

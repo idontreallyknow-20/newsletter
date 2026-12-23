@@ -1,5 +1,5 @@
 import { issueNumber } from '@/lib/frontpage'
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import type { Metadata } from 'next'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -13,6 +13,7 @@ import { printed } from '@/lib/printed'
 import { minutes } from '@/lib/reading'
 import { articleJsonLd, personJsonLd } from '@/lib/seo'
 import * as w from '../email/harness'
+import { photoMap } from '@/lib/photos'
 
 vi.mock('@/lib/db', async () => ({ db: (await import('../email/harness')).db }))
 vi.mock('next/font/local', () => ({ default: () => ({ variable: '' }) }))
@@ -133,7 +134,7 @@ describe('search reads the whole issue', () => {
 describe('the sign-up form fits a phone', () => {
   const css = readFileSync('app/site.css', 'utf8')
   // Both were cut off or squeezed to nothing: a grid column grows to its content unless told not to.
-  it('the closing form cannot be wider than the page', () => expect(css).toMatch(/\.close \{[^}]*grid-template-columns: minmax\(0, 1fr\)/))
+  it('the closing form cannot be wider than the page', () => expect(css).toMatch(/\.close, \.issue-join \{[^}]*grid-template-columns: minmax\(0, 1fr\)/))
   it('the button drops under the box when there is no room to type', () => { expect(css).toMatch(/\.join-row \{[^}]*flex-wrap: wrap/); expect(css).toMatch(/\.join-row input \{ flex: 1000 1 11rem/) })
   it('forced colours are set after the switch rules they must beat', () => { const kit = readFileSync('app/kit.css', 'utf8'); expect(kit.indexOf('forced-colors')).toBeGreaterThan(kit.lastIndexOf('.k-switch:active')) })
 })
@@ -142,7 +143,7 @@ describe('without a script', () => {
   const css = readFileSync('app/site.css', 'utf8')
   it('nothing is shown that needs one', () => {
     expect(css).toMatch(/@media \(scripting: none\) \{ \.js \{ display: none !important; \}/)
-    for (const [file, what] of [['Archive', 'arch-tools js'], ['Archive', 'arch-clock js'], ['Actions', 'acts js']]) expect(readFileSync(`components/site/${file}.tsx`, 'utf8')).toContain(`className="${what}"`)
+    for (const [file, what] of [['Archive', 'arch-tools js'], ['Actions', 'acts js']]) expect(readFileSync(`components/site/${file}.tsx`, 'utf8')).toContain(`className="${what}"`)
   })
 })
 
@@ -171,7 +172,7 @@ describe('what the public pages claim', () => {
   it('an explainer takes as long as its words do, and nobody types the time', async () => {
     expect(readFileSync('lib/articles.ts', 'utf8')).not.toMatch(/readTime|min read/)
     const { Long } = await import('@/components/site/IssuePage')
-    for (const a of ARTICLES) expect((await new Response((await prerender(createElement(Long, { article: a, cover: undefined, older: null, newer: null }))).prelude).text()).replaceAll('<!-- -->', '')).toContain(`${COPY.en.issue.long}${COPY.en.issue.comma}${COPY.en.issue.minutes(minutes([a.intro, ...a.sections.map(s => `${s.heading ?? ''} ${s.body}`)].join(' ')))}`)
+    for (const a of ARTICLES) expect((await new Response((await prerender(createElement(Long, { article: a, pictured: photoMap([]).get(a.slug)!, older: null, newer: null }))).prelude).text()).replaceAll('<!-- -->', '')).toContain(`${COPY.en.issue.long}${COPY.en.issue.comma}${COPY.en.issue.minutes(minutes([a.intro, ...a.sections.map(s => `${s.heading ?? ''} ${s.body}`)].join(' ')))}`)
   })
   it('names no editor for an issue AI drafted', () => {
     const ld = (ai: boolean) => articleJsonLd({ path: '/issues/a', title: 'A', description: 'B', datePublished: '2026-12-17', section: 'C', lang: 'en', image: '/a.png', ai })
@@ -236,15 +237,11 @@ describe('the pages a signed link opens', () => {
       expect(a.twin.pathname).toBe(`/${path}`); expect(Object.fromEntries(b.twin.searchParams)).toMatchObject(q)
     }
   })
-  it('the light in the window is on until the reader has left', async () => {
+  it('a page about your own subscription is words and a form, with no picture', async () => {
     process.env.EMAIL_TOKEN_SECRET = w.SECRET
-    const { signReader, signReaderGrant } = await import('@/lib/secret'), link = (email: string) => ({ email, token: signReader(email) })
-    await w.addReader('here@example.com'); await w.addReader('gone@example.com', { status: 'unsubscribed' })
-    const cut = async (path: 'preferences' | 'unsubscribe' | 'unsubscribed', q: Record<string, string>) => /<img class="cut" src="([^"]*)" alt="" width="240" height="160"/.exec((await show(path, q)).html)?.[1]
-    expect(await cut('unsubscribe', link('here@example.com'))).toBe('/sky/sill.svg'); expect(await cut('unsubscribe', link('gone@example.com'))).toBe('/sky/sill-out.svg'); expect(await cut('unsubscribe', {})).toBe('/sky/sill.svg')
-    expect(await cut('unsubscribed', { t: signReaderGrant({ email: 'gone@example.com', language: 'en', frequency: 'daily', purpose: 'undo', exp: Date.now() + 1e6 }) })).toBe('/sky/sill-out.svg'); expect(await cut('unsubscribed', {})).toBe('/sky/sill.svg')
-    expect(await cut('preferences', link('here@example.com'))).toBe('/sky/box.svg')
-    for (const f of ['door', 'box', 'sill', 'sill-out']) expect(statSync(`public/sky/${f}.svg`).size).toBeLessThan(20_000)
+    const { signReader } = await import('@/lib/secret')
+    await w.addReader('here@example.com')
+    for (const path of ['preferences', 'unsubscribe', 'unsubscribed'] as const) expect((await show(path, { email: 'here@example.com', token: signReader('here@example.com') })).html, path).not.toMatch(/<img/)
   })
   it('nobody who gets one a week is offered one a week', async () => {
     process.env.EMAIL_TOKEN_SECRET = w.SECRET
