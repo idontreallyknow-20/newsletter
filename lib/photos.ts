@@ -52,7 +52,7 @@ export const PHOTOS = {
 } satisfies Record<string, Photo>
 export type PhotoKey = keyof typeof PHOTOS
 
-/** What each subject can open on, the plainest first. Nvidia comes up often enough to have its own. */
+/** What each subject can open on, the plainest first. Each has at least one that suits a story about either country. Nvidia comes up often enough to have its own. */
 export const SHELF: Record<Topic | 'economy' | 'nvidia', PhotoKey[]> = {
   rates: ['bay-street', 'capitol', 'parliament', 'exchange', 'bills', 'towers'],
   prices: ['produce', 'shopper', 'bills'],
@@ -66,7 +66,7 @@ export const SHELF: Record<Topic | 'economy' | 'nvidia', PhotoKey[]> = {
   nvidia: ['geforce', 'nvidia-office', 'graphics-card'],
   ai: ['server-aisle', 'data-hall', 'server-rack'],
   markets: ['exchange', 'towers', 'pediment'],
-  economy: ['toronto', 'tracks', 'river'],
+  economy: ['toronto', 'capitol', 'tracks', 'plate-shop', 'river'],
 }
 
 /** The one country a headline is about, or null when it names both or neither. "US" has to be in capitals. */
@@ -89,7 +89,7 @@ export function pick(list: Words[]): Map<string, Pictured> {
   sorted.forEach((i, n) => {
     const topic = topicOf(i.title, i.lead), place = placeOf(i.title), shelf = SHELF[topic === 'chips' && /nvidia/i.test(i.title) ? 'nvidia' : topic ?? 'economy']
     const fits = shelf.filter(k => { const p: Photo = PHOTOS[k]; return !place || !p.place || p.place === place })
-    const photo = [...(fits.length ? fits : shelf)].sort((a, b) => (last.get(a) ?? -1) - (last.get(b) ?? -1))[0]
+    const photo = fits.sort((a, b) => (last.get(a) ?? -1) - (last.get(b) ?? -1))[0]
     out.set(i.slug, { photo, topic }); last.set(photo, n)
   })
   return out

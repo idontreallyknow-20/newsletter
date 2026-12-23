@@ -28,6 +28,10 @@ describe('the photographs', () => {
     expect(keys.filter(k => !Object.values(SHELF).some(s => s.includes(k)))).toEqual([])
     expect(existsSync('public/photos')).toBe(true)
   })
+  it('every subject has one for a story about either country', () => {
+    for (const [t, shelf] of Object.entries(SHELF)) for (const other of ['ca', 'us']) expect(shelf.some(k => !('place' in PHOTOS[k] && PHOTOS[k].place === other)), `${t}, not ${other}`).toBe(true)
+    const us = PHOTOS[pick([issue(1, 'The US economy slowed')]).get('s1')!.photo]; expect('place' in us && us.place).not.toBe('ca')
+  })
   it('every explainer has one', () => { const m = photoMap([]); for (const a of ARTICLES) expect(m.get(a.slug), a.slug).toBeDefined() })
 })
 
