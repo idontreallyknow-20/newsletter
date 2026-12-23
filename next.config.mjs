@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // Fixed when the site is built, so a page made again later still counts visits.
+  env: { ON_VERCEL: process.env.VERCEL ? '1' : '' },
   // Next 15 streams <title> and meta tags into <body> for most user agents.
   // Render them in <head> for every request so crawlers and link previews always see them.
   htmlLimitedBots: /.*/,
