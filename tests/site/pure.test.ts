@@ -123,6 +123,10 @@ describe('the line under a headline', () => {
     expect(cutInside).toContain('](https'); expect(written(lead(cutInside), 'en')).toBeNull()
     expect(summary(lead(cutInside), 'en')).toMatch(/^Yields closed .*Babypips reported/); expect(summary(lead(cutInside), 'en')).not.toMatch(/[[\]]|http/)
   })
+  it('an issue that opens with a heading is described by the words under it', () => {
+    const headed = issue({ body: `## Heading\n\n${body}`, previewText: opening(body) })
+    expect(written(headed, 'en')).toBeNull(); expect(summary(headed, 'en')).toBe(summary(lead(opening(body)), 'en'))
+  })
   it('the page says its first lines once, and keeps a summary someone wrote', () => {
     expect(written(lead(opening(body)), 'en')).toBeNull()
     expect(written(lead('What a 5% yield does to a renewal'), 'en')).toBe('What a 5% yield does to a renewal'); expect(summary(lead('What a 5% yield does to a renewal'), 'en')).toBe('What a 5% yield does to a renewal')
