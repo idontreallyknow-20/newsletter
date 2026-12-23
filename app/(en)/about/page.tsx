@@ -7,7 +7,7 @@ import { COPY } from '@/lib/copy'
 import { ARTICLES } from '@/lib/articles'
 import { SITE_URL, HUB_URL, PERSON_ID, CHESS_PROFILES, PROFILE_LINKS, breadcrumbJsonLd, shareImage } from '@/lib/seo'
 
-const description = 'Who runs Daily Brief and how an issue gets made. Joseph Leung is the founder of Daily Brief and co-founder and CEO of NerfChess, in Ontario, Canada.'
+const description = 'Who runs Daily Brief and how an issue gets made. Joseph Leung founded Daily Brief and is founder and CEO of NerfChess, in Ontario, Canada.'
 
 export const revalidate = 300 // the form names the weekly day
 
@@ -52,7 +52,7 @@ export default function AboutPage() {
         <div className="about-more">
           <dl>
             <div><dt>Chess</dt><dd>Three-time national team champion, retired. Records at <a href={CHESS_PROFILES.fide.url} {...out}>FIDE</a>, the <a href={CHESS_PROFILES.cfc.url} {...out}>Chess Federation of Canada</a> and <a href={CHESS_PROFILES.chesscom.url} {...out}>Chess.com</a>.</dd></div>
-            <div><dt>Building</dt><dd><a href={PROFILE_LINKS.nerfchess} rel="noopener" target="_blank">NerfChess</a>, a chess variant I co-founded and run as CEO.</dd></div>
+            <div><dt>Building</dt><dd><a href={PROFILE_LINKS.nerfchess} rel="noopener" target="_blank">NerfChess</a>, a chess variant I founded and run as CEO.</dd></div>
             <div><dt>Business</dt><dd>Top 12 team at the Rotman Boardroom case competition. The plan is Rotman Commerce at the University of Toronto, then companies of my own.</dd></div>
             <div><dt>School</dt><dd>Grade 11, York Region District School Board.</dd></div>
             <div><dt>Elsewhere</dt><dd><a href={HUB_URL} rel="me">My site</a>, <a href={PROFILE_LINKS.linkedin} {...out}>LinkedIn</a>, <a href={PROFILE_LINKS.github} {...out}>GitHub</a>, <a href={PROFILE_LINKS.lichess} {...out}>Lichess</a>.</dd></div>
