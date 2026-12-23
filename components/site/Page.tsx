@@ -26,7 +26,7 @@ export function JsonLd({ data }: { data: unknown }) {
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, '\\u003c') }} />
 }
 
-export const siteViewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: [{ media: '(prefers-color-scheme: light)', color: '#e6e8e4' }, { media: '(prefers-color-scheme: dark)', color: '#0f1527' }] }
+export const siteViewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: [{ media: '(prefers-color-scheme: light)', color: '#ffffff' }, { media: '(prefers-color-scheme: dark)', color: '#131418' }] }
 
 const TITLE = { en: 'Daily Brief: the economy and AI, explained at 7 AM', zh: 'Daily Brief：每天早上7点，把经济和AI讲清楚' }
 

@@ -13,11 +13,12 @@ import { coverMap } from '@/lib/cover-map'
 import { ARTICLES } from '@/lib/articles'
 import { fit } from '@/app/share/card'
 import { PRINT } from '@/components/site/art/print'
-import { describe as summary } from '@/lib/describe'
-import { figureLabel, frontPage, issueNumber, mainFigure, plain, sentences, sourcesIn } from '@/lib/frontpage'
+import { describe as summary, summary as written } from '@/lib/describe'
+import { figureLabel, frontPage, issueNumber, mainFigure, opening, plain, sentences, sourcesIn } from '@/lib/frontpage'
 import * as sheet from '@/lib/import-rows'
 import { morning } from '@/lib/morning'
 import { printed } from '@/lib/printed'
+import { normalizeQueued } from '@/lib/queue'
 import { blocks, minutes } from '@/lib/reading'
 import { byline, speaksAsI } from '@/lib/byline'
 import { addDays, calendar, due } from '@/lib/run'
@@ -109,6 +110,22 @@ describe('the picture on the cover', () => {
   })
   it('has every drawing on disk, each a small file', () => {
     for (const c of Object.keys(SCENES) as Cover[]) for (const p of PRINT[c]) { const f = `public/art/${c}-${p}.svg`; expect(existsSync(f), f).toBe(true); expect(statSync(f).size).toBeLessThan(24_000) }
+  })
+})
+
+describe('the line under a headline', () => {
+  const body = 'Yields closed above 5% on Monday for the first time in two weeks, [Babypips](https://www.babypips.com/news/a-very-long-address-2026-12-21) reported. Renewals feel it.\n\n## Next\n\nMore.'
+  const lead = (previewText: string) => issue({ body, previewText })
+  it('an inbox and a page never show half a web address', () => {
+    expect(opening(body)).toBe('Yields closed above 5% on Monday for the first time in two weeks, Babypips reported. Renewals feel it.')
+    expect(normalizeQueued({ subject: 'S', bodyMarkdown: body + ' pad'.repeat(60) })!.previewText).not.toMatch(/[[\]]|http/)
+    const cutInside = body.slice(0, 100)
+    expect(cutInside).toContain('](https'); expect(written(lead(cutInside), 'en')).toBeNull()
+    expect(summary(lead(cutInside), 'en')).toMatch(/^Yields closed .*Babypips reported/); expect(summary(lead(cutInside), 'en')).not.toMatch(/[[\]]|http/)
+  })
+  it('the page says its first lines once, and keeps a summary someone wrote', () => {
+    expect(written(lead(opening(body)), 'en')).toBeNull()
+    expect(written(lead('What a 5% yield does to a renewal'), 'en')).toBe('What a 5% yield does to a renewal'); expect(summary(lead('What a 5% yield does to a renewal'), 'en')).toBe('What a 5% yield does to a renewal')
   })
 })
 

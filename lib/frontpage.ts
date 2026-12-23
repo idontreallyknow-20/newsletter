@@ -1,5 +1,6 @@
 import type { DailyIssue } from '@/lib/archive'
 import { saidOf } from '@/lib/figures'
+import { cut } from '@/lib/settings'
 
 // The front page is cut from issues that really went out. Nothing here writes a
 // word: every string returned is a piece of an issue, exactly as printed.
@@ -16,6 +17,9 @@ export interface FrontPage {
 }
 
 export const plain = (md: string) => md.replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/(^|\s)[*_]([^*_]+)[*_]/g, '$1$2').trim()
+
+/** The start of an issue in plain words, for the line an inbox shows beside the subject. */
+export const opening = (md: string) => cut(plain(md.split('\n').map(l => l.trim()).find(l => l && !l.startsWith('#')) ?? '').replace(/[*_`]/g, ''), 140)
 
 export function parseIssue(body: string): { intro: string[]; sections: Section[] } {
   const intro: string[] = [], sections: Section[] = []
