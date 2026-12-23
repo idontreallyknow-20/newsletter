@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Archive from '@/components/site/Archive'
 import Header from '@/components/site/Header'
 import JoinForm from '@/components/site/JoinForm'
-import SkyClock from '@/components/site/SkyClock'
 
 const sent: string[] = []
 beforeEach(() => {
@@ -86,21 +85,12 @@ describe('the answer to a sign-up', () => {
   })
 })
 
-describe('what a screen reader is told', () => {
-  it('the archive clock speaks once', () => {
-    const { container } = render(<SkyClock lang="en" />)
-    expect(container.querySelector('output, [aria-live], [role=status]')).toBeNull(); expect(screen.getByRole('slider').getAttribute('aria-valuetext')).toBe('7:00 AM')
-    expect(container.querySelector('.clock-at')!.getAttribute('aria-hidden')).toBe('true')
-  })
-})
-
 describe('the language switch on the archive', () => {
-  it('keeps the search, the filter and the view', async () => {
+  it('keeps the search and the filter', async () => {
     window.history.replaceState(null, '', '/issues?q=nvidia&show=long')
     render(<><Header lang="en" twin="/zh/issues" /><Archive lang="en" entries={[]} /></>)
     const there = () => { const u = new URL(screen.getByRole<HTMLAnchorElement>('link', { name: '中文' }).href); return u.pathname + u.search }
     await waitFor(() => expect(there()).toBe('/zh/issues?q=nvidia&show=long'))
-    await userEvent.click(screen.getByRole('radio', { name: 'Wall' })); expect(there()).toBe('/zh/issues?q=nvidia&show=long&view=wall')
-    await userEvent.click(screen.getByRole('radio', { name: 'All' })); expect(there()).toBe('/zh/issues?q=nvidia&view=wall')
+    await userEvent.click(screen.getByRole('radio', { name: 'All' })); expect(there()).toBe('/zh/issues?q=nvidia')
   })
 })

@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import Cut from '@/components/site/Cut'
 import Footer from '@/components/site/Footer'
 import Header from '@/components/site/Header'
 import ResubscribeButton from '@/components/ResubscribeButton'
@@ -23,7 +22,7 @@ export default async function UnsubscribedPage(props: { searchParams: Promise<Pa
   return (
     <>
       <Header lang={zh ? 'zh' : 'en'} twin={twin('/unsubscribed', q, zh)} atOnce />
-      <main className="simple simple--cut" id="main" lang={zh ? 'zh-CN' : undefined}>
+      <main className="simple" id="main" lang={zh ? 'zh-CN' : undefined}>
         <div className="panel">
           <h1>{left ? (zh ? '你已退订。' : 'You’re off the list.') : zh ? '想退订吗？' : 'Want to leave the list?'}</h1>
           <p className="copy">
@@ -32,7 +31,6 @@ export default async function UnsubscribedPage(props: { searchParams: Promise<Pa
           {undo && t && <ResubscribeButton token={t} zh={zh} read={q.page && (zh ? 'zh' : 'en')} />}
           <p className="copy"><a href={zh ? '/zh' : '/'}>{zh ? '回到首页' : 'Back to Daily Brief'}</a></p>
         </div>
-        <Cut of={left ? 'sill-out' : 'sill'} />
       </main>
       <Footer lang={zh ? 'zh' : 'en'} />
     </>

@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { getArticle } from '@/lib/articles'
 import { dailyIssue, dailyIssues } from '@/lib/archive'
-import { coverMap } from '@/lib/cover-map'
+import { photoMap } from '@/lib/photos'
 import { Daily, type Neighbour } from '@/components/site/IssuePage'
 import { describe } from '@/lib/describe'
 import { shareImage } from '@/lib/seo'
@@ -28,5 +28,5 @@ export default async function IssuePage(props: Props) {
   if (!issue?.hasZh) redirect('/zh/lost') // a 404 with something on it, see lib/public-paths.ts
   const all = every.filter(x => x.hasZh), i = all.findIndex(x => x.slug === slug)
   const near = (x?: (typeof all)[number]): Neighbour | null => (x ? { href: `/zh/issues/${x.slug}`, title: x.subjectZh!, date: x.date } : null)
-  return <Daily lang="zh" issue={issue} cover={coverMap(every).get(slug)} older={near(all[i + 1])} newer={i > 0 ? near(all[i - 1]) : null} sentAt={issue.sentAt} bodyHtml={null} />
+  return <Daily lang="zh" issue={issue} pictured={photoMap(every).get(slug)!} older={near(all[i + 1])} newer={i > 0 ? near(all[i - 1]) : null} sentAt={issue.sentAt} bodyHtml={null} />
 }

@@ -1,14 +1,12 @@
 import { ARTICLES } from '@/lib/articles'
 import { dailyIssues, type DailyIssue } from '@/lib/archive'
 import { COPY, at, dateText, type Lang } from '@/lib/copy'
-import { coverMap } from '@/lib/cover-map'
 import { wordsIn } from '@/lib/frontpage'
+import { photoMap } from '@/lib/photos'
 import Archive, { type Entry } from './Archive'
 import { dailyEntry, longEntry } from './entry'
-import Cut from './Cut'
 import Footer from './Footer'
 import Header from './Header'
-import SkyClock from './SkyClock'
 import SubscribeForm from './SubscribeForm'
 
 const other = (lang: Lang, path: string) => at(lang === 'zh' ? 'en' : 'zh', path)
@@ -16,15 +14,15 @@ const inLang = (lang: Lang, all: DailyIssue[]) => (lang === 'zh' ? all.filter(i 
 
 export async function ArchivePage({ lang }: { lang: Lang }) {
   const t = COPY[lang].archive
-  const all = await dailyIssues(), art = coverMap(all)
+  const all = await dailyIssues(), pictures = photoMap(all)
   const entries: Entry[] = [
-    ...inLang(lang, all).map(i => dailyEntry(lang, i, art)),
-    ...ARTICLES.map(a => longEntry(lang, a, art)),
+    ...inLang(lang, all).map(i => dailyEntry(lang, i, pictures)),
+    ...ARTICLES.map(a => longEntry(lang, a, pictures)),
   ].sort((a, b) => b.date.localeCompare(a.date))
   return (
     <>
       <Header lang={lang} here="archive" twin={other(lang, '/issues')} />
-      <main id="main" className="page page--arch"><div className="arch-top"><h1 className="page-h">{t.title}</h1>{t.onlyEn && <p id="english" className="page-p only-en">{t.onlyEn}</p>}</div><Archive lang={lang} entries={entries} clock={<SkyClock lang={lang} />} /></main>
+      <main id="main" className="page page--arch"><div className="arch-top"><h1 className="page-h">{t.title}</h1>{t.onlyEn && <p id="english" className="page-p only-en">{t.onlyEn}</p>}</div><Archive lang={lang} entries={entries} /></main>
       <Footer lang={lang} />
     </>
   )
@@ -65,7 +63,6 @@ export function SubscribePage({ lang, state }: { lang: Lang; state?: 'done' | 'c
           {state === 'fail' && <p className="field-error" role="alert">{t.form.failPage}</p>}
           {ok ? <p><a className="btn btn--sun" href={at(lang, '/issues')}>{t.nav.archive}</a></p> : <SubscribeForm lang={lang} id="join-page" />}
         </div>
-        <Cut of="door" />
       </main>
       <Footer lang={lang} />
     </>

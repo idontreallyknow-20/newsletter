@@ -72,7 +72,7 @@ describe('the search', () => {
 })
 
 describe('the layout holds', () => {
-  it('a note from the buttons on an issue lies outside their row', () => { expect(css).toMatch(/\.acts-say \{[^}]*position: absolute/); expect(css).toMatch(/\.acts \.btn \{[^}]*white-space: nowrap/) })
+  it('a note from the buttons on an issue lies outside their row', () => { expect(css).toMatch(/\.acts-say \{[^}]*position: absolute/); expect(css).toMatch(/\.acts > \.btn, \.acts \.k-menu > \.btn \{[^}]*white-space: nowrap/) })
   it('a heading is never the last thing on a printed page, nor is a block that holds only a heading', () => { expect(css).toMatch(/@media print \{ h2, h3, \.block:has\(> h2:last-child, > h3:last-child\) \{ break-after: avoid/) })
   it('the button after a sign-up without scripts stands clear of the words', () => { expect(css).toMatch(/\.page--join \.page-p \+ p:has\(\.btn\) \{ margin-top: 24px/) })
   it('type grows on a very wide screen', () => { expect(css).toMatch(/@media \(min-width: 2100px\) \{ html \{ font-size: 125%/) })

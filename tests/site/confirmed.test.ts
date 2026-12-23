@@ -42,25 +42,24 @@ describe('the page after the confirm button', () => {
     await on(); await sent(); await w.addReader('a@example.com')
     const html = await show({ done: '1', t: await link() })
     expect(html).toContain('<h1>You’re on the list.</h1>'); expect(html).toContain('Your first issue is due Wednesday, December\u00a023, between 7:00 and 8:00 AM Toronto time.')
-    expect(html).toContain('data-lands'); expect(html).toContain('We know the sun comes up at 7:48.'); expect(html).toContain('href="/issues/rates-went-up"')
+    expect(html).toMatch(/<a class="sheet-card" href="\/issues\/rates-went-up"[^>]*><img[^>]*src="\/photos\//)
     const pref = /href="(\/preferences\?[^"]*)"/.exec(html.slice(html.indexOf('<main')))![1].replace(/&amp;/g, '&')
     expect(await w.page(() => import('@/app/(en)/preferences/page') as never, new URL(pref, 'https://x.test').searchParams)).toContain('Settings for <strong>a@example.com</strong>')
   })
   it('says all of it in Chinese, with the Chinese issue', async () => {
     await on(); await sent(); await w.addReader('a@example.com', { language: 'zh', frequency: 'weekly' })
     const html = await show({ done: '1', t: await link({ language: 'zh', frequency: 'weekly' }) })
-    for (const s of ['订阅成功。', '第一期预计12月28日星期一发出', COPY.zh.first.headline, '每周一期，中文版', 'href="/zh/issues/rates-went-up"', '加息了']) expect(html).toContain(s)
-    expect(html).not.toContain('Headline to come')
+    for (const s of ['订阅成功。', '第一期预计12月28日星期一发出', '每周一期，中文版', 'href="/zh/issues/rates-went-up"', '加息了']) expect(html).toContain(s)
   })
   it('opened again from the email, says it is done already and asks for nothing', async () => {
     await on(); await w.addReader('a@example.com')
     const html = await show({ t: await link() })
-    expect(html).toContain('<h1>You’re already on the list.</h1>'); expect(html).not.toContain('action="/api/confirm"'); expect(html).not.toContain('data-lands'); expect(html).not.toContain('welcome email')
+    expect(html).toContain('<h1>You’re already on the list.</h1>'); expect(html).not.toContain('action="/api/confirm"'); expect(html).not.toContain('welcome email')
   })
   it('gives somebody coming back once a week their weekly morning, whatever they had before they left', async () => {
     await on(); await w.addReader('a@example.com', { status: 'unsubscribed', frequency: 'daily' })
     const html = await show({ t: await link({ purpose: 'return', frequency: 'weekly' }) })
-    expect(html).toContain('one issue a week'); expect(html).toContain('December 28'); expect(html).not.toMatch(/December.23/)
+    expect(html).toContain('one issue a week'); expect(html).toMatch(/December\s28/); expect(html).not.toMatch(/December.23/)
   })
   it('does not tell somebody who has left since that an issue is coming', async () => {
     await on(); await w.addReader('a@example.com', { status: 'unsubscribed' })
@@ -76,7 +75,7 @@ describe('the page after the confirm button', () => {
   it('still answers when the database does not, and names no morning', async () => {
     const t = await link(); w.breakDatabase()
     const html = await show({ done: '1', t })
-    expect(html).toContain('You’re on the list.'); expect(html).toContain(COPY.en.first.someday); expect(html).not.toContain('class="paper'); expect(html).toContain(COPY.en.first.long)
+    expect(html).toContain('You’re on the list.'); expect(html).toContain(COPY.en.first.someday); expect(html).toContain(COPY.en.first.long)
     expect(await show({ t })).toContain('action="/api/confirm"')
   })
 })

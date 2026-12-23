@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { ARTICLES, getArticle } from '@/lib/articles'
 import { dailyIssue, dailyIssues } from '@/lib/archive'
 import { isoDate } from '@/lib/copy'
-import { coverMap } from '@/lib/cover-map'
+import { photoMap } from '@/lib/photos'
 import { Daily, Long, type Neighbour } from '@/components/site/IssuePage'
 import { describe } from '@/lib/describe'
 import { shareImage } from '@/lib/seo'
@@ -30,11 +30,11 @@ export default async function IssuePage(props: Props) {
   if (a) {
     const i = ARTICLES.indexOf(a)
     const near = (x?: (typeof ARTICLES)[number]): Neighbour | null => (x ? { href: `/issues/${x.slug}`, title: x.title, date: isoDate(x.date) } : null)
-    return <Long article={a} cover={coverMap([]).get(slug)} older={near(ARTICLES[i + 1])} newer={near(ARTICLES[i - 1])} />
+    return <Long article={a} pictured={photoMap([]).get(slug)!} older={near(ARTICLES[i + 1])} newer={near(ARTICLES[i - 1])} />
   }
   const [issue, all] = await Promise.all([dailyIssue(slug), dailyIssues()])
   if (!issue) redirect('/lost') // a 404 with something on it, see lib/public-paths.ts
   const i = all.findIndex(x => x.slug === slug)
   const near = (x?: (typeof all)[number]): Neighbour | null => (x ? { href: `/issues/${x.slug}`, title: x.subject, date: x.date } : null)
-  return <Daily lang="en" issue={issue} cover={coverMap(all).get(slug)} older={near(all[i + 1])} newer={i > 0 ? near(all[i - 1]) : null} sentAt={issue.sentAt} bodyHtml={issue.bodyHtml} />
+  return <Daily lang="en" issue={issue} pictured={photoMap(all).get(slug)!} older={near(all[i + 1])} newer={i > 0 ? near(all[i - 1]) : null} sentAt={issue.sentAt} bodyHtml={issue.bodyHtml} />
 }

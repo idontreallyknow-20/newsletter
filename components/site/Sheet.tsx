@@ -1,21 +1,18 @@
 import { COPY, dateText, type Lang } from '@/lib/copy'
-import Tilt from '../kit/Tilt'
-import type { Entry } from './Archive'
-import Sky, { Big } from './Sky'
 import { unbroken } from '@/lib/find'
+import { topicName } from '@/lib/topics'
+import type { Entry } from './Archive'
+import Photo from './Photo'
 
-/** One issue as a small front page, under the sky of the morning it went out. */
-export default function Sheet({ entry: e, lang, lead }: { entry: Entry; lang: Lang; lead?: boolean }) {
+/** One issue to open: its photograph, its subject, its headline and its day. */
+export default function Sheet({ entry: e, lang }: { entry: Entry; lang: Lang }) {
   return (
-    <Tilt max={lead ? 3 : 6}>
-      <a className="sheet-card" href={e.href} lang={e.lang}>
-        <Sky sky={e.sky} date={e.date} cover={e.cover} className="sheet-sky">{e.figure && <Big figure={e.figure} label={e.label} className="sheet-n" />}</Sky>
-        <span className="sheet-ground">
-          <span className="sheet-when"><time dateTime={e.date}>{dateText(e.date, lang, { month: 'short', day: 'numeric' })}</time>{e.kind === 'long' && <span>{COPY[lang].issue.long}</span>}</span>
-          <strong>{unbroken(e.title)}</strong>
-          {lead && <span className="sheet-text">{e.text}</span>}
-        </span>
-      </a>
-    </Tilt>
+    <a className="sheet-card" href={e.href} lang={e.lang}>
+      <Photo photo={e.pictured.photo} lang={lang} sizes="(max-width: 900px) 100vw, 560px" />
+      <span className="topic">{topicName(e.pictured.topic, e.lang ?? lang)}</span>
+      <strong>{unbroken(e.title)}</strong>
+      <span className="sheet-text">{e.text}</span>
+      <time dateTime={e.date}>{e.kind === 'long' && `${COPY[lang].issue.long}${COPY[lang].issue.comma}`}{dateText(e.date, lang, { month: 'short', day: 'numeric' })}</time>
+    </a>
   )
 }
